@@ -1,5 +1,7 @@
 # Project Ambient: Roadmap
 
+Current [offline coverage and remaining work](offline.md) · [measurements](research/benchmarks.md)
+
 Each milestone ends with something you can use or measure. The order puts the hero moment (glance + speak) as early as possible, behind a benchmark gate.
 
 ## M0: Feasibility bench (research made concrete)
@@ -55,4 +57,4 @@ Goal: replace the directional numbers in `docs/research/` with measurements from
 ## Immediate next steps
 1. Approve or correct `docs/design.md`.
 2. Plug in the 2K webcam (no `/dev/video*` was present on 2026-12-20).
-3. Write the M0 implementation plan, then build the benchmark harness.
+3. Extend the [M0 harness](m0.md) with joint load and held-out evaluation.
