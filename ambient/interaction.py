@@ -8,10 +8,8 @@ class Interaction:
         self.target = "os"
         self.context = "desk"
         self.pending = None
-        self.speaking = False
         self.verbal = False
         self.busy_until = -1
-        self.last_code = None
 
     def handle(self, e, router):
         high = router.level >= 3
@@ -21,40 +19,39 @@ class Interaction:
             router.cancel()
         elif e.kind == "voice":
             self.verbal = e.value == "verbal"
-        elif e.kind == "playback":
-            self.speaking = e.value == "start"
-            router.cancel()
         elif (
             e.kind == "approval"
             and self.target == "agent"
             and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", e.value)
         ):
             router.cancel()
+            if self.pending:
+                return dict(action="busy", request=e.value)
             self.pending = (e.value, e.ms + 10000)
             return dict(action="chime", request=e.value)
         elif high and e.kind == "code":
-            if e.value != self.last_code:
-                self.last_code = e.value
-                if e.value in ("ambient://context/desk", "ambient://context/bench"):
-                    context = e.value.split("/")[-1]
-                    router.reset(3 if context == "bench" else 2)
-                    router.ui.context = context
-                    return dict(action="context", name=context)
-                if re.fullmatch(r"ambient://part/[A-Za-z0-9_-]{1,48}", e.value):
-                    return dict(action="part", name=e.value.split("/")[-1])
+            if e.value in ("ambient://context/desk", "ambient://context/bench"):
+                context = e.value.split("/")[-1]
+                router.reset(3 if context == "bench" else 2)
+                router.ui.context = context
+                return dict(action="context", name=context)
+            if re.fullmatch(r"ambient://part/[A-Za-z0-9_-]{1,48}", e.value):
+                return dict(action="part", name=e.value.split("/")[-1])
         elif high and e.kind == "input":
             self.busy_until = e.ms + 1500
         elif e.kind == "notice":
             if e.ms <= self.busy_until and high:
                 return dict(action="suppress")
             return dict(
-                action="speak" if self.verbal and not self.speaking else "hud",
+                action="speak" if self.verbal and not router.speaking else "hud",
                 text=e.value,
             )
-        elif high and e.kind == "gesture" and not self.speaking:
+        elif high and e.kind == "gesture" and not router.speaking:
             if e.value == "Open_Palm":
                 router.cancel()
+                self.pending = None
             if e.value in ("Thumb_Up", "Thumb_Down") and self.pending:
+                router.cancel()
                 return self.answer(e.value == "Thumb_Up", e.ms)
 
     def answer(self, allow, now):

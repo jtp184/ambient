@@ -32,6 +32,9 @@ class Router:
             raise ValueError("Need distinct finite calibrated yaw centers")
         self.centers = centers
         self.now = -1
+        self.held_gesture = ""
+        self.last_code = ""
+        self.speaking = False
         self.reset(level)
 
     def reset(self, level):
@@ -63,6 +66,8 @@ class Router:
         if self.now - self.last > 200 or self.candidate != best:
             self.count = 0
             self.output = None
+        elif self.last == self.now:
+            return
         self.candidate = best
         self.last = self.now
         self.count += 1
@@ -75,14 +80,36 @@ class Router:
         self.now = e.ms
         if e.kind == "level":
             self.reset(int(e.value))
+        if e.kind == "playback":
+            if e.value not in {"start", "stop"}:
+                raise ValueError("Invalid playback state")
+            self.speaking = e.value == "start"
+            self.cancel()
+        if e.kind == "cancel":
+            self.cancel()
+            self.ui.pending = None
+            return
         if self.level < 2:
             return
         if e.kind == "yaw":
             self.pose(float(e.value))
         if self.now - self.last > 300:
             self.output = None
+        if self.ui.pending and self.now > self.ui.pending[1]:
+            self.ui.pending = None
+        if e.kind == "code":
+            if self.last_code == e.value:
+                return
+            self.last_code = e.value
+        if e.kind == "gesture":
+            if e.value in ("", "None"):
+                self.held_gesture = ""
+                return
+            if self.held_gesture:
+                return
+            self.held_gesture = e.value
         preview = self.ui.handle(e, self)
-        if preview or self.ui.speaking:
+        if preview or self.speaking:
             return preview
         if self.pending_action:
             expires, action = self.pending_action
@@ -102,7 +129,8 @@ class Router:
                     and self.output == action["output"]
                 ):
                     return action
-        if e.kind == "focus" and self.output:
+        if e.kind == "focus" and self.output and self.ui.target == "os":
+            self.cancel()
             return {"action": "focus", "output": self.output}
 
         if e.kind in ("hotkey", "wake", "whistle"):
@@ -111,7 +139,8 @@ class Router:
         if e.kind == "onset":
             self.speech = None
             if (self.output or self.ui.target == "agent") and (
-                self.now <= self.armed_until or self.level == 4
+                self.now <= self.armed_until
+                or (self.level == 4 and not self.ui.pending)
             ):
                 self.speech = (self.now, self.output)
             self.armed_until = -1
@@ -123,7 +152,7 @@ class Router:
             if self.ui.target == "agent":
                 return self.ui.dictate(e.value, self.now)
             command = parse(e.value)
-            if command:
+            if command and command.get("destination", output) in self.centers:
                 action = dict(output=output, **command)
                 if command["action"] in ("type", "close"):
                     self.pending_action = (self.now + 3000, action)

@@ -120,3 +120,52 @@ def test_asr_punctuation():
     assert parse("Pause,") == {"action": "pause"}
     assert parse("type Hello!")["text"] == "Hello!"
     assert parse("pause, close") is None
+
+
+def test_cancel_aborts_utterance():
+    r = ready()
+    r.feed(Event(170, "wake"))
+    r.feed(Event(180, "onset"))
+    r.feed(Event(190, "cancel"))
+    assert not r.feed(Event(200, "final", "play"))
+
+
+def test_held_inputs():
+    r = Router({"left": -20, "right": 20}, 3)
+    code = "ambient://context/bench"
+    assert r.feed(Event(0, "code", code))
+    r.feed(Event(1, "target", "agent"))
+    assert not r.feed(Event(2, "code", code))
+    assert r.feed(Event(3, "approval", "first"))["action"] == "chime"
+    assert r.feed(Event(4, "approval", "second"))["action"] == "busy"
+    assert r.feed(Event(5, "gesture", "Thumb_Up"))["request"] == "first"
+    r.feed(Event(6, "approval", "second"))
+    assert not r.feed(Event(7, "gesture", "Thumb_Up"))
+    r.feed(Event(8, "gesture", "None"))
+    assert r.feed(Event(9, "gesture", "Thumb_Down"))["allow"] is False
+
+
+def test_approval_needs_arming_and_expires():
+    r = Router({"left": -20, "right": 20}, 4)
+    r.feed(Event(0, "target", "agent"))
+    r.feed(Event(1, "approval", "a"))
+    r.feed(Event(2, "onset"))
+    assert not r.feed(Event(3, "final", "approve"))
+    r.feed(Event(10002, "onset"))
+    assert r.feed(Event(10003, "final", "hello"))["action"] == "prompt"
+
+
+def test_playback_survives_level_reset():
+    r = ready()
+    r.feed(Event(170, "playback", "start"))
+    r.feed(Event(180, "level", "4"))
+    r.feed(Event(190, "target", "agent"))
+    r.feed(Event(200, "onset"))
+    assert not r.feed(Event(210, "final", "echo"))
+
+
+def test_repeated_timestamp_does_not_establish_gaze():
+    r = Router({"left": -20, "right": 20})
+    for _ in range(3):
+        r.feed(Event(20, "yaw", "20"))
+    assert not r.output
