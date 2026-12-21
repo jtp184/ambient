@@ -3,3 +3,7 @@ level=2
 left=-25
 center=0
 right=25
+[outputs]
+left="DP-1"
+center="DP-2"
+right="HDMI-1"

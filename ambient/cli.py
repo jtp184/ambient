@@ -3,6 +3,7 @@ from dataclasses import asdict
 from pathlib import Path
 import zmq
 from .core import Event, Router
+from .platforms import LinuxPreview, MacStub
 
 
 def doctor():
@@ -25,11 +26,19 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("command", choices=["doctor", "replay"])
     p.add_argument("--config", default="example.toml")
+    p.add_argument("--platform", choices=["linux", "mac"], default="linux")
     a = p.parse_args()
     if a.command == "doctor":
         print(json.dumps(doctor()))
         return
-    router = Router(**tomllib.loads(Path(a.config).read_text()))
+    config = tomllib.loads(Path(a.config).read_text())
+    outputs = config.pop("outputs", {})
+    router = Router(**config)
+    platform = (
+        LinuxPreview(outputs or {k: k for k in router.centers})
+        if a.platform == "linux"
+        else MacStub()
+    )
     with zmq.Context() as ctx, ctx.socket(zmq.PAIR) as tx, ctx.socket(zmq.PAIR) as rx:
         tx.bind("inproc://events")
         rx.connect("inproc://events")
@@ -38,7 +47,20 @@ def main():
             result = router.feed(Event(**rx.recv_json()))
             print(
                 json.dumps(
-                    dict(level=router.level, gaze=router.output, preview=result)
+                    dict(
+                        level=router.level,
+                        gaze=router.output,
+                        preview=result,
+                        plan=platform.plan(result) if result else [],
+                    )
                 ),
                 flush=True,
             )
+
+
+def emit():
+    p = argparse.ArgumentParser(description="Emit a replay event to stdout")
+    p.add_argument("ms", type=int)
+    p.add_argument("kind")
+    p.add_argument("value", nargs="?", default="")
+    print(json.dumps(asdict(Event(**vars(p.parse_args())))))

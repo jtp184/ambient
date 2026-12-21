@@ -98,3 +98,16 @@ def test_confirm(phrase):
     assert r.feed(Event(200, "final", phrase))["action"] == "confirm_required"
     assert r.feed(Event(210, "confirm"))["action"] == phrase.split()[0]
     assert not r.feed(Event(220, "confirm"))
+
+
+def test_platforms():
+    from ambient.platforms import LinuxPreview, MacStub
+
+    action = dict(action="move", output="center", destination="left")
+    assert LinuxPreview(dict(center="DP-1", left="DP-2")).plan(action) == [
+        ["i3", "focus", "output", "DP-1"],
+        ["i3", "move", "container", "to", "output", "DP-2"],
+    ]
+    assert MacStub().plan(action) == []
+    with pytest.raises(ValueError):
+        LinuxPreview(dict(center="a; kill"))
