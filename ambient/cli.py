@@ -3,14 +3,11 @@ import json
 import os
 import shutil
 import sys
-import tomllib
 from dataclasses import asdict
 from pathlib import Path
 
-import zmq
-
-from .core import Event, Router
-from .platforms import LinuxPreview, MacStub
+from .core import Event
+from .replay import supervise
 
 
 def doctor():
@@ -38,31 +35,15 @@ def main():
     if a.command == "doctor":
         print(json.dumps(doctor()))
         return
-    config = tomllib.loads(Path(a.config).read_text())
-    outputs = config.pop("outputs", {})
-    router = Router(**config)
-    platform = (
-        LinuxPreview(outputs or {k: k for k in router.centers})
-        if a.platform == "linux"
-        else MacStub()
-    )
-    with zmq.Context() as ctx, ctx.socket(zmq.PAIR) as tx, ctx.socket(zmq.PAIR) as rx:
-        tx.bind("inproc://events")
-        rx.connect("inproc://events")
-        for line in sys.stdin:
-            tx.send_json(asdict(Event(**json.loads(line))))
-            result = router.feed(Event(**rx.recv_json()))
-            print(
-                json.dumps(
-                    dict(
-                        level=router.level,
-                        gaze=router.output,
-                        preview=result,
-                        plan=platform.plan(result) if result else [],
-                    )
-                ),
-                flush=True,
-            )
+    where = "configuration"
+    try:
+        with supervise(Path(a.config).read_text(), a.platform) as worker:
+            for number, line in enumerate(sys.stdin, 1):
+                where = f"line {number}"
+                event = Event(**json.loads(line))
+                print(json.dumps(worker.process(event)), flush=True)
+    except (ValueError, TypeError, OSError, RuntimeError) as exc:
+        p.error(f"{where}: {exc}")
 
 
 def emit():
