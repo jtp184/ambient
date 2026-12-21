@@ -70,87 +70,51 @@ def poses(d):
         shm.unlink()
 
 
-def speech_start(session, x):
-    state = np.zeros((2, 1, 128), "f")
-    padded = np.pad(x, (64, 0))
-    for i in range(0, len(x) - 511, 512):
-        score, state = session.run(
-            None,
-            dict(
-                input=padded[None, i : i + 576],
-                state=state,
-                sr=np.array(16000, dtype="int64"),
-            ),
-        )
-        if score.item() > 0.5:
-            return i // 16
-
-
 def experiment(d):
-    import onnxruntime as ort
-    from piper_tts import PiperVoice, SynthesisConfig
-    from scipy.signal import resample_poly
+    from piper_tts import PiperVoice
+
+    from ambient.audio import FRAME_MS
+    from bench.endpoints import NEGATIVES, endpoint, frames, synthesize
 
     yaw = poses(d)
     print("yaw", yaw)
-    opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 1
-    session = ort.InferenceSession(
-        str(d / "vad.onnx"), opts, providers=["CPUExecutionProvider"]
-    )
+    ep = endpoint(d)
     voice = PiperVoice.load(d / "piper.onnx")
     decode = decoder("base", d)
     t = np.arange(512 * 10) / 16000
-    detector = Detector(0.35, True)
-    trigger = next(
-        32 * i
-        for i, frame in enumerate(
-            (0.1 * np.sin(2 * np.pi * (1700 * t + 250 * t * t))).reshape(-1, 512), 1
-        )
-        if detector.push(frame)
-    )
-    print("trigger", trigger)
+    whistle = (0.1 * np.sin(2 * np.pi * (1700 * t + 250 * t * t))).reshape(-1, 512)
     for phrase in [
         "move this to the left",
         "focus right",
         "scroll down",
         "workspace three",
         "pause",
-        "please do not close",
-        "the window is open",
-        "we should move this later",
-        "play it again tomorrow",
-        "type of material",
-        "this is a test",
-        "look to the left",
-        "are we close",
-        "take a pause",
-        "that is right",
-        "where is the workspace",
+        *NEGATIVES,
     ]:
         r = Router(dict(left=-25, center=0, right=25))
-        r.feed(Event(trigger, "whistle"))
-        x = resample_poly(
-            np.concatenate(
-                [
-                    c.audio_float_array
-                    for c in voice.synthesize(
-                        phrase, SynthesisConfig(noise_scale=0, noise_w_scale=0)
-                    )
-                ]
-            ),
-            16000,
-            voice.config.sample_rate,
-        )
-        onset = speech_start(session, x)
-        if onset is None:
-            print(phrase, "no VAD")
-            continue
-        for ms, angle in zip((320, 400, 480), yaw):
-            r.feed(Event(ms, "yaw", str(angle)))
-        r.feed(Event(500 + onset, "onset"))
-        text = decode(x).strip().rstrip(".!?")
-        result = r.feed(Event(500 + len(x) // 16, "final", text))
+        detector = Detector(0.35, True)
+        ep.reset()
+        result = text = None
+        for i, frame in enumerate(
+            np.vstack((whistle, frames(synthesize(voice, phrase)))), 1
+        ):
+            ms = i * FRAME_MS
+            if i % 3 == 0:
+                r.feed(Event(ms, "yaw", str(yaw[(i // 3 - 1) % len(yaw)])))
+            if detector.push(frame):
+                ep.reset()
+                r.feed(Event(ms, "whistle"))
+                continue
+            if r.speech is None and ms > r.armed_until:
+                continue
+            event = ep.push(frame)
+            if event is None:
+                continue
+            if event.kind == "final":
+                text = decode(event.samples).strip()
+                result = r.feed(Event(ms, "final", text))
+                break
+            r.feed(Event(ms, event.kind))
         print(phrase, "=>", text, "=>", result)
 
 

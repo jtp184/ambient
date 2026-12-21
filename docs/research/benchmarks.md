@@ -172,3 +172,30 @@ commands. With fixed synthesis, the integrated replay now accepts “Pause,”,
 for 4/5 correct direct previews, one missed “scroll down” (decoded as
 “Prodel”), ten ignored negatives and one confirmation request. Historical
 50-command tables predate the punctuation change. No actions were executed.
+
+## Causal speech boundaries
+
+Run `python -m bench.endpoints .lab` and repeat with `--espeak`. Each row
+uses identical synthesized waveforms across four conditions. Known boundaries
+feed the original clip to Moonshine Base. The other conditions feed Silero
+32 ms frames, starting at probability ≥0.5 and ending after ten frames below
+0.35. The buffer includes only frames preceding the first detection.
+Scores compare parsed actions and normalized payloads across 50 commands.
+
+|Voice|Known|0 ms history|128 ms|480 ms|480 ms offset p50/p95|
+|---|---:|---:|---:|---:|---:|
+|Piper Lessac|46|44|48|47|268/347 ms|
+|eSpeak en-us|28|19|24|31|81/126 ms|
+
+Offsets add measured decode time to the simulated endpoint relative to
+the end of the generated file. Trailing silence differs across voices.
+These are not mouth-to-action latencies. At 480 ms, Piper missed two and
+proposed one incorrect dictation. eSpeak missed sixteen and proposed three
+incorrect dictations. Each voice also produced a typing proposal for one
+of eleven negative phrases. No wrong direct actions appeared in these runs.
+
+Updated `python -m bench.integrated .lab` feeds a synthetic whistle, silence
+and speech sequentially. It uses a portrait repeated at 96 ms intervals
+and runs ASR only after a detected endpoint. With 480 ms history the demo
+recovered all five commands including scroll down. This small subset
+overlaps the tuning corpus. Keep the confirmation gate.
