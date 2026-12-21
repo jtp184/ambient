@@ -98,3 +98,13 @@ Keep object detection on demand. Repeated labels need filtering before use.
 
 - [gesture.task](https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task) and [thumb.jpg](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg)
 - [object.tflite](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite) and [pets.jpg](https://storage.googleapis.com/mediapipe-assets/cats_and_dogs.jpg)
+
+## Integrated replay
+
+`python -m bench.integrated DIRECTORY` passes a public still through shared
+memory to a spawned face worker. Three yaw estimates (+1.85°) selected
+center. A generated rising whistle fired after 256 ms. Each phrase reuses
+that trigger, with Silero onset, known clip end and Moonshine Base decoding.
+All five commands produced the intended preview. Of eleven noncommands,
+“type of material” produced a typing preview. This is an armed challenge
+set, not an estimate of room false triggers. Timing uses a simulated clock.
