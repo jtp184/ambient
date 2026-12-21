@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from .intent import parse
 from .interaction import Interaction
 
-
 EMPTY_KINDS = frozenset("cancel confirm focus hotkey input onset wake whistle".split())
 VALUES = {
     "target": ("agent", "os"),

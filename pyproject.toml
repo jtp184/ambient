@@ -1,12 +1,15 @@
 [project]
 name="ambient-local"
 version="0.1.0"
+description="Local CPU experiments for attention-aware desktop control"
+readme="README.md"
 requires-python=">=3.11"
 dependencies=["pyzmq>=25","numpy>=1.26"]
 [project.scripts]
 ambient="ambient.cli:main"
 ambient-emit="ambient.cli:emit"
 [project.optional-dependencies]
+test=["pytest>=8"]
 bench=["mediapipe==1.5.0","onnxruntime==1.32.0","openwakeword==0.4.0","vosk==0.3.45","piper-tts==1.9.2","zxing-cpp==3.2.2","sherpa-onnx==2.0.4","scipy","pillow","pytest"]
 [build-system]
 requires=["setuptools>=68"]

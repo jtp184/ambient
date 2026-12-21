@@ -5,8 +5,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-from piper_tts import PiperVoice, SynthesisConfig
-from scipy.signal import resample_poly
 
 from ambient.intent import parse
 
@@ -111,6 +109,9 @@ def decoder(kind, d):
 
 
 if __name__ == "__main__":
+    from piper_tts import PiperVoice, SynthesisConfig
+    from scipy.signal import resample_poly
+
     p = argparse.ArgumentParser()
     p.add_argument("directory", type=Path)
     p.add_argument(
