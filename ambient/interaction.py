@@ -2,6 +2,8 @@
 
 import re
 
+from .attention import Attention
+
 
 class Interaction:
     def __init__(self):
@@ -9,10 +11,12 @@ class Interaction:
         self.context = "desk"
         self.pending = None
         self.verbal = False
-        self.busy_until = -1
+        self.attention = Attention()
 
     def handle(self, e, router):
         high = router.level >= 3
+        if high:
+            self.attention.observe(e, router.output)
         if e.kind == "target" and e.value in ("os", "agent"):
             self.target = e.value
             self.pending = None
@@ -37,10 +41,8 @@ class Interaction:
                 return dict(action="context", name=context)
             if re.fullmatch(r"ambient://part/[A-Za-z0-9_-]{1,48}", e.value):
                 return dict(action="part", name=e.value.split("/")[-1])
-        elif high and e.kind == "input":
-            self.busy_until = e.ms + 1500
         elif e.kind == "notice":
-            if e.ms <= self.busy_until and high:
+            if high and self.attention.report(e.ms)["recent_input"]:
                 return dict(action="suppress")
             return dict(
                 action="speak" if self.verbal and not router.speaking else "hud",

@@ -106,3 +106,20 @@ def test_replaced_window_invalidates_pending_confirmation():
     s.process(Event(210, "window", "center=234"))
     s.process(Event(220, "window", "center=123"))
     assert not s.process(Event(230, "confirm"))["plan"]
+
+
+def test_attention_expires_and_clears():
+    s = Session(CONFIG, "linux")
+    s.process(Event(0, "level", "3"))
+    for t in range(0, 701, 100):
+        s.process(Event(t, "yaw", "0"))
+    for t in (710, 720, 950):
+        s.process(Event(t, "blink"))
+    report = s.process(Event(960, "input"))["status"]["attention"]
+    assert report == dict(stable_ms=500, blinks_10s=2, inputs_10s=1, recent_input=True)
+    assert s.process(Event(1000, "notice", "one"))["preview"]["action"] == "suppress"
+    assert s.process(Event(2461, "notice", "two"))["preview"]["action"] == "hud"
+    assert s.process(Event(10960, "notice", "three"))["status"]["attention"] == dict(
+        stable_ms=0, blinks_10s=0, inputs_10s=0, recent_input=False
+    )
+    assert s.process(Event(11000, "level", "0"))["status"]["attention"] is None
