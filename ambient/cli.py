@@ -56,4 +56,7 @@ def emit():
     p.add_argument("ms", type=int)
     p.add_argument("kind")
     p.add_argument("value", nargs="?", default="")
-    print(json.dumps(asdict(Event(**vars(p.parse_args())))))
+    try:
+        print(json.dumps(asdict(Event(**vars(p.parse_args())))))
+    except ValueError as exc:
+        p.error(str(exc))

@@ -169,3 +169,27 @@ def test_repeated_timestamp_does_not_establish_gaze():
     for _ in range(3):
         r.feed(Event(20, "yaw", "20"))
     assert not r.output
+
+
+@pytest.mark.parametrize(
+    "kind,value",
+    [
+        ("unknown", ""),
+        ("target", "agnte"),
+        ("playback", "oops"),
+        ("level", "5"),
+        ("confirm", "yes"),
+        ("yaw", "invalid"),
+    ],
+)
+def test_bad_event(kind, value):
+    with pytest.raises(ValueError):
+        Event(0, kind, value)
+
+
+@pytest.mark.parametrize(
+    "centers", [[], {"left": True, "right": 25}, {"a": 22, "b": 400}]
+)
+def test_invalid_calibration(centers):
+    with pytest.raises(ValueError):
+        Router(centers)

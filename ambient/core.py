@@ -5,6 +5,16 @@ from .intent import parse
 from .interaction import Interaction
 
 
+EMPTY_KINDS = frozenset("cancel confirm focus hotkey input onset wake whistle".split())
+VALUES = {
+    "target": ("agent", "os"),
+    "voice": ("silent", "verbal"),
+    "playback": ("start", "stop"),
+    "level": tuple("01234"),
+}
+FREE_KINDS = frozenset("yaw approval code gesture notice final".split())
+
+
 @dataclass(frozen=True)
 class Event:
     ms: int
@@ -21,11 +31,30 @@ class Event:
         ):
             raise ValueError("Expected nonnegative milliseconds and string kind/value")
 
+        if self.kind in EMPTY_KINDS:
+            if self.value:
+                raise ValueError("Unexpected event payload")
+        elif self.kind in VALUES:
+            if self.value not in VALUES[self.kind]:
+                raise ValueError("Invalid event value")
+        elif self.kind not in FREE_KINDS:
+            raise ValueError("Unknown event kind")
+        if self.kind == "yaw":
+            try:
+                float(self.value)
+            except ValueError:
+                raise ValueError("Expected yaw in degrees") from None
+
 
 class Router:
     def __init__(self, centers, level=2):
         if (
-            len(centers) < 2
+            not isinstance(centers, dict)
+            or len(centers) < 2
+            or any(not isinstance(k, str) or not k for k in centers)
+            or any(
+                type(x) not in (int, float) or abs(x) > 180 for x in centers.values()
+            )
             or len(set(centers.values())) != len(centers)
             or not all(map(math.isfinite, centers.values()))
         ):
@@ -81,10 +110,12 @@ class Router:
         if e.kind == "level":
             self.reset(int(e.value))
         if e.kind == "playback":
-            if e.value not in {"start", "stop"}:
-                raise ValueError("Invalid playback state")
             self.speaking = e.value == "start"
             self.cancel()
+        if self.now - self.last > 300:
+            self.output = None
+        if self.speech and self.now - self.speech[0] > 5000:
+            self.speech = None
         if e.kind == "cancel":
             self.cancel()
             self.ui.pending = None
@@ -93,8 +124,6 @@ class Router:
             return
         if e.kind == "yaw":
             self.pose(float(e.value))
-        if self.now - self.last > 300:
-            self.output = None
         if self.ui.pending and self.now > self.ui.pending[1]:
             self.ui.pending = None
         if e.kind == "code":
@@ -145,10 +174,8 @@ class Router:
                 self.speech = (self.now, self.output)
             self.armed_until = -1
         if e.kind == "final" and self.speech:
-            onset, output = self.speech
+            _, output = self.speech
             self.speech = None
-            if self.now - onset > 5000:
-                return
             if self.ui.target == "agent":
                 return self.ui.dictate(e.value, self.now)
             command = parse(e.value)
