@@ -60,3 +60,45 @@ and previews can contain dictated text, so use synthetic examples in logs.
 |input, notice, voice, playback|Test notification suppression, verbal mode and playback gating.|
 
 See [milestone coverage](docs/offline.md) before connecting any actuator.
+
+## Calibrate and inspect the replay
+
+Run `ambient calibrate < example-calibration.jsonl` to print a candidate
+configuration. Use one line per configured output and at least five yaw
+samples in degrees. The median estimates the center. The spread check
+rejects overlapping fixations. Review the printed TOML before saving it
+to a new file and passing it with `--config`. Calibration never opens a
+device or modifies the input configuration.
+
+The CLI starts one router worker on a private Unix socket. A worker failure
+ends the session. Each output line includes a status snapshot. At levels
+3 and 4, `attention` reports stable monitor duration, blink events and
+input events in a ten-second window (counts capped at 32 and 128). Only
+input in the preceding 1.5 seconds suppresses ordinary notifications.
+
+- Send a `gesture` with value `None` between distinct thumb gestures.
+  An open palm cancels pending input. Clear a held QR with an empty `code`.
+- Approval requests expire after ten seconds. A new request during that
+  interval gets a busy preview. Voice decisions require arming even at
+  level 4. No decision is delivered to an agent.
+- To bind moves, closes, typing and scrolling to i3 container IDs, set
+  `require_window = true` above the TOML tables. Send a `window` event
+  with a value like `center=123` before speech and `center=` when empty.
+  Changes to that target invalidate the utterance or confirmation. Clear
+  the old output before reporting the same container on a new output.
+  The default example permits monitor-only previews until an observation
+  arrives. The replay relies on supplied observations and never queries i3.
+
+## Additional checks
+
+The device-free suite needs only `uv pip install -e '.[test]'` in the
+activated environment. Run `bench/check-package.sh` to build both archives,
+check for model files and exercise the installed wheel in an isolated
+environment. Model benchmarks use the larger bench extra and local inputs
+listed in the [measurement notes](docs/research/benchmarks.md).
+
+```bash
+python -m bench.endpoints .lab
+python -m bench.endpoints .lab --espeak
+python -m bench.load .lab --seconds 10 > .lab/load.jsonl
+```
