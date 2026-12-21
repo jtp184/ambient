@@ -12,12 +12,12 @@ Feasibility work · [plan](docs/m0.md) · [benchmark results](docs/research/benc
 
 ## Try the replay
 
-From the repository root, with Python 3.12 and uv installed, use an external
+From the repository root, with Python 3.12 and uv installed, use the Git-ignored
 directory for the environment and model files. The lab on this desktop
 already contains the models. The example outputs and angles are fictional.
 
 ```bash
-export LAB=/dhd/code/ambient-lab
+export LAB="$PWD/.lab"
 export UV_CACHE_DIR="$LAB/cache"
 # Only create the environment on first setup.
 test -x "$LAB/env/bin/python" || uv venv --python 3.12 "$LAB/env"
@@ -39,7 +39,7 @@ An absent I3SOCK variable does not establish that i3 is unavailable.
 For the model demo, install the linked [benchmark inputs](docs/research/benchmarks.md)
 including Moonshine Base, Piper, Silero and the portrait and face task.
 Run `python -m bench.integrated "$LAB"`. The other audio microbenchmarks
-also use espeak and ffmpeg. Keep downloaded assets outside the repository.
+also use espeak and ffmpeg. Keep downloaded assets in `.lab/`.
 Review their individual licenses before redistribution.
 
 ## Replay events

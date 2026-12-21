@@ -58,7 +58,7 @@ ASR includes recognizer construction and finalization. TTS excludes playback.
 Estimated component sums for level 1 and 2 are 2.5% and 13.5% of one core
 including whistle. These exclude capture, presence, IPC and concurrent load.
 
-Place these inputs outside Git in DIRECTORY.
+Use the Git-ignored `.lab/` directory for DIRECTORY.
 
 - [vad.onnx](https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx)
 - [face.task](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) and [face.jpg](https://storage.googleapis.com/mediapipe-assets/portrait.jpg)
