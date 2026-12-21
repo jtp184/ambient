@@ -72,7 +72,6 @@ def prepare(kind, d):
             )
         )
         image = mp.Image.create_from_file(str(d / "face.jpg"))
-        print(image.width, image.height)
         return (
             lambda: len(model.detect(image).facial_transformation_matrixes),
             100,

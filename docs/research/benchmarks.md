@@ -199,3 +199,24 @@ and speech sequentially. It uses a portrait repeated at 96 ms intervals
 and runs ASR only after a detected endpoint. With 480 ms history the demo
 recovered all five commands including scroll down. This small subset
 overlaps the tuning corpus. Keep the confirmation gate.
+
+## Concurrent CPU replay
+
+Run `python -m bench.load .lab --seconds 10`. Each level starts fresh
+processes, warms them up and schedules jobs against the same monotonic
+clock. Each line of stdout is a JSON report with per-model p95 runtime,
+process peak RSS, CPU and missed deadlines. CPU is summed across workers
+relative to one logical core. A deadline is the next scheduled frame time.
+
+|Level|Additional load|Combined CPU|Jobs|Missed|
+|---|---|---:|---:|---:|
+|1|Silero and whistle every 32 ms, Jarvis every 80 ms|3.21%|749|0|
+|2|Face at 15 Hz|15.87%|899|0|
+|3|Gestures at 10 Hz and QR at 2 Hz|35.65%|1019|0|
+|4|Moonshine Base every two seconds|37.98%|1024|0|
+
+At level 4, p95 runtimes were 8.6 ms for face, 19.5 ms for gestures
+and 52.4 ms for ASR (only five decodes). One short desktop run on fixed
+inputs cannot establish a sustainable budget. Capture, interprocess frame
+delivery, presence, iris, routing and feedback were excluded. Level 4
+uses periodic whole commands as a proxy for open listening.
