@@ -1,7 +1,8 @@
-from .interaction import Interaction
-from .intent import parse
 import math
 from dataclasses import dataclass
+
+from .intent import parse
+from .interaction import Interaction
 
 
 @dataclass(frozen=True)
@@ -12,7 +13,8 @@ class Event:
 
     def __post_init__(self):
         if (
-            type(self.ms) != int
+            not isinstance(self.ms, int)
+            or isinstance(self.ms, bool)
             or self.ms < 0
             or not isinstance(self.kind, str)
             or not isinstance(self.value, str)
@@ -33,7 +35,7 @@ class Router:
         self.reset(level)
 
     def reset(self, level):
-        if type(level) != int or not 0 <= level <= 4:
+        if not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 4:
             raise ValueError("level outside 0..4")
         self.level = level
         self.ui = Interaction()

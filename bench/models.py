@@ -1,7 +1,11 @@
 """Run one CPU model per process on public or synthetic fixtures."""
 
-import argparse, json, resource, time
+import argparse
+import json
+import resource
+import time
 from pathlib import Path
+
 import numpy as np
 
 

@@ -1,7 +1,14 @@
-import argparse, json, os, shutil, sys, tomllib
+import argparse
+import json
+import os
+import shutil
+import sys
+import tomllib
 from dataclasses import asdict
 from pathlib import Path
+
 import zmq
+
 from .core import Event, Router
 from .platforms import LinuxPreview, MacStub
 

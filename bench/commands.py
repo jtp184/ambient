@@ -1,10 +1,13 @@
 """Compare offline decoders on the same in-memory synthetic voice."""
 
-import argparse, time
+import argparse
+import time
 from pathlib import Path
+
 import numpy as np
-from scipy.signal import resample_poly
 from piper_tts import PiperVoice, SynthesisConfig
+from scipy.signal import resample_poly
+
 from ambient.intent import parse
 
 
@@ -70,7 +73,9 @@ def decoder(kind, d):
 
         return stream_decode
     if kind == "vosk":
-        import vosk, json
+        import json
+
+        import vosk
 
         vosk.SetLogLevel(-1)
         model = vosk.Model(str(d / "vosk-model-small-en-us-0.15"))

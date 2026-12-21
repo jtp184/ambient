@@ -1,9 +1,13 @@
 """Closed action classification on synthetic text using loopback Ollama."""
 
-import json, time, urllib.request
+import json
+import time
+import urllib.request
+
 import numpy as np
-from bench.commands import cases
+
 from ambient.intent import parse
+from bench.commands import cases
 
 
 def label(intent):

@@ -4,10 +4,12 @@ import argparse
 import multiprocessing as mp
 from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
+
 import numpy as np
+
 from ambient.core import Event, Router
-from bench.whistle import Detector
 from bench.commands import decoder
+from bench.whistle import Detector
 
 
 def face_worker(path, name, shape, pipe):
@@ -85,9 +87,9 @@ def speech_start(session, x):
 
 
 def experiment(d):
+    import onnxruntime as ort
     from piper_tts import PiperVoice, SynthesisConfig
     from scipy.signal import resample_poly
-    import onnxruntime as ort
 
     yaw = poses(d)
     print("yaw", yaw)

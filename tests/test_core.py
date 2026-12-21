@@ -1,5 +1,6 @@
-from ambient.core import Event, Router
 import pytest
+
+from ambient.core import Event, Router
 
 
 def ready():
@@ -82,8 +83,8 @@ def test_agent():
 
 
 def test_corpus():
-    from bench.commands import cases
     from ambient.intent import parse
+    from bench.commands import cases
 
     assert len(list(cases())) == 50
     for phrase, expected in cases():
@@ -111,3 +112,11 @@ def test_platforms():
     assert MacStub().plan(action) == []
     with pytest.raises(ValueError):
         LinuxPreview(dict(center="a; kill"))
+
+
+def test_asr_punctuation():
+    from ambient.intent import parse
+
+    assert parse("Pause,") == {"action": "pause"}
+    assert parse("type Hello!")["text"] == "Hello!"
+    assert parse("pause, close") is None

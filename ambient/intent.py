@@ -6,7 +6,7 @@ def parse(text, *, words=True):
         return
     if text.lower().startswith("type ") and text[5:].strip():
         return dict(action="type", text=text[5:])
-    s = " ".join(text.lower().split())
+    s = " ".join(text.lower().split()).rstrip(".,!?")
     if words and s.startswith("workspace "):
         numbers = "one two three four five six seven eight nine ten".split()
         if s[10:] in numbers:

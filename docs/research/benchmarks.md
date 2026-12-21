@@ -164,3 +164,11 @@ payloads. The grammar recovered 50/50 clean action labels and ignored
 ignored 0/10 negatives (positive p50/p95 804/1198 ms). In particular,
 “type pause” became pause. Keep the model out of action routing. This
 single prompt says little about other models or paraphrase handling.
+
+## Clean installation check
+
+After the tables above, the grammar began accepting trailing commas on
+commands. With fixed synthesis, the integrated replay now accepts “Pause,”,
+for 4/5 correct direct previews, one missed “scroll down” (decoded as
+“Prodel”), ten ignored negatives and one confirmation request. Historical
+50-command tables predate the punctuation change. No actions were executed.
