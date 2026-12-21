@@ -50,3 +50,41 @@ def test_no_action(events):
     for args in events:
         assert not r.feed(Event(*args))
     assert not r.feed(Event(6000, "final", "close"))
+
+
+def test_interaction():
+    r = ready()
+    r.feed(Event(200, "level", "3"))
+    assert not r.feed(Event(201, "code", "ambient://exec/run"))
+    assert r.feed(Event(210, "code", "ambient://context/bench"))["name"] == "bench"
+    r.feed(Event(220, "target", "agent"))
+    assert r.feed(Event(230, "approval", "a"))["action"] == "chime"
+    assert r.feed(Event(240, "gesture", "Thumb_Down")) == dict(
+        action="decision", request="a", allow=False
+    )
+    assert not r.feed(Event(250, "gesture", "Thumb_Up"))
+    r.feed(Event(260, "input"))
+    assert r.feed(Event(270, "notice", "hello"))["action"] == "suppress"
+    r.feed(Event(280, "voice", "verbal"))
+    assert r.feed(Event(2000, "notice", "hello"))["action"] == "speak"
+
+
+def test_agent():
+    r = ready()
+    r.feed(Event(200, "target", "agent"))
+    for t, playing in [(300, True), (600, False)]:
+        r.feed(Event(t, "playback", "start" if playing else "stop"))
+        r.feed(Event(t + 1, "hotkey"))
+        r.feed(Event(t + 2, "onset"))
+        assert r.feed(Event(t + 3, "final", "close")) == (
+            None if playing else dict(action="prompt", text="close")
+        )
+
+
+def test_corpus():
+    from bench.commands import cases
+    from ambient.intent import parse
+
+    assert len(list(cases())) == 50
+    for phrase, expected in cases():
+        assert parse(phrase) == expected
