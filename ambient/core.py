@@ -1,0 +1,74 @@
+import math
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Event:
+    ms: int
+    kind: str
+    value: str = ""
+
+    def __post_init__(self):
+        if (
+            type(self.ms) != int
+            or self.ms < 0
+            or not isinstance(self.kind, str)
+            or not isinstance(self.value, str)
+        ):
+            raise ValueError("Expected nonnegative milliseconds and string kind/value")
+
+
+class Router:
+    def __init__(self, centers, level=2):
+        if (
+            len(centers) < 2
+            or len(set(centers.values())) != len(centers)
+            or not all(map(math.isfinite, centers.values()))
+        ):
+            raise ValueError("Need distinct finite calibrated yaw centers")
+        self.centers = centers
+        self.now = -1
+        self.reset(level)
+
+    def reset(self, level):
+        if type(level) != int or not 0 <= level <= 4:
+            raise ValueError("level outside 0..4")
+        self.level = level
+        self.output = self.candidate = None
+        self.last = -1000
+        self.count = 0
+
+    def pose(self, yaw):
+        ordered = sorted(self.centers, key=lambda k: abs(yaw - self.centers[k]))
+        best, second = ordered[:2]
+        delta = abs(yaw - self.centers[best])
+        if (
+            not math.isfinite(yaw)
+            or delta > 15
+            or abs(yaw - self.centers[second]) - delta < 3
+        ):
+            self.output = self.candidate = None
+            return
+        if self.now - self.last > 200 or self.candidate != best:
+            self.count = 0
+            self.output = None
+        self.candidate = best
+        self.last = self.now
+        self.count += 1
+        if self.count >= 3:
+            self.output = best
+
+    def feed(self, e):
+        if e.ms < self.now:
+            raise ValueError("Out of order event")
+        self.now = e.ms
+        if e.kind == "level":
+            self.reset(int(e.value))
+        if self.level < 2:
+            return
+        if e.kind == "yaw":
+            self.pose(float(e.value))
+        if self.now - self.last > 300:
+            self.output = None
+        if e.kind == "focus" and self.output:
+            return {"action": "focus", "output": self.output}
