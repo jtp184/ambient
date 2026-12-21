@@ -85,7 +85,7 @@ def speech_start(session, x):
 
 
 def experiment(d):
-    from piper_tts import PiperVoice
+    from piper_tts import PiperVoice, SynthesisConfig
     from scipy.signal import resample_poly
     import onnxruntime as ort
 
@@ -129,7 +129,14 @@ def experiment(d):
         r = Router(dict(left=-25, center=0, right=25))
         r.feed(Event(trigger, "whistle"))
         x = resample_poly(
-            np.concatenate([c.audio_float_array for c in voice.synthesize(phrase)]),
+            np.concatenate(
+                [
+                    c.audio_float_array
+                    for c in voice.synthesize(
+                        phrase, SynthesisConfig(noise_scale=0, noise_w_scale=0)
+                    )
+                ]
+            ),
             16000,
             voice.config.sample_rate,
         )

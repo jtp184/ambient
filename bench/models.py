@@ -6,6 +6,24 @@ import numpy as np
 
 
 def prepare(kind, d):
+    if kind == "kokoro":
+        import sherpa_onnx as so
+
+        root = d / "kokoro-int8-multi-lang-v1_0"
+        config = so.OfflineTtsKokoroModelConfig(
+            model=str(root / "model.int8.onnx"),
+            voices=str(root / "voices.bin"),
+            tokens=str(root / "tokens.txt"),
+            data_dir=str(root / "espeak-ng-data"),
+            lexicon=str(root / "lexicon-us-en.txt"),
+            lang="en-us",
+        )
+        engine = so.OfflineTts(
+            so.OfflineTtsConfig(
+                model=so.OfflineTtsModelConfig(kokoro=config, num_threads=2)
+            )
+        )
+        return lambda: len(engine.generate("Move this to the left.").samples), 15, None
     if kind == "qr":
         import zxingcpp as zx
 
@@ -168,6 +186,7 @@ if __name__ == "__main__":
     p.add_argument(
         "kind",
         choices=[
+            "kokoro",
             "qr",
             "gesture",
             "object",

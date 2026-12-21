@@ -4,7 +4,7 @@ import argparse, time
 from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
-from piper_tts import PiperVoice
+from piper_tts import PiperVoice, SynthesisConfig
 from ambient.intent import parse
 
 
@@ -44,6 +44,31 @@ def cases():
 
 
 def decoder(kind, d):
+    if kind in ("parakeet", "nemotron"):
+        import sherpa_onnx
+
+        root = next(d.glob("*" + kind + "*streaming*"))
+        model = sherpa_onnx.OnlineRecognizer.from_transducer(
+            str(root / "tokens.txt"),
+            *(
+                str(root / (file + ".int8.onnx"))
+                for file in ["encoder", "decoder", "joiner"]
+            ),
+        )
+
+        def stream_decode(x):
+            stream = model.create_stream()
+            for i in range(0, len(x), 1280):
+                stream.accept_waveform(16000, x[i : i + 1280])
+                while model.is_ready(stream):
+                    model.decode_stream(stream)
+            stream.accept_waveform(16000, np.zeros(8000, "f"))
+            stream.input_finished()
+            while model.is_ready(stream):
+                model.decode_stream(stream)
+            return model.get_result(stream)
+
+        return stream_decode
     if kind == "vosk":
         import vosk, json
 
@@ -83,16 +108,31 @@ def decoder(kind, d):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("directory", type=Path)
-    p.add_argument("models", nargs="+", choices=["tiny", "base", "vosk"])
+    p.add_argument(
+        "models", nargs="+", choices=["parakeet", "nemotron", "tiny", "base", "vosk"]
+    )
+    p.add_argument("--preroll", type=int, default=0, help="leading silence in ms")
     args = p.parse_args()
     voice = PiperVoice.load(args.directory / "piper.onnx")
     fixtures = []
     for phrase, expected in cases():
         x = np.concatenate(
-            [chunk.audio_float_array for chunk in voice.synthesize(phrase)]
+            [
+                chunk.audio_float_array
+                for chunk in voice.synthesize(
+                    phrase, SynthesisConfig(noise_scale=0, noise_w_scale=0)
+                )
+            ]
         )
         fixtures.append(
-            (phrase, expected, resample_poly(x, 16000, voice.config.sample_rate))
+            (
+                phrase,
+                expected,
+                np.pad(
+                    resample_poly(x, 16000, voice.config.sample_rate),
+                    (16 * args.preroll, 0),
+                ),
+            )
         )
     for kind in args.models:
         run = decoder(kind, args.directory)

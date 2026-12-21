@@ -114,3 +114,41 @@ ambiguous phrase requested confirmation. No negative reached a direct
 action. Only three positives survived regenerated audio (“Roald Dahl” for
 scroll down and a trailing comma on pause). Fix synthesis noise parameters
 for subsequent paired runs and retain varied speech for robustness tests.
+
+## Streaming comparison and pre-roll
+
+With both Piper noise scales set to zero, run
+`python bench/commands.py DIRECTORY base parakeet nemotron` and
+`python bench/commands.py DIRECTORY nemotron --preroll 480`.
+Unpack these [ASR archives](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)
+under DIRECTORY. Streaming models receive 80 ms slices and 500 ms trailing silence.
+
+|Decoder|Correct|Wrong accepted|Rejected|Total decode p50/p95 ms|
+|---|---:|---:|---:|---:|
+|Moonshine Base|45|1|4|40/48|
+|sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-streaming-240ms|44|1|5|1556/1832|
+|sherpa-onnx-nemotron-speech-streaming-en-0.6b-160ms-int8-2026-04-25|18|2|30|737/833|
+|Same Nemotron with leading silence|43|0|7|1057/1147|
+
+Nemotron often lost “type” and interpreted the payload as an action.
+Test an in-memory pre-roll buffer before considering streaming. The measured
+times are unpaced wall times for all chunks including flush. They do not
+measure the delay after the last spoken word. Models use library thread defaults.
+
+Kokoro English v0.19 failed tokenization in this environment. With
+[kokoro-int8-multi-lang-v1_0](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2)
+and its US lexicon, models.py kokoro generated a full sentence in
+1939/2211 ms p50/p95 (433 MiB peak, two threads, competing CPU work).
+Prefer Piper for the next demo. Measure equivalent streaming callbacks
+in isolation before making a final comparison.
+
+## Calibration simulation
+
+`python bench/calibration.py` simulates three monitors spaced 25° apart,
+4° Gaussian yaw noise and 13° gradual drift. 15% of click labels are
+redrawn uniformly. Across 30 seeds of 1,000 independent observations, fixed
+centers averaged 836 correct and 60 wrong. Updating a labeled center by 5%
+of the residual only within 10° averaged 994 correct and 0.43 wrong.
+20% gave similar results. Remaining observations abstained. This deliberately
+favorable drift model omits posture jumps and correlated mistakes. Keep
+implicit updates offline until tested with real calibration sessions.
