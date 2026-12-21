@@ -1,0 +1,14 @@
+[project]
+name="ambient-local"
+version="0.1.0"
+requires-python=">=3.11"
+dependencies=["pyzmq>=25","numpy>=1.26"]
+[project.scripts]
+ambient="ambient.cli:main"
+[project.optional-dependencies]
+bench=["mediapipe==1.5.0","onnxruntime==1.32.0","openwakeword==0.4.0","vosk==0.3.45","piper-tts==1.9.2","zxing-cpp==3.2.2","pillow","pytest"]
+[build-system]
+requires=["setuptools>=68"]
+build-backend="setuptools.build_meta"
+[tool.setuptools]
+packages=["ambient"]
