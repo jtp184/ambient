@@ -57,3 +57,52 @@ def test_calibration_roundtrip():
         calibrate(CONFIG, lines[:-1])
     with pytest.raises(ValueError, match="overlap"):
         calibrate(CONFIG, [lines[0], lines[1], lines[1].replace("center", "right")])
+
+
+def tracked():
+    session = Session("require_window=true\n" + CONFIG, "linux")
+    for t in (0, 80, 160):
+        session.process(Event(t, "yaw", "0"))
+    return session
+
+
+@pytest.mark.parametrize(
+    "initial,after,accepted",
+    [
+        ("123", "123", True),
+        ("123", "124", False),
+        ("123", "", False),
+        ("", "123", False),
+        ("", "", False),
+    ],
+)
+def test_window_identity(initial, after, accepted):
+    s = tracked()
+    for event in (
+        Event(165, "window", "center=" + initial),
+        Event(170, "hotkey"),
+        Event(180, "onset"),
+        Event(190, "window", "center=" + after),
+    ):
+        s.process(event)
+    result = s.process(Event(200, "final", "move this to the left"))
+    assert bool(result["plan"]) == accepted
+    if accepted:
+        assert result["plan"][0] == ["i3", "[con_id=123]", "focus"]
+
+
+def test_replaced_window_invalidates_pending_confirmation():
+    s = tracked()
+    for event in (
+        Event(165, "window", "center=123"),
+        Event(170, "hotkey"),
+        Event(180, "onset"),
+    ):
+        s.process(event)
+    assert (
+        s.process(Event(200, "final", "close"))["preview"]["proposal"]["container"]
+        == 123
+    )
+    s.process(Event(210, "window", "center=234"))
+    s.process(Event(220, "window", "center=123"))
+    assert not s.process(Event(230, "confirm"))["plan"]

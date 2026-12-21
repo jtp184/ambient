@@ -45,6 +45,8 @@ class LinuxPreview:
                 ]
             ]
         steps = [["i3", "focus", "output", source]]
+        if "container" in intent:
+            steps = [["i3", f"[con_id={intent['container']}]", "focus"]]
         if action == "move":
             steps.append(
                 [

@@ -11,7 +11,7 @@ VALUES = {
     "playback": ("start", "stop"),
     "level": tuple("01234"),
 }
-FREE_KINDS = frozenset("yaw approval code gesture notice final".split())
+FREE_KINDS = frozenset("yaw approval code gesture notice final window".split())
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,10 @@ class Event:
 
 
 class Router:
-    def __init__(self, centers, level=2):
+    def __init__(self, centers, level=2, require_window=False):
+        if not isinstance(require_window, bool):
+            raise ValueError("require_window must be a boolean")
+        self.require_window = require_window
         if (
             not isinstance(centers, dict)
             or len(centers) < 2
@@ -69,6 +72,7 @@ class Router:
         if not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 4:
             raise ValueError("level outside 0..4")
         self.level = level
+        self.windows = {}
         self.ui = Interaction()
         self.cancel()
         self.output = self.candidate = None
@@ -102,6 +106,33 @@ class Router:
         if self.count >= 3:
             self.output = best
 
+    def update_window(self, value):
+        output, sep, token = value.rpartition("=")
+        if (
+            not sep
+            or output not in self.centers
+            or (
+                token
+                and (
+                    not token.isascii()
+                    or not token.isdecimal()
+                    or not 0 < int(token) < 2**64
+                )
+            )
+        ):
+            raise ValueError("Expected output=positive_container_id or output=")
+        container = int(token) if token else None
+        if container == self.windows.get(output):
+            return
+        if container is not None and container in self.windows.values():
+            raise ValueError("Clear the previous output before moving a container")
+        if self.ui.target == "os":
+            if (self.speech and self.speech[1] == output) or (
+                self.pending_action and self.pending_action[1]["output"] == output
+            ):
+                self.cancel()
+        self.windows[output] = container
+
     def feed(self, e):
         if e.ms < self.now:
             raise ValueError("Out of order event")
@@ -120,6 +151,9 @@ class Router:
             self.ui.pending = None
             return
         if self.level < 2:
+            return
+        if e.kind == "window":
+            self.update_window(e.value)
             return
         if e.kind == "yaw":
             self.pose(float(e.value))
@@ -180,6 +214,12 @@ class Router:
             command = parse(e.value)
             if command and command.get("destination", output) in self.centers:
                 action = dict(output=output, **command)
+                if command["action"] in {"move", "close", "type", "scroll"}:
+                    container = self.windows.get(output)
+                    if container is not None:
+                        action["container"] = container
+                    elif self.require_window or output in self.windows:
+                        return
                 if command["action"] in ("type", "close"):
                     self.pending_action = (self.now + 3000, action)
                     return dict(action="confirm_required", proposal=action)

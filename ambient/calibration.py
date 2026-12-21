@@ -52,7 +52,11 @@ def calibrate(config, lines):
     if any(2 * mad > 15 for _, mad in ordered):
         raise ValueError("Unstable fixation")
     data = tomllib.loads(config)
-    lines = [f"level = {session.router.level}", "[centers]"]
+    lines = [
+        f"level = {session.router.level}",
+        f"require_window = {str(session.router.require_window).lower()}",
+        "[centers]",
+    ]
     lines.extend(f"{json.dumps(k, ensure_ascii=False)} = {values[k][0]}" for k in names)
     lines.append("[outputs]")
     lines.extend(
