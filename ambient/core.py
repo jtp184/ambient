@@ -124,7 +124,7 @@ class Router:
         ):
             raise ValueError("Expected output=positive_container_id or output=")
         container = int(token) if token else None
-        if container == self.windows.get(output):
+        if output in self.windows and container == self.windows[output]:
             return
         if container is not None and container in self.windows.values():
             raise ValueError("Clear the previous output before moving a container")
@@ -148,6 +148,10 @@ class Router:
             self.output = None
         if self.speech and self.now - self.speech[0] > 5000:
             self.speech = None
+        if self.ui.pending and self.now > self.ui.pending[1]:
+            self.ui.pending = None
+        if self.pending_action and self.now > self.pending_action[0]:
+            self.pending_action = None
         if e.kind == "cancel":
             self.cancel()
             self.ui.pending = None
@@ -159,8 +163,6 @@ class Router:
             return
         if e.kind == "yaw":
             self.pose(float(e.value))
-        if self.ui.pending and self.now > self.ui.pending[1]:
-            self.ui.pending = None
         if e.kind == "code":
             if self.last_code == e.value:
                 return
@@ -169,16 +171,15 @@ class Router:
             if e.value in ("", "None"):
                 self.held_gesture = ""
                 return
-            if self.held_gesture:
+            if self.held_gesture and e.value != "Open_Palm":
                 return
             self.held_gesture = e.value
         preview = self.ui.handle(e, self)
         if preview or self.speaking:
             return preview
         if self.pending_action:
-            expires, action = self.pending_action
-            if self.now > expires or e.kind in (
-                "cancel",
+            _, action = self.pending_action
+            if e.kind in (
                 "confirm",
                 "onset",
                 "hotkey",
@@ -187,11 +188,7 @@ class Router:
                 "focus",
             ):
                 self.pending_action = None
-                if (
-                    e.kind == "confirm"
-                    and self.now <= expires
-                    and self.output == action["output"]
-                ):
+                if e.kind == "confirm" and self.output == action["output"]:
                     return action
         if e.kind == "focus" and self.output and self.ui.target == "os":
             self.cancel()

@@ -123,3 +123,33 @@ def test_attention_expires_and_clears():
         stable_ms=0, blinks_10s=0, inputs_10s=0, recent_input=False
     )
     assert s.process(Event(11000, "level", "0"))["status"]["attention"] is None
+
+
+def test_empty_window_event_blocks_monitor_fallback():
+    s = Session(CONFIG, "linux")
+    for t in (0, 80, 160):
+        s.process(Event(t, "yaw", "0"))
+    for e in (
+        Event(165, "window", "center="),
+        Event(170, "hotkey"),
+        Event(180, "onset"),
+    ):
+        s.process(e)
+    assert not s.process(Event(190, "final", "scroll up"))["plan"]
+
+
+def test_invalid_window_id():
+    with pytest.raises(ValueError):
+        tracked().process(Event(170, "window", "center=123;kill"))
+
+
+def test_open_palm_always_cancels():
+    s = Session(CONFIG, "linux")
+    for e in (
+        Event(0, "level", "3"),
+        Event(1, "target", "agent"),
+        Event(2, "gesture", "Thumb_Up"),
+        Event(3, "approval", "a"),
+    ):
+        s.process(e)
+    assert not s.process(Event(4, "gesture", "Open_Palm"))["status"]["approval"]
