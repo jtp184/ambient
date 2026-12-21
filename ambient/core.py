@@ -43,6 +43,7 @@ class Router:
         self.count = 0
 
     def cancel(self):
+        self.pending_action = None
         self.armed_until = -1
         self.speech = None
 
@@ -81,6 +82,24 @@ class Router:
         preview = self.ui.handle(e, self)
         if preview or self.ui.speaking:
             return preview
+        if self.pending_action:
+            expires, action = self.pending_action
+            if self.now > expires or e.kind in (
+                "cancel",
+                "confirm",
+                "onset",
+                "hotkey",
+                "whistle",
+                "wake",
+                "focus",
+            ):
+                self.pending_action = None
+                if (
+                    e.kind == "confirm"
+                    and self.now <= expires
+                    and self.output == action["output"]
+                ):
+                    return action
         if e.kind == "focus" and self.output:
             return {"action": "focus", "output": self.output}
 
@@ -103,4 +122,8 @@ class Router:
                 return self.ui.dictate(e.value, self.now)
             command = parse(e.value)
             if command:
-                return dict(output=output, **command)
+                action = dict(output=output, **command)
+                if command["action"] in ("type", "close"):
+                    self.pending_action = (self.now + 3000, action)
+                    return dict(action="confirm_required", proposal=action)
+                return action

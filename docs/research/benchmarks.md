@@ -108,3 +108,9 @@ that trigger, with Silero onset, known clip end and Moonshine Base decoding.
 All five commands produced the intended preview. Of eleven noncommands,
 “type of material” produced a typing preview. This is an armed challenge
 set, not an estimate of room false triggers. Timing uses a simulated clock.
+
+With a separate confirmation event required for typing and closing, the
+ambiguous phrase requested confirmation. No negative reached a direct
+action. Only three positives survived regenerated audio (“Roald Dahl” for
+scroll down and a trailing comma on pause). Fix synthesis noise parameters
+for subsequent paired runs and retain varied speech for robustness tests.

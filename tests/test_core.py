@@ -88,3 +88,13 @@ def test_corpus():
     assert len(list(cases())) == 50
     for phrase, expected in cases():
         assert parse(phrase) == expected
+
+
+@pytest.mark.parametrize("phrase", ["type of material", "close"])
+def test_confirm(phrase):
+    r = ready()
+    r.feed(Event(170, "hotkey"))
+    r.feed(Event(180, "onset"))
+    assert r.feed(Event(200, "final", phrase))["action"] == "confirm_required"
+    assert r.feed(Event(210, "confirm"))["action"] == phrase.split()[0]
+    assert not r.feed(Event(220, "confirm"))
