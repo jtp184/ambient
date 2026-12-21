@@ -152,3 +152,15 @@ of the residual only within 10° averaged 994 correct and 0.43 wrong.
 20% gave similar results. Remaining observations abstained. This deliberately
 favorable drift model omits posture jumps and correlated mistakes. Keep
 implicit updates offline until tested with real calibration sessions.
+
+## Text-only intent comparison
+
+With loopback Ollama on port 16549 and qwen2.5:0.5b installed, run
+`python -m bench.intent`. The installed runtime rejected qwen3:0.6b as
+requiring an upgrade, so this is an older sub-billion parameter baseline.
+Temperature zero, CPU, JSON enum, one warmup. Labels exclude dictation
+payloads. The grammar recovered 50/50 clean action labels and ignored
+9/10 negatives before confirmation gating. The model recovered 24/50 and
+ignored 0/10 negatives (positive p50/p95 804/1198 ms). In particular,
+“type pause” became pause. Keep the model out of action routing. This
+single prompt says little about other models or paraphrase handling.
