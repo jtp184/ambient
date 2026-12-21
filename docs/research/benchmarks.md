@@ -64,3 +64,37 @@ Place these inputs outside Git in DIRECTORY.
 - [face.task](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) and [face.jpg](https://storage.googleapis.com/mediapipe-assets/portrait.jpg)
 - Unzip [Vosk small English](https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip)
 - [piper.onnx](https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx) and [piper.onnx.json](https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json)
+
+## Paired command replay and later vision stages
+
+Run `python bench/commands.py DIRECTORY tiny base vosk` after unpacking
+[sherpa-onnx models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)
+named sherpa-onnx-moonshine-{tiny,base}-en-int8.tar.bz2.
+One Piper Lessac voice, 50 prompts including 20 workspace variants. Each
+decoder heard the same waveforms within the run. The scorer lowercases and
+strips sentence endings even for dictation. Piper varies across runs.
+
+|Decoder|Digits only correct|With words correct|Wrong intent or payload with words|Rejected with words|Decode p50/p95 ms|
+|---|---:|---:|---:|---:|---:|
+|Moonshine tiny|24|36|2|12|21/26|
+|Moonshine base|31|44|0|6|43/50|
+|Vosk|23|39|2|9|363/407|
+
+Carry Base forward for offline English testing. These are whole-utterance
+times excluding endpointing, with no negative corpus. The grammar was tuned
+on this vocabulary. No evidence yet for safe automatic execution.
+
+Additional models.py runs, 100 repeats each, some concurrent with ASR tests.
+
+|Kind|Result each time|p50/p95 ms|Peak MiB|
+|---|---|---:|---:|
+|gesture|Thumb_Up|17.90/18.75|186|
+|qr|bench context on clean synthetic 1080p frame|1.08/1.13|38|
+|object|first three labels all cat|190/220|231|
+
+At 10 Hz gestures used 18.26% of one core. QR at 2 Hz used 0.22%.
+Level 3 component sum is roughly 32% before capture, iris and focus.
+Keep object detection on demand. Repeated labels need filtering before use.
+
+- [gesture.task](https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task) and [thumb.jpg](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg)
+- [object.tflite](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite) and [pets.jpg](https://storage.googleapis.com/mediapipe-assets/cats_and_dogs.jpg)

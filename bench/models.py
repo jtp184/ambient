@@ -6,6 +6,37 @@ import numpy as np
 
 
 def prepare(kind, d):
+    if kind == "qr":
+        import zxingcpp as zx
+
+        code = zx.create_barcode("ambient://context/bench", zx.BarcodeFormat.QRCode)
+        frame = np.full((1080, 1920), 255, np.uint8)
+        patch = np.asarray(zx.write_barcode_to_image(code, scale=6))
+        h, w = patch.shape
+        frame[200 : 200 + h, 300 : 300 + w] = patch
+        return (
+            lambda: zx.read_barcode(frame, formats=zx.BarcodeFormat.QRCode).text,
+            100,
+            0.5,
+        )
+    if kind in ("gesture", "object"):
+        import mediapipe as mp
+
+        v = mp.tasks.vision
+        if kind == "gesture":
+            model = v.GestureRecognizer.create_from_model_path(str(d / "gesture.task"))
+            image = mp.Image.create_from_file(str(d / "thumb.jpg"))
+            return lambda: model.recognize(image).gestures[0][0].category_name, 100, 0.1
+        model = v.ObjectDetector.create_from_model_path(str(d / "object.tflite"))
+        image = mp.Image.create_from_file(str(d / "pets.jpg"))
+        return (
+            lambda: tuple(
+                det.categories[0].category_name
+                for det in model.detect(image).detections[:3]
+            ),
+            100,
+            None,
+        )
     if kind == "face":
         import mediapipe as mp
 
@@ -134,7 +165,20 @@ def prepare(kind, d):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("kind", choices=["limited", "wake", "face", "tts", "vad", "asr"])
+    p.add_argument(
+        "kind",
+        choices=[
+            "qr",
+            "gesture",
+            "object",
+            "limited",
+            "wake",
+            "face",
+            "tts",
+            "vad",
+            "asr",
+        ],
+    )
     p.add_argument("directory", type=Path)
     a = p.parse_args()
     run, count, period = prepare(a.kind, a.directory)
