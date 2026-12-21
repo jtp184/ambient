@@ -1,3 +1,4 @@
+from .intent import parse
 import math
 from dataclasses import dataclass
 
@@ -34,6 +35,8 @@ class Router:
         if type(level) != int or not 0 <= level <= 4:
             raise ValueError("level outside 0..4")
         self.level = level
+        self.armed_until = -1
+        self.speech = None
         self.output = self.candidate = None
         self.last = -1000
         self.count = 0
@@ -72,3 +75,20 @@ class Router:
             self.output = None
         if e.kind == "focus" and self.output:
             return {"action": "focus", "output": self.output}
+
+        if e.kind in ("hotkey", "wake", "whistle"):
+            self.armed_until = self.now + 2000
+            self.speech = None
+        if e.kind == "onset":
+            self.speech = None
+            if self.output and (self.now <= self.armed_until or self.level == 4):
+                self.speech = (self.now, self.output)
+            self.armed_until = -1
+        if e.kind == "final" and self.speech:
+            onset, output = self.speech
+            self.speech = None
+            if self.now - onset > 5000:
+                return
+            command = parse(e.value)
+            if command:
+                return dict(output=output, **command)
