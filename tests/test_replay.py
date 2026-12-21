@@ -43,3 +43,17 @@ def test_cli_bad_event():
     )
     assert run.returncode == 2 and "line 2" in run.stderr
     assert json.loads(run.stdout)["status"]["armed"]
+
+
+def test_calibration_roundtrip():
+    from ambient.calibration import calibrate
+
+    lines = Path("example-calibration.jsonl").read_text().splitlines()
+    original = Session(CONFIG, "linux")
+    calibrated = Session(calibrate(CONFIG, lines), "linux")
+    assert calibrated.router.centers == original.router.centers
+    assert calibrated.platform.outputs == original.platform.outputs
+    with pytest.raises(ValueError, match="Missing"):
+        calibrate(CONFIG, lines[:-1])
+    with pytest.raises(ValueError, match="overlap"):
+        calibrate(CONFIG, [lines[0], lines[1], lines[1].replace("center", "right")])

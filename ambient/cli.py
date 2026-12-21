@@ -28,7 +28,7 @@ def doctor():
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["doctor", "replay"])
+    p.add_argument("command", choices=["doctor", "replay", "calibrate"])
     p.add_argument("--config", default="example.toml")
     p.add_argument("--platform", choices=["linux", "mac"], default="linux")
     a = p.parse_args()
@@ -37,6 +37,11 @@ def main():
         return
     where = "configuration"
     try:
+        if a.command == "calibrate":
+            from .calibration import calibrate
+
+            print(calibrate(Path(a.config).read_text(), sys.stdin))
+            return
         with supervise(Path(a.config).read_text(), a.platform) as worker:
             for number, line in enumerate(sys.stdin, 1):
                 where = f"line {number}"
