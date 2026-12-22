@@ -39,6 +39,9 @@ class Controls:
     falling: str = "cancel"
     open_listening: bool = True
     gestures: bool = True
+    hand_samples: int = 3
+    release_samples: int = 2
+    hand_gap_ms: int = 200
     codes: bool = True
     disabled_actions: tuple = ()
     confirm_actions: tuple = ()
@@ -61,6 +64,9 @@ CHOICES = {
     "confirm_actions": ACTIONS,
 }
 LIMITS = {
+    "hand_samples": (2, 30),
+    "release_samples": (2, 30),
+    "hand_gap_ms": (1, 1000),
     "samples": (1, 60),
     "gap_ms": (1, 5000),
     "stale_ms": (1, 10000),

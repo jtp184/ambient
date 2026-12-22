@@ -1,6 +1,7 @@
 import math
 from dataclasses import dataclass
 
+from .gestures import HandFilter
 from .intent import Vocabulary
 from .interaction import Interaction
 from .settings import Settings
@@ -9,6 +10,7 @@ EMPTY_KINDS = frozenset(
     "blink cancel confirm focus hotkey input onset wake whistle".split()
 )
 VALUES = {
+    "hand": ("None", "Thumb_Up", "Thumb_Down", "Open_Palm", "Unknown"),
     "contour": ("rise", "fall"),
     "target": ("agent", "os"),
     "voice": ("silent", "verbal"),
@@ -105,6 +107,7 @@ class Router:
             raise ValueError("level outside 0..4")
         self.level = level
         self.windows = dict.fromkeys(getattr(self, "windows", {}))
+        self.hands = HandFilter(self.settings.controls)
         self.ui = Interaction(self.settings)
         self.cancel()
         self.output = self.candidate = None
@@ -172,6 +175,7 @@ class Router:
         if e.kind == "level":
             self.reset(int(e.value))
         if e.kind == "playback":
+            self.hands.reset()
             self.speaking = e.value == "start"
             self.cancel()
         if self.now - self.last > self.settings.gaze.stale_ms:
@@ -211,6 +215,13 @@ class Router:
         controls = self.settings.controls
         if e.kind in ("hotkey", "wake", "whistle") and e.kind not in controls.triggers:
             return
+        if e.kind == "hand":
+            if self.level < 3 or self.speaking:
+                return
+            edge = self.hands.observe(e.ms, e.value)
+            if not edge:
+                return
+            e = Event(e.ms, "gesture", edge)
         if e.kind == "code" and not controls.codes:
             return
         if e.kind == "gesture" and not controls.gestures and e.value != "Open_Palm":

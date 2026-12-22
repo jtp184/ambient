@@ -31,6 +31,7 @@ class Interaction:
             router.cancel()
             if self.pending:
                 return dict(action="busy", request=e.value)
+            router.hands.reset()
             self.pending = (e.value, e.ms + router.settings.timing.approval_ms)
             return dict(action="chime", request=e.value)
         elif high and e.kind == "code":
