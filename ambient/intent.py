@@ -52,7 +52,7 @@ class Vocabulary:
                                 dict(action=action, destination=target),
                             )
                 elif group == "workspaces":
-                    if type(target) != int or not 1 <= target <= 10:
+                    if type(target) is not int or not 1 <= target <= 10:
                         raise ValueError(
                             f"Expected workspace number 1..10 for {name!r}"
                         )

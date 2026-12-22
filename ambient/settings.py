@@ -75,13 +75,13 @@ def section(cls, values, path):
         if kind in (int, float):
             low, high = LIMITS.get(key, (1, 60000))
             if (
-                type(value) not in ((int, float) if kind == float else (int,))
+                type(value) not in ((int, float) if kind is float else (int,))
                 or not low <= value <= high
             ):
                 raise ValueError(
                     f"{path}{key} expects {kind.__name__} in {low}..{high}"
                 )
-        elif kind == tuple:
+        elif kind is tuple:
             if (
                 not isinstance(value, list)
                 or any(item not in CHOICES[key] for item in value)
@@ -91,9 +91,9 @@ def section(cls, values, path):
                     f"{path}{key} expects unique entries from {CHOICES[key]}"
                 )
             value = tuple(value)
-        elif kind == str and value not in CHOICES[key]:
+        elif kind is str and value not in CHOICES[key]:
             raise ValueError(f"{path}{key} expects one of {CHOICES[key]}")
-        elif type(value) != kind:
+        elif type(value) is not kind:
             raise ValueError(f"{path}{key} expects {kind.__name__}")
         result[key] = value
     return cls(**result)
@@ -125,7 +125,7 @@ def reference():
             if field.type in (int, float):
                 lo, hi = LIMITS.get(field.name, (1, 60000))
                 allowed = f"{lo}..{hi}"
-            elif field.type == bool:
+            elif field.type is bool:
                 allowed = "true or false"
             else:
                 allowed = ", ".join(CHOICES[field.name])

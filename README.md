@@ -4,6 +4,7 @@ Computer use through hyperattentive environment processing. Look, speak, whistle
 
 Status: offline CPU prototype. The CLI only previews actions.
 
+- [Configuration, profiles and spoken shortcuts](docs/configuration.md)
 - [Design](docs/design.md)
 - [Roadmap](docs/roadmap.md)
 - Research: [vision](docs/research/vision.md) · [audio](docs/research/audio.md) · [inference & actuation](docs/research/inference-and-actuation.md)
@@ -24,8 +25,8 @@ test -x "$LAB/env/bin/python" || uv venv --python 3.12 "$LAB/env"
 source "$LAB/env/bin/activate"
 uv pip install -e '.[bench]'
 ambient doctor
-ambient replay < example.jsonl
-ambient replay --platform mac < example.jsonl
+ambient replay --config example.toml < example.jsonl
+ambient replay --config example.toml --platform mac < example.jsonl
 python -m pytest -q
 python bench/whistle.py .35 --rising
 python bench/calibration.py
@@ -60,6 +61,14 @@ and previews can contain dictated text, so use synthetic examples in logs.
 |input, notice, voice, playback|Test notification suppression, verbal mode and playback gating.|
 
 See [milestone coverage](docs/offline.md) before connecting any actuator.
+
+## Customize your setup
+
+Start with `ambient config init`, then try `ambient config diff --profile bench`.
+Run `ambient config defaults` for every built-in preference and its range.
+You can experiment with `ambient replay --profile bench --set gaze.samples=2 < example.jsonl`
+without editing your file. See the [configuration guide](docs/configuration.md)
+for saved profiles, workspace names, confirmation rules and replay switching.
 
 ## Calibrate and inspect the replay
 
