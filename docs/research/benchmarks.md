@@ -359,3 +359,26 @@ This directly compensates for the constant offset in this simulation.
 Real drift can vary with posture and position. Without drift, recentering
 slightly increased error on both displays. Test coarse thirds with explicit
 recalibration first. Keep region estimation out of action routing.
+
+## Wake-to-command timing
+
+Run `python -m bench.address .lab` using LiveKit Jarvis, Piper, Silero
+and Moonshine Base. The adapter preserves every PCM sample when translating
+32 ms input frames to 80 ms model calls. The synthetic trial pairs
+“pause” and “move this to the left” with each of four prefixes, either
+as one sentence or as two clips with 400 ms extra silence. The cautious
+profile requires confirmation for every wake-triggered OS command.
+
+|Frames delivered to VAD|Immediate Jarvis proposals / 2|Paused Jarvis proposals / 2|Unwanted proposals / 12|
+|---|---:|---:|---:|
+|Start immediately after detection|1|0|2|
+|Skip 64, 128 or 192 ms (each)|0|2|2|
+|Replay up to 1,216 ms history, require transcribed prefix|0|2|0|
+
+All rows produced zero direct actions. Both unwanted proposals followed
+“hey jervis” with a pause. The buffered trial waits for 800 ms of silence
+and matches the transcribed wake phrase before parsing. It rejected the
+confuser but rendered immediate “hey jarvis” as “Hagearvis” twice. Its
+onset for already buffered speech uses the trigger timestamp. This tiny
+single-voice trial does not select a production strategy. Prefer explicit
+arming until a held-out test addresses both timing and near-miss errors.

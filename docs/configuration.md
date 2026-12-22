@@ -151,3 +151,24 @@ observations use `Unknown`. `Open_Palm` cancels immediately. Configure
 `controls.hand_gap_ms` (default 200 ms). A long gap requires a new
 release. The older `gesture` event represents an already filtered edge.
 These previews cannot grant permissions.
+
+## Confirmation by trigger
+
+New starter files include a `cautious` profile. To add it to an existing
+file, append the following table.
+
+```toml
+[profiles.cautious.controls]
+confirm_sources = ["wake", "open"]
+approval_triggers = ["hotkey"]
+gestures = false
+```
+
+`confirm_sources` adds a confirmation step for OS speech commands that
+started via hotkey, wake, whistle or unarmed level-4 listening (`open`).
+It combines with `confirm_actions`. Explicit focus events are separate.
+`approval_triggers` limits which enabled triggers can arm a spoken agent
+decision. Gesture decisions are controlled separately. The base defaults
+preserve the previous behavior. These settings only affect previews.
+
+Try `ambient config diff --profile cautious` to review the differences.
