@@ -78,7 +78,7 @@ def main():
         if getattr(a, "unset", []) and op != "save":
             p.error("--unset requires config save")
         if op in ("path", "init", "list") and (a.profile or a.set):
-            p.error("Use --profile and --set with show, check or replay")
+            p.error("Use --profile and --set with show, diff, save, check or replay")
         if op == "path":
             print(path.resolve())
             return
@@ -108,16 +108,16 @@ def main():
                 config.diff(a.profile, a.set) or "No differences from base.\n"
             )
             return
-        effective = config.render(a.profile, a.set)
         if op == "show":
-            sys.stdout.write(effective)
+            sys.stdout.write(config.render(a.profile, a.set))
             return
         if op == "check":
+            config.select(a.profile, a.set)
             print(
                 f"Valid {path} (profile {a.profile or config.default}, {len(config.profiles)} named profiles)"
             )
             return
-        with supervise(effective, a.platform) as worker:
+        with supervise(text, a.platform, profile=a.profile, overrides=a.set) as worker:
             for number, line in enumerate(sys.stdin, 1):
                 where = f"line {number}"
                 event = Event(**json.loads(line))

@@ -14,7 +14,7 @@ VALUES = {
     "playback": ("start", "stop"),
     "level": tuple("01234"),
 }
-FREE_KINDS = frozenset("yaw approval code gesture notice final window".split())
+FREE_KINDS = frozenset("yaw approval code gesture notice final window profile".split())
 
 
 @dataclass(frozen=True)

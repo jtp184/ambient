@@ -212,3 +212,37 @@ def test_quoted_edits_and_diff():
     )
     with pytest.raises(ValueError):
         change(STARTER, None, ["level=3"], ["level"])
+
+
+def test_switch_clears_pending_and_retains_playback():
+    from ambient.config import STARTER
+    from ambient.replay import supervise
+
+    with supervise(
+        STARTER, "linux", profile="bench", overrides=["gaze.samples=1"]
+    ) as worker:
+        for args in [
+            (0, "yaw", "0"),
+            (1, "whistle"),
+            (2, "onset"),
+            (3, "final", "close"),
+        ]:
+            row = worker.process(Event(*args))
+        assert row["preview"]["action"] == "confirm_required"
+        row = worker.process(Event(4, "profile", "quiet"))
+        assert row["status"]["profile"] == "quiet" and not row["gaze"]
+        assert worker.process(Event(5, "yaw", "0"))["gaze"] == "center"
+        assert not worker.process(Event(6, "confirm"))["plan"]
+        assert not worker.process(Event(7, "whistle"))["status"]["armed"]
+        worker.process(Event(8, "playback", "start"))
+        assert worker.process(Event(9, "profile", "base"))["status"]["playback"]
+        assert not worker.process(Event(10, "hotkey"))["status"]["armed"]
+
+
+def test_invalid_switch_keeps_session():
+    s = Session(CUSTOM, "linux")
+    s.process(Event(100, "yaw", "0"))
+    for event in (Event(101, "profile", "unknown"), Event(90, "profile", "base")):
+        with pytest.raises(ValueError):
+            s.process(event)
+    assert s.router.output == "center"

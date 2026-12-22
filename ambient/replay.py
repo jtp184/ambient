@@ -14,19 +14,39 @@ from .platforms import LinuxPreview, MacStub
 
 
 class Session:
-    def __init__(self, config, platform):
-        self.router, outputs = Config(config).select()
+    def __init__(self, config, platform, profile=None, overrides=()):
+        self.config = Config(config)
+        self.profile = self.config.default if profile is None else profile
+        self.overrides = tuple(overrides)
+        self.router, outputs = self.config.select(self.profile, self.overrides)
         self.platform = LinuxPreview(outputs) if platform == "linux" else MacStub()
 
     def process(self, event):
+        if event.kind == "profile":
+            previous = self.router
+            if event.ms < previous.now:
+                raise ValueError("Out of order event")
+            current, _ = self.config.select(event.value, self.overrides)
+            current.now = event.ms
+            current.speaking = previous.speaking
+            current.last_utterance = previous.last_utterance
+            current.held_gesture = previous.held_gesture
+            current.last_code = previous.last_code
+            # Require new observations instead of falling back to a monitor-only plan.
+            current.windows = dict.fromkeys(previous.windows)
+            self.router = current
+            self.profile = event.value
+            result = None
+        else:
+            result = self.router.feed(event)
         r = self.router
-        result = r.feed(event)
         return dict(
             level=r.level,
             gaze=r.output,
             preview=result,
             plan=self.platform.plan(result) if result else [],
             status=dict(
+                profile=self.profile,
                 context=r.ui.context,
                 target=r.ui.target,
                 playback=r.speaking,
@@ -37,12 +57,12 @@ class Session:
         )
 
 
-def _worker(endpoint, config, platform):
+def _worker(endpoint, config, platform, profile, overrides):
     with zmq.Context() as ctx, ctx.socket(zmq.PAIR) as sock:
         sock.linger = 0
         sock.connect(endpoint)
         try:
-            session = Session(config, platform)
+            session = Session(config, platform, profile, overrides)
             sock.send_json(dict(ready=True))
             while (data := sock.recv_json()) is not None:
                 sock.send_json(session.process(Event(**data)))
@@ -79,7 +99,7 @@ class Worker:
 
 
 @contextmanager
-def supervise(config, platform, timeout=5):
+def supervise(config, platform, timeout=5, *, profile=None, overrides=()):
     with (
         tempfile.TemporaryDirectory(prefix="ambient-") as folder,
         zmq.Context() as ctx,
@@ -90,7 +110,7 @@ def supervise(config, platform, timeout=5):
         sock.sndtimeo = 1000
         sock.bind(endpoint)
         proc = mp.get_context("spawn").Process(
-            target=_worker, args=(endpoint, config, platform)
+            target=_worker, args=(endpoint, config, platform, profile, overrides)
         )
         proc.start()
         try:
