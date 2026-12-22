@@ -308,3 +308,28 @@ detected only three eSpeak positives. Scores are not calibrated across
 models. These concentrated confusers cannot estimate room false alarms
 per hour. Keep activation separate from approval and repeat with human
 speakers before choosing thresholds.
+
+## Matched appearance-based gaze models
+
+Run `python -m bench.gaze .lab` with the existing portrait and landmark
+task plus [mobileone_s0_gaze.onnx](https://github.com/yakhyo/gaze-estimation/releases/download/weights/mobileone_s0_gaze.onnx)
+and [resnet50_gaze.onnx](https://github.com/yakhyo/gaze-estimation/releases/download/weights/resnet50_gaze.onnx).
+The [upstream inference code](https://github.com/yakhyo/gaze-estimation/blob/main/onnx_inference.py)
+defines RGB normalization and the 90-bin angle convention. Both CPU
+sessions use two intra-op threads and identical 448-pixel inputs.
+40 warmed calls include resizing and angle decoding. The face crop is
+a square 1.2 times the larger landmark extent. Four variants move its
+center by 4% of the crop width in either direction on each axis.
+
+|Model|p50 / p95 ms|Estimated CPU for 10 Hz|Max yaw / pitch change from shifting crop|
+|---|---:|---:|---:|
+|MobileOne S0|14.3 / 15.8|28.8%|1.58° / 6.93°|
+|ResNet50|140.7 / 142.9|281%|3.88° / 2.42°|
+
+CPU is demand relative to one logical core. ResNet50 already exceeds
+the 100 ms wall budget per frame at 10 Hz. On horizontal reflection,
+MobileOne yaw changed from +1.35° to −1.36° but pitch changed by 5.73°.
+ResNet50 returned nearly identical positive yaw (+14.81° and +14.83°).
+Avoid relying on either model for actions until axis conventions, crop
+stability and accuracy are checked on labeled users. A single portrait
+has no gaze ground truth. Keep MediaPipe head pose as the monitor baseline.
