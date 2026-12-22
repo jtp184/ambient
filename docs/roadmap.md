@@ -2,6 +2,14 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
+## Where to resume · 2026-12-22
+
+The installer, calibrated desktop, optional voice and gesture controls and [screenshot gallery](screenshots/README.md) are in place. An isolated X11 and i3 session exercised calibration, the two-stage lens, window targeting, confirmation, stop and settings recovery with example inputs. Public photos exercised the face reader. No physical camera was available for this checkpoint.
+
+Start the next session with [camera alignment and Preview](live-validation.md) on the actual desk. Compare direct pointing with lens-assisted pointing on small targets, then leave and return to the seat and run **Check again** before recentering. Capture the per-display errors, missed targets and wrong targets separately. The first decision is whether the saved map holds up after returning to the desk. Leave the current calibration defaults in place until those observations are available.
+
+## Priorities
+
 1. **Verify pointing on real desks.** Compare direct and lens-assisted placement at practical target sizes on the three-display desk and a laptop. Include misses and withheld targets. Repeat after returning to the seat. Investigate separate per-display fits or drift compensation only where repeated checks show a pattern.
 2. **Check the complete interaction.** Validate gaze at voice onset, first words, time to feedback, background conversation, gesture interruptions and window changes. Keep arming explicit until held-out room results support a change. Track wrong actions separately from safe abstentions.
 3. **Tune steady-state cost.** Measure delivered camera rate, end-to-end lag, CPU and memory across a normal work session. Compare optional voice and hands separately. Preserve responsiveness and immediate stop on lower-power hardware.

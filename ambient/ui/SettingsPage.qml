@@ -340,7 +340,25 @@ ColumnLayout {
         Section {
             heading: "Personal configuration"
             description: root.prefs.path
-            ActionButton { text: "Copy path"; small: true; glyph: "copy"; onClicked: desk.action("copy-path") }
+            RowLayout {
+                spacing: 10
+                ActionButton {
+                    objectName: "reloadSettings"
+                    text: "Reload from disk"; small: true; glyph: "refresh"
+                    help: "Stop both inputs and apply changes from the file"
+                    onClicked: desk.action("reload")
+                }
+                ActionButton {
+                    visible: !root.prefs.saved
+                    text: "Create file"; small: true; onClicked: desk.action("init")
+                }
+                ActionButton { text: "Copy path"; small: true; glyph: "copy"; onClicked: desk.action("copy-path") }
+            }
+            Copy {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.dim; size: 13
+                text: root.prefs.saved ? "Reload after editing the file elsewhere. Reloading stops both inputs."
+                                       : "Your first edit creates this file automatically."
+            }
         }
     }
 }

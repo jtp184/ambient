@@ -2,12 +2,17 @@
 
 from collections import deque
 from dataclasses import dataclass, replace
+from itertools import count
 
 from ..core import Event
 from ..gestures import HandFilter
 from . import actuation, x11
 from .mapping import Screen
 from .tracking import Point
+
+# A settings edit can replace Session without restarting the microphone
+# process. A delayed recognition must never match an arm in the new session.
+_requests = count(1)
 
 
 @dataclass(frozen=True)
@@ -80,7 +85,7 @@ class Session:
         self.own_windows = own_windows
         self.history = deque(maxlen=96)
         self.enabled = False
-        self.serial = 0
+        self.serial = next(_requests)
         self.target = None
         self.options = self.router.settings.desktop
         self.controls = self.router.settings.controls
@@ -102,7 +107,7 @@ class Session:
         self.router.cancel()
         self.hand.reset()
         self.target = None
-        self.serial += 1
+        self.serial = next(_requests)
 
     def clear(self):
         self.cancel()

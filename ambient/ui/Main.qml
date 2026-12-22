@@ -41,18 +41,22 @@ ApplicationWindow {
         return !prefs.options.shortcuts || prefs.conflicts.includes(action)
             ? "ambient control " + action : S.key(prefs.shortcuts[action])
     }
-    function cameraAction() {
+    function cameraAction(explicitDownload = false) {
         if (prefs.camera !== "off") desk.action("stop")
         else if (!prefs.layoutOK) settings(0)
-        else if (prefs.models.gaze === "missing") desk.action("get-gaze")
-        else if (prefs.models.gaze === "mismatch" || prefs.level < 2) settings(0)
+        else if (prefs.level < 2) settings(1)
+        else if (prefs.models.gaze === "missing") {
+            if (explicitDownload) desk.action("get-gaze")
+            else download.ask("gaze")
+        }
+        else if (prefs.models.gaze === "mismatch") settings(0)
         else if (!prefs.cameras.length) desk.action("refresh")
         else desk.action("camera")
     }
     function voiceAction() {
         if (prefs.mic !== "off") desk.action("mic")
-        else if (prefs.models.voice === "missing") desk.action("get-voice")
-        else if (prefs.models.voice === "mismatch") settings(0)
+        else if (prefs.models.voice === "missing") download.ask("voice")
+        else if (prefs.models.voice === "mismatch" || !root.camera) settings(0)
         else desk.action("mic")
     }
     Connections {
@@ -62,7 +66,7 @@ ApplicationWindow {
     onClosing: Qt.quit()
     Shortcut {
         sequence: "Escape"
-        enabled: !consent.visible
+        enabled: !consent.visible && !download.visible && !recovery.visible
         onActivated: {
             if (root.calibrating || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
             else desk.action("dismiss")
@@ -240,7 +244,7 @@ ApplicationWindow {
                 tint: root.voice ? S.accent : S.sub
                 text: root.voice ? "Mic on" : root.prefs.mic === "starting" ? "Loading…" : "Mic off"
                 help: root.voice ? "Stop microphone" : "Set up voice commands"
-                onClicked: if (root.camera) root.voiceAction(); else root.settings(0)
+                onClicked: root.voiceAction()
             }
             Row {
                 visible: root.voice
@@ -256,9 +260,17 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             Copy {
-                visible: !root.activeCapture && !root.narrow
+                visible: !root.activeCapture && !root.narrow && !root.prefs.download
                 text: "No sensors active"
                 color: S.dim; size: 13
+            }
+            ActionButton {
+                objectName: "downloadStatus"
+                visible: !!root.prefs.download && !(root.live.confirm || root.live.armed || root.live.listening)
+                glyph: "close"; small: true; quiet: true
+                text: root.narrow ? "Cancel download" : S.label(root.prefs.download) + "   " + root.prefs.progress
+                help: "Cancel download"
+                onClicked: desk.action("cancel-download")
             }
             ActionButton {
                 objectName: "stop"
@@ -310,38 +322,91 @@ ApplicationWindow {
         }
     }
 
-    Popup {
+    Prompt {
+        id: recovery
+        objectName: "recovery"
+        visible: !!root.prefs.settingsError
+        closePolicy: Popup.NoAutoClose
+        width: Math.min(510, root.width - 50)
+        heading: "Check your configuration"
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.red
+            maximumLineCount: 6
+            text: root.prefs.settingsError
+        }
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
+            text: "Correct the file below and reload it. Your camera and microphone are off."
+        }
+        Copy { Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 3; text: root.prefs.path }
+        RowLayout {
+            Layout.topMargin: 8
+            ActionButton { text: "Quit"; quiet: true; onClicked: Qt.quit() }
+            Item { Layout.fillWidth: true }
+            ActionButton {
+                text: root.msg.kind === "info" && root.msg.text ? "Copied" : "Copy path"
+                glyph: "copy"; onClicked: desk.action("copy-path")
+            }
+            ActionButton { objectName: "retrySettings"; text: "Reload from disk"; primary: true; onClicked: desk.action("reload") }
+        }
+    }
+    Prompt {
+        id: download
+        objectName: "download"
+        property string group: ""
+        readonly property bool voice: group === "voice"
+        function ask(name) {
+            group = name
+            open()
+        }
+        heading: voice ? "Set up voice control" : "Set up gaze tracking"
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
+            text: download.voice
+                ? "Download the English speech models once. Voice commands run on your computer. Turn on the mic separately when you’re ready."
+                : "Download the face model once. Eye tracking runs on your computer. Start the camera separately when you’re ready."
+        }
+        Copy {
+            Layout.fillWidth: true; visible: !!root.prefs.download
+            wrapMode: Text.Wrap; color: S.accent
+            text: S.label(root.prefs.download) + " download   ·   " + root.prefs.progress
+        }
+        RowLayout {
+            Layout.topMargin: 10
+            Item { Layout.fillWidth: true }
+            ActionButton { text: "Later"; quiet: true; onClicked: download.close() }
+            ActionButton {
+                objectName: "allowDownload"
+                text: download.voice ? "Get 289 MB" : "Get 3.8 MB"
+                glyph: "download"; primary: true
+                enabled: !root.prefs.download
+                onClicked: { download.close(); desk.action("get-" + download.group) }
+            }
+        }
+    }
+    Prompt {
         id: consent
         objectName: "consent"
-        modal: true; focus: true
-        width: Math.min(456, root.width - 50)
-        padding: 26
-        anchors.centerIn: Overlay.overlay
-        background: Rectangle { color: S.surface; border.color: S.line; radius: 16 }
-        Overlay.modal: Rectangle { color: "#9804070a" }
-        contentItem: ColumnLayout {
-            spacing: 14
-            Copy { size: 21; strong: true; text: "Enable desktop control?" }
-            Copy {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-                text: "Shortcuts can move your pointer or focus a window at your gaze. "
-                      + (root.prefs.options.confirm_speech ? "Spoken actions need confirmation. " : "Hotkey voice commands can run immediately. ")
-                      + "Looking alone never takes an action."
-            }
-            Copy {
-                Layout.fillWidth: true; wrapMode: Text.Wrap
-                color: S.accent
-                text: "Use Stop all or " + root.shortKey("stop") + " to end the session."
-            }
-            RowLayout {
-                Layout.topMargin: 10
-                Item { Layout.fillWidth: true }
-                ActionButton { text: "Stay in preview"; quiet: true; onClicked: consent.close() }
-                ActionButton {
-                    objectName: "allowControl"
-                    text: "Enable control"; primary: true
-                    onClicked: { consent.close(); desk.action("control") }
-                }
+        heading: "Enable desktop control?"
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
+            text: "Shortcuts can move your pointer or focus a window at your gaze. "
+                  + (root.prefs.options.confirm_speech ? "Spoken actions need confirmation. " : "Hotkey voice commands can run immediately. ")
+                  + "Looking alone never takes an action."
+        }
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap
+            color: S.accent
+            text: "Use Stop all or " + root.shortKey("stop") + " to end the session."
+        }
+        RowLayout {
+            Layout.topMargin: 10
+            Item { Layout.fillWidth: true }
+            ActionButton { text: "Stay in preview"; quiet: true; onClicked: consent.close() }
+            ActionButton {
+                objectName: "allowControl"
+                text: "Enable control"; primary: true
+                onClicked: { consent.close(); desk.action("control") }
             }
         }
     }

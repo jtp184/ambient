@@ -33,7 +33,16 @@ class Bridge(QObject):
         super().__init__()
         self.images = images
         self.screens = displays.screens()
-        self.prefs = Preferences(path, self.screens, profile)
+        self.settings_error = ""
+        try:
+            self.prefs = Preferences(path, self.screens, profile)
+        except ERRORS as exc:
+            if profile is not None:
+                raise
+            # Keep a broken hand-edited file intact. Only the recovery
+            # dialog is available until the corrected file validates.
+            self.settings_error = str(exc)
+            self.prefs = Preferences(path, self.screens, defaults=True)
         self.devices = Devices()
         self.window = self.keys = None
         self.overlay_focus = OverlayFocus()
@@ -152,6 +161,8 @@ class Bridge(QObject):
         return {
             **self.devices.summary(),
             "path": str(prefs.path),
+            "saved": prefs.saved is not None,
+            "settingsError": self.settings_error,
             "profile": profile,
             "defaultProfile": prefs.config.default,
             "profiles": ["base", *prefs.config.profiles],
@@ -641,6 +652,13 @@ class Bridge(QObject):
             self.error(exc)
 
     def operate(self, action):
+        if self.settings_error and action not in (
+            "show",
+            "stop",
+            "reload",
+            "copy-path",
+        ):
+            raise ValueError("Fix your configuration and reload it first.")
         if action == "show":
             self.window.showNormal()
             self.window.raise_()
@@ -745,6 +763,28 @@ class Bridge(QObject):
         elif action == "default":
             self.prefs.edit(default=self.prefs.profile)
             self.show(Result("Default profile saved."))
+        elif action == "init":
+            if self.prefs.saved is None:
+                self.prefs.commit(self.prefs.text, self.prefs.profile)
+                self.show(Result("Personal configuration created."))
+        elif action == "reload":
+            self.stop()
+            try:
+                fresh = Preferences(self.prefs.path, self.screens)
+                current = self.prefs.profile
+                if not self.settings_error and (
+                    current == "base" or current in fresh.config.profiles
+                ):
+                    fresh.select(current)
+            except ERRORS as exc:
+                if self.settings_error:
+                    self.settings_error = str(exc)
+                raise
+            self.prefs = fresh
+            self.settings_error = ""
+            self.model = self.map_path = None
+            self.session = self.new_session()
+            self.show(Result("Settings reloaded. Start the camera when ready."))
         elif action == "copy-path":
             QGuiApplication.clipboard().setText(str(self.prefs.path))
             self.show(Result("Configuration path copied."))
@@ -777,6 +817,8 @@ class Bridge(QObject):
 
     @Slot(str, bool)
     def profile(self, name, create):
+        if self.settings_error:
+            return
         try:
             if create:
                 self.prefs.add_profile(name.strip())
@@ -794,6 +836,8 @@ class Bridge(QObject):
 
     @Slot(str, "QVariant")
     def edit(self, key, value):
+        if self.settings_error:
+            return
         try:
             # QML's Math.round still crosses the QVariant boundary as a double.
             if isinstance(value, float) and value.is_integer():
@@ -843,6 +887,8 @@ class Bridge(QObject):
 
     @Slot(str, str, str, result=bool)
     def alias(self, group, name, target):
+        if self.settings_error:
+            return False
         try:
             key = f"vocabulary.{group}.{json.dumps(name.strip(), ensure_ascii=False)}"
             if not target:

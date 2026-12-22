@@ -60,7 +60,7 @@ Item {
                     enabled: !root.prefs.download || root.fetching || root.shell.camera
                     onClicked: {
                         if (root.fetching) desk.action("cancel-download")
-                        else if (!root.prefs.layoutOK || !root.shell.camera) root.shell.cameraAction()
+                        else if (!root.prefs.layoutOK || !root.shell.camera) root.shell.cameraAction(true)
                         else if (root.prefs.control) desk.action("preview")
                         else root.shell.go("Calibration")
                     }

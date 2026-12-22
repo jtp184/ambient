@@ -49,9 +49,11 @@ def use_layout(text, screens):
 
 
 class Preferences:
-    def __init__(self, path, screens, profile=None):
+    def __init__(self, path, screens, profile=None, *, defaults=False):
         self.path = path
-        self.saved = path.read_text(encoding="utf-8") if path.exists() else None
+        self.saved = (
+            path.read_text(encoding="utf-8") if not defaults and path.exists() else None
+        )
         self.text = self.saved if self.saved is not None else STARTER
         self.config = Config(self.text)
         if not (self.config.base.keys() & {"outputs", "centers"}):
@@ -96,7 +98,12 @@ class Preferences:
     def commit(self, proposed, profile):
         config = Config(proposed)
         config.select(profile)
-        write_settings(self.path, self.saved, proposed)
+        try:
+            write_settings(self.path, self.saved, proposed)
+        except (ValueError, FileExistsError, FileNotFoundError) as exc:
+            raise ValueError(
+                "Settings changed on disk. Use Reload from disk in Settings → Profiles."
+            ) from exc
         self.saved = self.text = proposed
         self.config = config
         self.select(profile)

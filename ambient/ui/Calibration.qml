@@ -138,6 +138,8 @@ PageScroll {
                     Layout.fillWidth: true; color: S.sub; wrapMode: Text.Wrap; lineHeight: 1.25
                     text: root.on ? "Sit where you normally work. Keep both eyes visible and the camera steady." :
                           !root.prefs.layoutOK ? "The display layout has changed. Review the outputs in Settings." :
+                          root.prefs.level < 2 ? "Choose Watching or Attentive in Tracking to use your camera." :
+                          root.prefs.models.gaze === "mismatch" ? "Check the gaze model file in Settings." :
                           root.setup ? "Get the 3.8 MB gaze model to begin. Images stay in memory on your computer." :
                           root.present ? "Position your camera near eye level and use even light on your face." :
                           "Connect a webcam to check the framing and begin calibration."
@@ -153,6 +155,7 @@ PageScroll {
                     text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" :
                           root.downloading || root.shell.busy ? "Cancel" :
                           !root.prefs.layoutOK ? "Review displays" :
+                          root.prefs.level < 2 || root.prefs.models.gaze === "mismatch" ? "Open settings" :
                           root.setup ? "Get gaze model" : !root.present ? "Refresh devices" : "Start camera"
                     glyph: root.on ? "eye" : root.downloading || root.shell.busy ? "close" : root.setup ? "download" : root.present ? "camera" : "refresh"
                     primary: !root.on && !root.downloading && !root.shell.busy
@@ -160,7 +163,7 @@ PageScroll {
                     onClicked: {
                         if (root.on) desk.action("mirror")
                         else if (root.downloading) desk.action("cancel-download")
-                        else root.shell.cameraAction()
+                        else root.shell.cameraAction(true)
                     }
                 }
             }
