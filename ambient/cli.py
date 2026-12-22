@@ -45,7 +45,16 @@ def main():
         if name == "config":
             cmd.add_argument(
                 "operation",
-                choices=("init", "check", "show", "list", "path", "save", "diff"),
+                choices=(
+                    "init",
+                    "check",
+                    "show",
+                    "list",
+                    "path",
+                    "save",
+                    "diff",
+                    "defaults",
+                ),
                 nargs="?",
                 default="show",
             )
@@ -77,8 +86,13 @@ def main():
     try:
         if getattr(a, "unset", []) and op != "save":
             p.error("--unset requires config save")
-        if op in ("path", "init", "list") and (a.profile or a.set):
+        if op in ("path", "init", "list", "defaults") and (a.profile or a.set):
             p.error("Use --profile and --set with show, diff, save, check or replay")
+        if op == "defaults":
+            from .settings import reference
+
+            print("\n".join(reference()))
+            return
         if op == "path":
             print(path.resolve())
             return
@@ -88,6 +102,10 @@ def main():
                 f.write(STARTER)
             print(path)
             return
+        if not path.exists():
+            raise ValueError(
+                "No configuration found. Use ambient config init or specify --config FILE"
+            )
         text = path.read_text(encoding="utf-8")
         if a.command == "calibrate":
             from .calibration import calibrate

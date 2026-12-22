@@ -246,3 +246,30 @@ def test_invalid_switch_keeps_session():
         with pytest.raises(ValueError):
             s.process(event)
     assert s.router.output == "center"
+
+
+def test_reference_matches_runtime_defaults():
+    from ambient.settings import reference
+
+    ref = "\n".join(reference())
+    original = Session(BASE, "linux")
+    resolved = Session(ref + "\n" + BASE.split("\n", 1)[1], "linux")
+    assert original.router.settings == resolved.router.settings
+    assert original.router.level == resolved.router.level
+
+
+def test_config_precedence(tmp_path, monkeypatch):
+    from ambient.config import locate
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("AMBIENT_CONFIG", raising=False)
+    Path("example.toml").write_text(BASE)
+    assert locate() == Path("example.toml")
+    user = locate(creating=True)
+    user.parent.mkdir()
+    user.write_text(BASE)
+    assert locate() == user
+    monkeypatch.setenv("AMBIENT_CONFIG", "elsewhere.toml")
+    assert locate() == Path("elsewhere.toml")
+    assert locate("chosen.toml") == Path("chosen.toml")

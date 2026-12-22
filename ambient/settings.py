@@ -111,3 +111,22 @@ class Settings:
         sections = {f.name: f.type for f in fields(cls)}
         check_keys(data, sections)
         return cls(**{k: section(sections[k], v, k + ".") for k, v in data.items()})
+
+
+def reference():
+    """Build a compact settings reference from the runtime validation rules."""
+    import json
+
+    yield "level = 2  # 0..4"
+    yield "require_window = false  # true or false"
+    for group in fields(Settings):
+        yield f"\n[{group.name}]"
+        for field in fields(group.type):
+            if field.type in (int, float):
+                lo, hi = LIMITS.get(field.name, (1, 60000))
+                allowed = f"{lo}..{hi}"
+            elif field.type == bool:
+                allowed = "true or false"
+            else:
+                allowed = ", ".join(CHOICES[field.name])
+            yield f"{field.name} = {json.dumps(field.default)}  # {allowed}"

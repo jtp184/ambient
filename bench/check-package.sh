@@ -24,7 +24,7 @@ cd ambient_local-*/
 # Ensure the wheel supplies ambient, while the source supplies the tests and fixtures.
 mv ambient source_copy
 python -m pytest -q
-ambient replay <example.jsonl >results.jsonl
+ambient replay --config example.toml <example.jsonl >results.jsonl
 python - <<'PY'
 import json
 from pathlib import Path

@@ -35,7 +35,7 @@ def test_config_error():
 
 def test_cli_bad_event():
     run = subprocess.run(
-        ["ambient", "replay"],
+        ["ambient", "replay", "--config", "example.toml"],
         input='{"ms":10,"kind":"wake"}\n{"ms":9,"kind":"onset"}\n',
         text=True,
         capture_output=True,
