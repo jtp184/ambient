@@ -24,6 +24,9 @@ EXAMPLES = {
     "789967": "separated notes",
     "498167": "reversal",
     "74388": "trill",
+    "170817": "separated high-low-high",
+    "170811": "joined low-high-low",
+    "170816": "sliding call",
 }
 
 
@@ -101,9 +104,10 @@ def glides(count, seed):
             yield label, expected, 0.1 * envelope * np.sin(phase) + noise
 
 
-def detect(samples, factory=Contours):
+def detect(samples, factory=Contours, *, finish=False):
     tracker = factory()
-    frames = np.pad(samples, (0, -len(samples) % SIZE)).reshape(-1, SIZE)
+    padding = -len(samples) % SIZE + (32 * SIZE if finish else 0)
+    frames = np.pad(samples, (0, padding)).reshape(-1, SIZE)
     return [
         (kind, i * FRAME_MS)
         for i, frame in enumerate(frames, 1)

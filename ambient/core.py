@@ -209,11 +209,7 @@ class Router:
                 or "whistle" not in self.settings.controls.triggers
             ):
                 return
-            meaning = (
-                self.settings.controls.rising
-                if e.value == "rise"
-                else self.settings.controls.falling
-            )
+            meaning = self.settings.whistle.meaning(e.value, self.settings.controls)
             if meaning == "ignore":
                 return
             e = Event(e.ms, "whistle" if meaning == "arm" else "cancel")

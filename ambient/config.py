@@ -114,6 +114,7 @@ class Config:
                         "timing",
                         "controls",
                         "desktop",
+                        "whistle",
                     ),
                 )
                 validate(merge(self.base, patch))

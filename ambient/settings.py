@@ -1,7 +1,10 @@
 """Validated preferences shared by replay, calibration and config inspection."""
 
+import dataclasses
 from dataclasses import dataclass, fields
 from difflib import get_close_matches
+
+from .melody import COMMANDS, check_patterns
 
 
 def check_keys(data, allowed, path=""):
@@ -75,6 +78,33 @@ class Desktop:
     modifiers: str = "Ctrl+Alt"
 
 
+@dataclass(frozen=True)
+class Whistle:
+    mode: str = "glides"
+    low_hz: int = 1000
+    high_hz: int = 4000
+    pause_ms: int = 384
+    quick_notes: bool = False
+    patterns: dict = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self):
+        if self.high_hz - self.low_hz < 500:
+            raise ValueError(
+                "Leave at least 500 Hz between whistle.low_hz and whistle.high_hz."
+            )
+
+    def meaning(self, pattern, controls):
+        if pattern in ("rise", "fall"):
+            if self.mode == "melodies":
+                return "ignore"
+            return controls.rising if pattern == "rise" else controls.falling
+        if pattern and self.mode != "glides":
+            for action, tune in self.patterns.items():
+                if tune == pattern:
+                    return action
+        return "ignore"
+
+
 ACTIONS = (
     "move",
     "focus",
@@ -87,6 +117,7 @@ ACTIONS = (
     "workspace",
 )
 CHOICES = {
+    "mode": ("glides", "both", "melodies"),
     "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
     "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
     "framing": ("wide", "center", "close"),
@@ -101,6 +132,9 @@ CHOICES = {
     "confirm_actions": ACTIONS,
 }
 LIMITS = {
+    "low_hz": (500, 4500),
+    "high_hz": (1000, 5000),
+    "pause_ms": (256, 800),
     "frame_rate": (10, 30),
     "dwell_ms": (80, 1500),
     "smoothing_ms": (0, 400),
@@ -131,6 +165,9 @@ def section(cls, values, path):
                 raise ValueError(
                     f"{path}{key} expects {kind.__name__} in {low}..{high}"
                 )
+        elif kind is dict:
+            check_keys(value, COMMANDS, path + key + ".")
+            value = check_patterns(value)
         elif kind is tuple:
             if (
                 not isinstance(value, list)
@@ -164,6 +201,7 @@ class Settings:
     controls: Controls = Controls()
     feedback: Feedback = Feedback()
     desktop: Desktop = Desktop()
+    whistle: Whistle = Whistle()
 
     @classmethod
     def read(cls, data):
@@ -184,6 +222,11 @@ def reference():
             if field.type in (int, float):
                 lo, hi = LIMITS.get(field.name, (1, 60000))
                 allowed = f"{lo}..{hi}"
+            elif field.type is dict:
+                yield "\n[whistle.patterns]"
+                yield "# Actions include " + ", ".join(COMMANDS)
+                yield '# point = "up-down"  # 2–6 steps of up, down or same'
+                continue
             elif field.type is bool:
                 allowed = "true or false"
             elif field.name in ("camera", "microphone"):

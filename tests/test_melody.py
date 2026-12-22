@@ -1,0 +1,177 @@
+"""The whistle vocabulary is opt-in, relative and matched only after release."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from ambient.config import Config, change
+from ambient.core import Event
+from ambient.melody import COMMANDS, STARTERS, Melody, intervals
+from ambient.settings import Settings, Whistle, reference
+from ambient.whistle import Whistles
+from bench.melodies import every_shape, phrase, score
+from bench.whistle_trials import detect
+
+
+def notes(*values, duration=7, silence=4):
+    for value in values:
+        yield from [value] * duration
+        yield from [None] * silence
+
+
+def events(detector, data):
+    return [event for sample in data if (event := detector.observe(sample))]
+
+
+def test_prefix_is_not_a_command_and_the_pause_is_a_real_boundary():
+    d = Melody()
+    assert not events(d, notes(1100, 1300, 1100))
+    assert not events(d, [None] * 7)
+    assert not events(d, notes(1100))
+    assert not events(d, [None] * 7)
+    assert d.observe(None) == "up-down-same"
+    assert not events(d, [None] * 500)
+    assert events(d, notes(1800, 2200, 1800, silence=4)) == []
+    assert events(d, [None] * 12) == ["up-down"]
+
+
+def test_longest_pattern_round_trip_and_repeat_transposition():
+    assert intervals([1500, 1510, 1750, 1460]) == "same-up-down"
+    assert intervals([700, 720, 1020]) is None
+    assert intervals([1500, 3200]) is None
+    patterns = set(every_shape())
+    assert len(patterns) == 1084
+    for pattern in patterns:
+        pitches = 2000 * 2 ** (score(pattern) / 12)
+        assert intervals(pitches) == pattern
+    assert "same-same" not in patterns
+
+
+@pytest.mark.parametrize(
+    "invalid,reason",
+    [
+        (notes(1400, duration=2), "short"),
+        (notes(1400, duration=60), "long"),
+        (notes(1900, 2000), "ambiguous"),
+        (notes(1800, 1400, 1800, 1400, 1800), "many"),
+        ([1120, 1200, 1350, 1450, None, None], "unsteady"),
+    ],
+)
+def test_reject_whole_phrase_without_salvaging_a_suffix(invalid, reason):
+    d = Melody()
+    assert not events(d, [*invalid, *notes(1200, 1500, 1200), *[None] * 16])
+    assert d.reason == reason and d.finished
+    assert events(d, [*notes(1200, 1500, 1200), *[None] * 16]) == ["up-down"]
+
+
+def test_forbid_repeated_alert_or_arbitrary_pitch():
+    d = Melody()
+    assert not events(d, [*notes(1400, 1400, 1400), *[None] * 12])
+    assert d.reason == "repeated"
+    assert not events(d, [*notes(2000, 2000), *[None] * 12])
+    assert d.reason == "few"
+
+
+def test_single_dropout_and_loss_reset():
+    d = Melody()
+    assert events(
+        d,
+        [1250] * 3
+        + [None]
+        + [1250] * 3
+        + [None] * 3
+        + list(notes(1500, 1250))
+        + [None] * 12,
+    ) == ["up-down"]
+    d = Whistles(Whistle(mode="both"))
+    assert not events(d.melody, notes(1200, 1500))
+    with pytest.raises(ValueError):
+        d.push(np.full(512, np.inf))
+    assert not d.melody.notes and not d.glides.peaks
+
+
+@pytest.mark.parametrize("quick", [True, False])
+@pytest.mark.parametrize("key", [680, 1800, 3500])
+def test_starter_tunes_from_audio_at_different_keys(quick, key):
+    rng = np.random.default_rng(184)
+    options = Whistle(mode="both", low_hz=500, high_hz=5000, quick_notes=quick)
+    for tune in STARTERS.values():
+        pitches = key * 2 ** (score(tune, [2] * 6) / 12)
+        samples = phrase(pitches, rng, length=(0.08, 0.1) if quick else (0.2, 0.35))
+        assert [e for e, _ in detect(samples, lambda: Whistles(options))] == [tune]
+        assert not detect(samples, lambda: Whistles(Whistle()))
+
+
+def test_quick_notes_are_opt_in_and_a_cutoff_does_not_finish_a_tune():
+    rng = np.random.default_rng(221)
+    clear = Whistle(mode="both")
+    short = phrase([1700, 1300, 1700], rng, length=(0.072, 0.08))
+    assert not detect(short, lambda: Whistles(clear))
+    assert [
+        e for e, _ in detect(short, lambda: Whistles(replace(clear, quick_notes=True)))
+    ] == ["down-up"]
+    for sequence in ([1700, 1400, 1700, 750], [750, 1700, 1400, 1700]):
+        assert not detect(phrase(sequence, rng), lambda: Whistles(clear))
+
+
+def test_custom_notes_and_profile_preferences_round_trip():
+    cfg = Config("""
+[whistle]
+mode = "both"
+low_hz = 500
+pause_ms = 590
+quick_notes = true
+[whistle.patterns]
+point = "down-up"
+lens = "up-down"
+[profiles.desk.whistle]
+mode = "melodies"
+[profiles.desk.whistle.patterns]
+point = ""
+focus = "down-up"
+""")
+    base = cfg.select()[0].settings
+    assert base.whistle.meaning("down-up", base.controls) == "point"
+    assert base.whistle.meaning("rise", base.controls) == "arm"
+    desk = cfg.select("desk")[0]
+    w = desk.settings.whistle
+    assert w.pause_ms == 590 and w.low_hz == 500 and w.quick_notes
+    assert w.meaning("down-up", desk.settings.controls) == "focus"
+    assert w.meaning("up-down", desk.settings.controls) == "lens"
+    assert w.meaning("rise", desk.settings.controls) == "ignore"
+    desk.feed(Event(1, "contour", "rise"))
+    assert desk.armed_until < 1
+    assert Config(cfg.render("desk")).select()[0].settings == desk.settings
+    assert Config("\n".join(reference())).select()[0].settings == Settings()
+    assert not set(COMMANDS).intersection({"confirm", "type", "close", "control"})
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        'mode="listening"',
+        "low_hz=480",
+        "high_hz=5300",
+        "pause_ms=120",
+        "quick_notes=1",
+        "low_hz=3600",
+        'patterns="point"',
+        "patterns.point=12",
+        'patterns.point="up"',
+        'patterns.point="same-same"',
+        'patterns.point="down-same-up-up-up-up-up"',
+        'patterns.point="up-left"',
+        'patterns.confirm="down-up"',
+        'patterns.close="up-down"',
+    ],
+)
+def test_reject_invalid_settings_and_actions(setting):
+    with pytest.raises(ValueError, match="whistle"):
+        Config("[whistle]\n" + setting)
+
+
+def test_new_assignment_cannot_reinterpret_an_existing_melody():
+    text = change("", "base", ['whistle.patterns.point="down-up"'], [])
+    with pytest.raises(ValueError, match="already assigned"):
+        change(text, "base", ['whistle.patterns.lens="down-up"'], [])

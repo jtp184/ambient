@@ -54,6 +54,21 @@
     "size": 80388,
     "url": "https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg"
   },
+  "whistles/170811.mp3": {
+    "sha256": "ccbe4fb61a354d9570b4c45bbec5e90960e5ae2912d3194e43c8e954db1cf68b",
+    "size": 12731,
+    "url": "https://cdn.freesound.org/previews/170/170811_377731-hq.mp3"
+  },
+  "whistles/170816.mp3": {
+    "sha256": "0d3f650be7db9e53c1f2956655095ed2eef3ff1385f983b9224bd6a8daac77dd",
+    "size": 27450,
+    "url": "https://cdn.freesound.org/previews/170/170816_377731-hq.mp3"
+  },
+  "whistles/170817.mp3": {
+    "sha256": "6a37683b44f1a03c36881284cfa85914aad2cb24b1b9c479db1f4e13d06e0b8b",
+    "size": 21706,
+    "url": "https://cdn.freesound.org/previews/170/170817_377731-hq.mp3"
+  },
   "whistles/498167.mp3": {
     "sha256": "d8337a4663581c2834116154e4715e10ddfc37252c2a75a480159347cb34eb53",
     "size": 17118,

@@ -8,6 +8,7 @@ import numpy as np
 from .audio import SIZE
 
 WINDOW = np.hanning(SIZE)
+HALF_WINDOW = np.hanning(SIZE // 2)
 BIN_HZ = 16000 / SIZE
 
 
@@ -15,9 +16,14 @@ def pitch(frame, threshold=0.35):
     """Dominant narrow tone in Hz. Interpolate between the 31.25 Hz FFT bins."""
     if np.shape(frame) != (SIZE,) or not np.isfinite(frame).all():
         raise ValueError("Expected 512 finite samples")
-    power = abs(np.fft.rfft(frame * WINDOW)) ** 2
+    return _peak(frame, WINDOW, threshold)
+
+
+def _peak(frame, window, threshold):
+    power = abs(np.fft.rfft(frame * window)) ** 2
     peak = int(power.argmax())
-    if not 12 <= peak <= 176 or power[peak] <= 1:
+    scale = SIZE // len(window)
+    if not 12 // scale <= peak <= 176 // scale or power[peak] <= 1 / scale**2:
         return None
     band = power[peak - 1 : peak + 2]
     if band.sum() < threshold * power.sum():
@@ -31,7 +37,7 @@ def pitch(frame, threshold=0.35):
     curve = a - 2 * b + c
     if curve >= 0:
         return None
-    return (peak + 0.5 * (a - c) / curve) * BIN_HZ
+    return (peak + 0.5 * (a - c) / curve) * BIN_HZ * scale
 
 
 class Contours:
@@ -99,3 +105,57 @@ class Contours:
             return None
         self.locked = True
         return None
+
+
+class Whistles:
+    """Recognize glides and articulated melodies in the same stream."""
+
+    def __init__(self, options, *, practice=False):
+        from .melody import Melody
+
+        self.glides = Contours(low=options.low_hz, high=options.high_hz)
+        self.use_glides = practice or options.mode != "melodies"
+        self.quick = options.quick_notes
+        self.melody = (
+            Melody(options.pause_ms, quick=self.quick)
+            if practice or options.mode != "glides"
+            else None
+        )
+
+    def reset(self):
+        self.glides.reset()
+        if self.melody:
+            self.melody.reset()
+
+    def push(self, frame):
+        try:
+            glide = self.glides.push(frame)
+        except ValueError:
+            self.reset()
+            raise
+        if not self.use_glides:
+            glide = None
+        if not self.melody:
+            return glide
+        if self.quick:
+            # Short attacks need twice the time resolution. Keep the original
+            # 32 ms spectrum for the smoother glide estimate in both modes.
+            first = self.note(_peak(frame[: SIZE // 2], HALF_WINDOW, 0.45))
+            second = self.note(_peak(frame[SIZE // 2 :], HALF_WINDOW, 0.45))
+            pattern = first or second
+        else:
+            pattern = self.note(self.glides.hz)
+        if glide:
+            self.melody.block("glide")
+        return glide or pattern
+
+    def note(self, hz):
+        if hz is not None and not self.glides.low <= hz <= self.glides.high:
+            # A note crossing the configured boundary cannot stand in for
+            # a pause between two valid notes, or complete a shorter tune.
+            if self.melody.finished:
+                self.melody.reset()
+            self.melody.block("range")
+            self.melody.quiet = 0
+            return None
+        return self.melody.observe(hz)

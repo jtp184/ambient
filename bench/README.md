@@ -81,12 +81,16 @@ See [offline coverage](coverage.md), [optional recordings](recordings.md) and [m
 
 ### Whistle trials
 
-`python -m bench.whistle_trials` runs seeded glides, steady tones, jumps, reversals, short notes and noise through the shipping detector. It uses neither microphone nor speakers. The optional examples are the HQ previews of five CC0 Freesound clips, decoded to 16 kHz mono by FFmpeg. The first two contain an [upward glide by lbrito](https://freesound.org/people/lbrito/sounds/809415/) and a [downward glide by SalutanisOrkonus](https://freesound.org/people/SalutanisOrkonus/sounds/677125/). Compare them with [separated notes by 833510117](https://freesound.org/people/833510117/sounds/789967/), [a reversal by CressieCres](https://freesound.org/people/CressieCres/sounds/498167/) and [a trill by dland](https://freesound.org/people/dland/sounds/74388/). These are examples of shapes, without labels for intent.
+`python -m bench.whistle_trials` runs seeded glides, steady tones, jumps, reversals, short notes and noise through the shipping detector. It uses neither microphone nor speakers. The optional examples are the HQ previews of eight CC0 Freesound clips, decoded to 16 kHz mono by FFmpeg. The first two contain an [upward glide by lbrito](https://freesound.org/people/lbrito/sounds/809415/) and a [downward glide by SalutanisOrkonus](https://freesound.org/people/SalutanisOrkonus/sounds/677125/). Compare them with [separated notes by 833510117](https://freesound.org/people/833510117/sounds/789967/), [a reversal by CressieCres](https://freesound.org/people/CressieCres/sounds/498167/) and [a trill by dland](https://freesound.org/people/dland/sounds/74388/). Listen for the difference between esperar’s [separated high–low–high](https://freesound.org/people/esperar/sounds/170817/), [joined low–high–low](https://freesound.org/people/esperar/sounds/170811/) and [sliding call](https://freesound.org/people/esperar/sounds/170816/). These are examples of shapes, without labels for intent.
 
 ```bash
 python -m bench.assets whistles --fetch
 python -m bench.whistle_trials --clips .lab
+python -m bench.melodies --all-shapes --clips .lab
+python -m bench.melodies --all-shapes --quick --clips .lab
 ```
+
+The melody replay varies pitch, duration, spacing, drift, vibrato, noise and block alignment. Try `--mode melodies` to suppress glides or `--low 500 --high 5000` to test a wider band. The synthetic generator needs enough room to transpose all the starter tunes. Each public clip is replayed with 64 block alignments and a second of silence for the final pause. These shifts of the same performance are a timing check, not independent trials. The script also accepts the ESC-50 options below.
 
 For a background challenge, [Karol J. Piczak’s ESC-50](https://github.com/karolpiczak/ESC-50/tree/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6) has 2,000 five-second clips from 50 classes in five folds. The full dataset is CC BY-NC 3.0. Use it only for appropriate noncommercial research. The optional download is about 646 MB. The script verifies the archive digest before reading WAVs in place and starts each clip with a fresh detector. Use folds 1 and 2 for development, then `--folds 3 4 5` for evaluation. Triggers here measure confusion with selected sounds, not activations per hour at a desk.
 
