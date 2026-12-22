@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .config import STARTER, Config, locate, save
 from .core import Event
+from .feedback import NOTES, render, tone
 from .replay import supervise
 
 
@@ -33,6 +34,8 @@ def main():
     )
     commands = p.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="list available device hints")
+    chime = commands.add_parser("chime", help="write one synthetic WAV cue to stdout")
+    chime.add_argument("cue", choices=tuple(NOTES))
     for name, help_text in [
         ("config", "initialize, validate or inspect preferences"),
         ("calibrate", "propose monitor centers from stdin"),
@@ -75,8 +78,16 @@ def main():
                 help="repeatable TOML override, temporary unless using save",
             )
         if name == "replay":
+            cmd.add_argument(
+                "--format", choices=("json", "hud", "i3bar"), default="json"
+            )
             cmd.add_argument("--platform", choices=["linux", "mac"], default="linux")
     a = p.parse_args()
+    if a.command == "chime":
+        if sys.stdout.isatty():
+            p.error("Redirect WAV output to a file or pipe")
+        sys.stdout.buffer.write(tone(a.cue))
+        return
     if a.command == "doctor":
         print(json.dumps(doctor()))
         return
@@ -136,10 +147,14 @@ def main():
             )
             return
         with supervise(text, a.platform, profile=a.profile, overrides=a.set) as worker:
-            for number, line in enumerate(sys.stdin, 1):
-                where = f"line {number}"
-                event = Event(**json.loads(line))
-                print(json.dumps(worker.process(event)), flush=True)
+
+            def rows():
+                nonlocal where
+                for number, line in enumerate(sys.stdin, 1):
+                    where = f"line {number}"
+                    yield worker.process(Event(**json.loads(line)))
+
+            render(rows(), a.format, sys.stdout)
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
         p.error(f"{where}: {exc}")
 

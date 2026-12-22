@@ -66,6 +66,8 @@ class Session:
                 playback=r.speaking,
                 armed=r.now <= r.armed_until and not r.speaking,
                 approval=bool(r.ui.pending),
+                confirm=bool(r.pending_action),
+                listening=bool(r.speech),
                 attention=r.ui.attention.report(r.now) if r.level >= 3 else None,
             ),
         )
