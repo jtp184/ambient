@@ -454,7 +454,7 @@ class Bridge(QObject):
     def set_lens(self, lens):
         self.images.magnify(lens)
         self.lens = lens
-        self.lens_until = now_ms() + 10000
+        self.lens_until = now_ms() + Lens.TIMEOUT_MS
         self.reset_gaze()
         self.refresh_live()
 

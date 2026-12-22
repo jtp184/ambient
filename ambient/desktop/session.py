@@ -19,6 +19,8 @@ _requests = count(1)
 class Lens:
     """An area of a single frozen display crop, in original coordinates."""
 
+    TIMEOUT_MS = 10000
+
     screen: Screen
     left: int
     top: int
