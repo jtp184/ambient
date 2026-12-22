@@ -21,6 +21,30 @@ Errors are distances in logical display pixels. The median is the middle of five
 
 A passing result cannot guarantee accuracy at a particular pixel. A control target also needs a fresh, stable gaze and space for the estimated error around the point. If that area crosses a display or window boundary, Ambient waits. Try looking further inside the target.
 
+## Practice without moving the pointer
+
+With the camera on and a map saved, open **Calibration → Practice pointing**. Choose a display and select **Start practice**. This returns to Preview, switches the microphone off and draws a practice grid. The lens enlarges the grid without taking a screenshot. Your calibration stays unchanged.
+
+1. Look at the dot in the filled square. The broken ring closes when your gaze settles. Use the single keys shown on the board. You can also use your usual Point and Lens shortcuts.
+2. For **Direct**, press **G**. For **Lens**, press **Z**, find the same dot in the enlarged view, let the ring close and press **G**. You can press **Z** again to zoom further and once more to step back.
+3. Each attempt briefly shows the result on the original grid. **Space** skips a target. **Esc** leaves an unfinished round with the camera on. **Stop all** also stops capture. Neither saves partial results or turns Control on.
+
+Pointer displays have six targets, each tried once directly and once with the lens. Window displays have six lens trials. Preview-only displays need a better check before practice. The 24 and 44 px columns show hits at each square size in logical pixels. An attempt counts even if the point is withheld.
+
+| Result | Meaning |
+| --- | --- |
+| Hit | The rounded pointer position fell inside the marked square. |
+| Miss | It landed in a gap or outside all nine squares. |
+| Neighbor | It landed on another square. |
+| Wrong display | A direct point or the first zoom targeted another display. |
+| Withheld | There was no eligible settled point when you pressed the key. |
+| Skipped / Out of view | You skipped a target, or skipped because the lens excluded its center. |
+| Timed out | The lens closed after ten seconds. |
+
+Error is the median distance to the center. Time is the median from the start of a target to the point command, including zooming. Both cover points placed on that display, including misses and neighbors. They measure how you use the controls. The five calibration checks separately measure how the map estimates steady gaze.
+
+For a return-to-seat comparison, finish a round, stop capture and leave Ambient open. After the break, restart the same camera, run **Check again** before recentering and compare the new errors with the saved ones. Repeat practice on the same display. **Show previous** switches between your last two completed rounds. Results stay in memory for this setup. **Copy results** or **Copy both** puts aggregate JSON on the system clipboard, latest first, without device names, individual gaze points, images or text from your desktop. Clipboard managers may keep a copy.
+
 ## Point precisely
 
 In **Preview**, look near a small target. A broken ring means wait. The ring closes when your gaze settles. Press **Ctrl+Alt+Z**. Ambient freezes the surrounding area and enlarges it 4×, or 2× for wider uncertainty. Let your gaze settle again on the enlarged detail. Press **Z** once more for 16× or 8× total magnification. **G** proposes the pointer position. In Control it moves there without clicking. **F** focuses the underlying window. **Esc** drops the crop.

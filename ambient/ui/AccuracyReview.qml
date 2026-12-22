@@ -85,7 +85,7 @@ ColumnLayout {
                 objectName: "reviewDisplay"
                 visible: root.results.length > 1
                 model: root.results.map(r => r.name)
-                currentIndex: root.selected
+                currentIndex: root.item ? model.indexOf(root.item.name) : -1
                 onActivated: i => root.preferredDisplay = root.results[i].name
                 Accessible.name: "Inspect display"
             }

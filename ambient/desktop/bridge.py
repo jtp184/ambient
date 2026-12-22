@@ -13,6 +13,7 @@ from ..settings import CHOICES
 from . import displays, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
+from .practice import Practice
 from .preferences import Preferences, calibration_path, load_map, store_map
 from .session import Lens, Result, Session
 from .tracking import Guide, Tracker
@@ -48,6 +49,8 @@ class Bridge(QObject):
         self.overlay_focus = OverlayFocus()
         self.map_path = self.model = self.tracker = None
         self.guide = self.proposal = self.lens = None
+        self.practice = self.practice_path = None
+        self.rounds = {}
         self.report = {}
         self.lens_until = self.hush_until = self.ignore_until = 0
         self.mirror = self.capturing = False
@@ -186,10 +189,12 @@ class Bridge(QObject):
             "calibrated": self.model is not None,
             "review": self.proposal is not None,
             "accuracy": accuracy,
+            "rounds": self.rounds if self.map_path == self.practice_path else {},
             "basis": model.basis if model else "",
             "canEnable": bool(
                 self.tracker
                 and not self.proposal
+                and not self.practice
                 and any(a["grade"] != "Preview" for a in accuracy)
                 and prefs.matches(self.screens)
                 and QGuiApplication.platformName() == "xcb"
@@ -212,6 +217,12 @@ class Bridge(QObject):
 
     @Property("QVariantMap", notify=guideChanged)
     def guideState(self):
+        if self.practice:
+            return {
+                "active": True,
+                "screen": self.practice.screen.name,
+                "practice": self.practice.view(),
+            }
         g = self.guide
         if not g:
             return {"active": False}
@@ -280,6 +291,11 @@ class Bridge(QObject):
             "lensSeconds": max(0, (self.lens_until - now_ms() + 999) // 1000)
             if self.lens
             else 0,
+            "practiceSeconds": max(
+                0, (self.practice.lens_until - now_ms() + 999) // 1000
+            )
+            if self.practice
+            else 0,
             "capturing": self.capturing,
             "display": asdict(at),
         }
@@ -312,6 +328,8 @@ class Bridge(QObject):
 
     def error(self, exc):
         self.cancel()
+        if self.practice:
+            self.finish_practice()
         self.show(Result(str(exc), "error"))
         self.refresh_live()
         self.stateChanged.emit()
@@ -381,7 +399,7 @@ class Bridge(QObject):
         self.enable_keys()
         self.close_lens()
         self.session.clear()
-        self.tracker = self.guide = self.proposal = None
+        self.tracker = self.guide = self.proposal = self.practice = None
         self.report.clear()
         self.images.preview = None
         self.mirror = False
@@ -419,18 +437,21 @@ class Bridge(QObject):
         self.devices.send("camera", "preview" if self.mirror else "hide")
         self.stateChanged.emit()
 
-    def setup(self, mode):
+    def prepare_guide(self):
         if not self.devices.camera:
-            raise ValueError("Start your camera to calibrate.")
+            raise ValueError("Start your camera first.")
         if not self.prefs.matches(self.screens):
             raise ValueError("Apply your display layout in Settings first.")
         self.cancel()
         self.devices.stop("mic")
         self.session.clear()
         self.set_mirror(False)
+        self.clear_message()
+
+    def setup(self, mode):
+        self.prepare_guide()
         self.tracker = self.proposal = None
         self.report.clear()
-        self.clear_message()
         self.guide = Guide(
             self.screens,
             now_ms(),
@@ -439,6 +460,59 @@ class Bridge(QObject):
             check_only=mode == "check",
         )
         self.guideChanged.emit()
+
+    @Slot(str)
+    def startPractice(self, name):
+        if self.practice or self.guide or self.settings_error:
+            return
+        try:
+            screen = next((s for s in self.screens if s.name == name), None)
+            if not screen or not self.tracker or not self.map_path:
+                raise ValueError("Start your camera and save a calibration first.")
+            if "point" in self.session.controls.disabled_actions:
+                raise ValueError("Pointing is disabled in this profile.")
+            check = self.model.checks[name]
+            self.prepare_guide()
+            if self.practice_path != self.map_path:
+                self.rounds.clear()
+                self.practice_path = self.map_path
+            self.practice = Practice(screen, check, now_ms())
+            self.reset_gaze()
+            self.refresh_live()
+            self.stateChanged.emit()
+            self.guideChanged.emit()
+        except ERRORS as exc:
+            self.error(exc)
+
+    def finish_practice(self):
+        self.overlay_focus.release()
+        run = self.practice
+        if run.finished:
+            name = run.screen.name
+            check = self.model.checks[name]
+            opts = self.session.options
+            summary = {
+                "width": run.screen.width,
+                "height": run.screen.height,
+                "dwell_ms": opts.dwell_ms,
+                "smoothing_ms": opts.smoothing_ms,
+                "median": round(check.median),
+                "p90": round(check.p90),
+                "rows": run.report(),
+            }
+            # Keep just two aggregate comparisons per display for this setup.
+            self.rounds[name] = [summary, *self.rounds.get(name, [])[:1]]
+        self.practice = None
+        self.reset_gaze()
+        self.guideChanged.emit()
+        self.navigate.emit("Calibration")
+        self.stateChanged.emit()
+
+    @Slot(str)
+    def copyPractice(self, name):
+        if self.practice_path == self.map_path and name in self.rounds:
+            QGuiApplication.clipboard().setText(json.dumps(self.rounds[name], indent=2))
+            self.show(Result("Practice summary copied. Latest round first."))
 
     def finish_setup(self):
         self.overlay_focus.release()
@@ -510,7 +584,7 @@ class Bridge(QObject):
             self.reset_gaze()
 
     def arm(self, source):
-        if self.capturing:
+        if self.capturing or self.practice:
             return
         if not self.devices.mic:
             raise ValueError("Turn on your microphone before speaking.")
@@ -635,6 +709,12 @@ class Bridge(QObject):
             now = now_ms()
             if self.tracker:
                 self.tracker.expire(now)
+            if self.practice and self.practice.tick(now):
+                if self.practice.finished:
+                    self.finish_practice()
+                else:
+                    self.reset_gaze()
+                    self.guideChanged.emit()
             if result := self.session.tick(now):
                 self.cancel()
                 self.show(result)
@@ -660,6 +740,8 @@ class Bridge(QObject):
         ):
             raise ValueError("Fix your configuration and reload it first.")
         if action == "show":
+            if self.practice:
+                self.finish_practice()
             self.window.showNormal()
             self.window.raise_()
             self.window.requestActivate()
@@ -670,7 +752,17 @@ class Bridge(QObject):
             self.cancel()
             if self.guide:
                 self.finish_setup()
+            if self.practice:
+                self.finish_practice()
             self.show(Result("Cancelled", "cancel"))
+        elif self.practice:
+            # Never fall through to a live shortcut or a desktop capture.
+            now = now_ms()
+            if self.practice.act(now, action, self.session.point(now)):
+                self.reset_gaze()
+                self.guideChanged.emit()
+                self.refresh_live()
+            return
         elif action == "back" and self.guide:
             self.guide.back(now_ms())
             self.guideChanged.emit()
@@ -715,6 +807,7 @@ class Bridge(QObject):
             self.cancel()
             self.session.clear()
             self.map_path.unlink(missing_ok=True)
+            self.rounds.clear()
             self.model = self.proposal = self.tracker = None
             self.show(Result("Saved calibration removed."))
         elif action in ("control", "preview"):
@@ -809,6 +902,7 @@ class Bridge(QObject):
             "armed": self.session.armed,
             "listening": bool(self.session.router.speech),
             "confirm": bool(self.session.pending),
+            "practicing": self.practice is not None,
         }
 
     @Slot(str)
@@ -836,7 +930,7 @@ class Bridge(QObject):
 
     @Slot(str, "QVariant")
     def edit(self, key, value):
-        if self.settings_error:
+        if self.settings_error or self.practice:
             return
         try:
             # QML's Math.round still crosses the QVariant boundary as a double.
@@ -887,7 +981,7 @@ class Bridge(QObject):
 
     @Slot(str, str, str, result=bool)
     def alias(self, group, name, target):
-        if self.settings_error:
+        if self.settings_error or self.practice:
             return False
         try:
             key = f"vocabulary.{group}.{json.dumps(name.strip(), ensure_ascii=False)}"
@@ -906,7 +1000,11 @@ class Bridge(QObject):
 
     @Slot(QObject)
     def activateOverlay(self, window):
-        if not window or not window.isVisible() or not (self.guide or self.lens):
+        if (
+            not window
+            or not window.isVisible()
+            or not (self.guide or self.lens or self.practice)
+        ):
             return
         if QGuiApplication.platformName() != "xcb":
             window.requestActivate()

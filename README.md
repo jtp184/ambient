@@ -38,7 +38,7 @@ Keep that environment if you use its menu entry. `ambient launcher remove` remov
 
 1. Choose **Start camera**. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
 2. Choose **Begin calibration**. Look at each dot until its ring fills. Let your head move naturally. Backspace repeats a target and Esc stops. Each display gets nine targets and five independent accuracy checks.
-3. Inspect the error plot and save a useful calibration. In **Preview**, look at a target and press **Ctrl+Alt+G**. You’ll see where the pointer would land. Try **Ctrl+Alt+Z** for smaller targets.
+3. Inspect the error plot and save a useful calibration. In **Calibration → Practice pointing**, try small targets without moving the pointer. Back on your desktop in **Preview**, wait for the broken ring to close and press **Ctrl+Alt+G** to preview a point. Try **Ctrl+Alt+Z** for smaller targets.
 4. Select **Control** when the results look right. This enables desktop actions for this session. **Ctrl+Alt+P** or **Stop all** releases both inputs and returns to Preview.
 
 Each display earns its own level of control. **Pointer** allows a direct pointer move. **Window** requires the precision lens for pointing. **Preview** withholds actions. Ambient never clicks automatically. Webcam accuracy varies with position and lighting. Use **Check again** after a break, **Recenter** for a small consistent offset or a **Detailed pass** for a denser calibration. See [Getting accurate gaze](docs/live-validation.md).

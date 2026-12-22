@@ -16,6 +16,11 @@ PageScroll {
     readonly property bool checked: prefs.accuracy.some(a => a.grade !== "Preview")
     property bool extended: false
     property bool forgetting: false
+    readonly property bool practicing: !!desk.guideState.practice
+    onPracticingChanged: {
+        if (!practicing && visible)
+            Qt.callLater(() => { contentY = Math.max(0, Math.min(practice.y, contentHeight - height)) })
+    }
     onVisibleChanged: { contentY = 0; forgetting = false }
     onResultsChanged: contentY = 0
 
@@ -100,6 +105,11 @@ PageScroll {
                 onClicked: desk.action("recenter")
             }
         }
+    }
+    PracticePanel {
+        id: practice
+        shell: root.shell
+        visible: root.results && !root.prefs.review
     }
     Section {
         visible: !root.prefs.review

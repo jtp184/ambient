@@ -48,3 +48,201 @@ def test_gaze_ring_distinguishes_readiness_by_shape_and_leaves_center_clear(desk
             assert image.pixelColor(19, 19).name() == "#000000"
     finally:
         view.close()
+
+
+@pytest.fixture
+def workspace(desktop, tmp_path, monkeypatch):
+    from PySide6.QtQml import QQmlApplicationEngine
+
+    from ambient.desktop import workers
+    from ambient.desktop.app import Bridge, Images
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("AMBIENT_MODELS", str(tmp_path / "models"))
+    monkeypatch.setattr(workers, "cameras", list)
+    engine = QQmlApplicationEngine()
+    images = Images()
+    engine.addImageProvider("session", images)
+    bridge = Bridge(tmp_path / "prefs.toml", None, images)
+    bridge.timer.stop()
+    engine.rootContext().setContextProperty("desk", bridge)
+    engine.load(QUrl.fromLocalFile(str(UI / "Main.qml")))
+    (bridge.window,) = engine.rootObjects()
+    try:
+        QTest.qWait(40)
+        yield bridge
+    finally:
+        bridge.shutdown()
+        engine.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        bridge.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def mock_calibration(bridge):
+    from ambient.desktop.mapping import Fixation, GazeMap
+    from ambient.desktop.preferences import calibration_path, store_map
+    from ambient.desktop.tracking import CHECKS, NINE
+
+    (screen,) = bridge.screens
+
+    def fixations(positions):
+        return [
+            Fixation(screen, u, v, (u * 20, v * 20, u * 0.2, v * 0.2, *([0.1] * 9)))
+            for u, v in positions
+        ]
+
+    model = GazeMap.fit(fixations(NINE)).validate(fixations(CHECKS))
+    camera = ("example camera", 1280, 720, "wide")
+    path = calibration_path(bridge.prefs.path, bridge.screens, camera)
+    store_map(path, model)
+    bridge.devices.camera = camera
+    bridge.handle("camera", camera)
+    bridge.navigate.emit("Calibration")
+    bridge.refresh_live()
+    QTest.qWait(40)
+    return screen
+
+
+def item(window, name):
+    def find(obj):
+        if obj.objectName() == name:
+            return obj
+        for child in obj.childItems():
+            if match := find(child):
+                return match
+
+    obj = find(window.contentItem())
+    assert obj and obj.isVisible() and obj.isEnabled(), name
+    return obj
+
+
+def test_practice_uses_local_keys_with_no_desktop_side_effects(workspace, monkeypatch):
+    import json
+
+    from PySide6.QtCore import Qt
+
+    from ambient.desktop import actuation, bridge
+    from ambient.desktop.tracking import Point
+
+    desk = workspace
+    screen = mock_calibration(desk)
+    original = desk.map_path.read_bytes()
+    now = 10000
+    monkeypatch.setattr(bridge, "now_ms", lambda: now)
+    monkeypatch.setattr(actuation, "execute", lambda *args: pytest.fail("acted"))
+    monkeypatch.setattr(desk.images, "capture", lambda *_: pytest.fail("captured"))
+    desk.session.enabled = True
+    desk.devices.mic = "test mic"
+
+    def press(key):
+        QTest.keyClick(board, key)
+        QTest.qWait(5)
+
+    def gaze(x, y):
+        point = Point(now, screen, x, y, 30, 40, 1.0, True, True, "Gaze settled")
+        desk.tracker.point = point
+        desk.session.observe(now, point)
+        desk.refresh_live()
+
+    item(desk.window, "practice").click()
+    QTest.qWait(40)
+    board = next(
+        w
+        for w in QGuiApplication.topLevelWindows()
+        if w.objectName() == "guide-" + screen.name
+    )
+    assert board.isVisible() and desk.practice
+    assert not desk.devices.mic and not desk.session.enabled
+    assert not desk.state["canEnable"]
+    for action in ("focus", "arm", "control", "confirm", "display"):
+        desk.action(action)
+        assert desk.practice and not desk.session.enabled and not desk.session.armed
+    for i in range(12):
+        run = desk.practice
+        assert run.index == i
+        assert not desk.session.history
+        now += 500
+        gaze(run.target.x, run.target.y)
+        if run.target.method == "Lens":
+            press(Qt.Key_Z)
+            assert run.lens and not desk.lens and not desk.session.history
+            now += 600
+            gaze(*screen.point(0.5, 0.5))
+        press(Qt.Key_G)
+        assert run.view()["hit"]
+        now = run.feedback_until
+        desk.pump()
+    QTest.qWait(40)
+    assert not desk.practice and not desk.session.enabled and not desk.session.history
+    assert desk.map_path.read_bytes() == original
+    item(desk.window, "copyPractice").click()
+    (summary,) = json.loads(QGuiApplication.clipboard().text())
+    assert [row["hit"] for row in summary["rows"]] == [6, 6]
+    assert "example camera" not in str(summary)
+    assert screen.name not in str(summary)
+    desk.startPractice(screen.name)
+    desk.action("skip")
+    desk.action("cancel")
+    assert not desk.practice and not desk.session.enabled
+    assert desk.rounds[screen.name] == [summary]
+    desk.startPractice(screen.name)
+    desk.action("stop")
+    assert not desk.practice and not desk.devices.camera
+    assert desk.map_path.read_bytes() == original
+
+
+def test_display_picker_survives_refresh_and_matches_the_selected_target(
+    workspace, monkeypatch
+):
+    from PySide6.QtCore import Qt
+
+    desk = workspace
+    mock_calibration(desk)
+    original = desk.accuracy()[0]
+    checks = [
+        {**original, "name": "left", "grade": "Window"},
+        {**original, "name": "center"},
+    ]
+    monkeypatch.setattr(desk, "accuracy", lambda: checks)
+    desk.stateChanged.emit()
+    QTest.qWait(50)
+    picker = item(desk.window, "practiceDisplay")
+    assert picker.property("currentText") == "center"
+    picker.forceActiveFocus()
+    QTest.keyClick(desk.window, Qt.Key_Home)
+    QTest.qWait(50)
+    assert picker.property("currentText") == "left"
+    checks.reverse()
+    desk.stateChanged.emit()
+    QTest.qWait(50)
+    assert picker.property("currentText") == "left"
+
+
+def test_device_pickers_never_replace_a_named_input_with_auto_on_refresh(workspace):
+    desk = workspace
+    desk.devices.cameras = [
+        {"id": "desk", "label": "Desk camera", "path": "/dev/video2"}
+    ]
+    desk.devices.inputs = ["Table mic", "Desk mic"]
+    desk.edit("desktop.camera", "desk")
+    desk.edit("desktop.microphone", "Desk mic")
+    desk.navigate.emit("Settings")
+    QTest.qWait(50)
+    camera = item(desk.window, "cameraInput")
+    mic = item(desk.window, "microphoneInput")
+    for _ in range(2):
+        assert camera.property("displayText") == "Desk camera"
+        assert mic.property("displayText") == "Desk mic"
+        desk.devices.cameras.insert(
+            0, {"id": "mobile", "label": "Laptop", "path": "/dev/video0"}
+        )
+        desk.devices.inputs.reverse()
+        desk.stateChanged.emit()
+        QTest.qWait(50)
+    desk.devices.cameras = []
+    desk.devices.inputs = []
+    desk.stateChanged.emit()
+    QTest.qWait(50)
+    assert camera.property("displayText") == "Disconnected camera"
+    assert mic.property("displayText") == "Desk mic"

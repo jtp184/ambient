@@ -23,9 +23,10 @@ Item {
             required property var modelData
             objectName: "guide-" + modelData.name
             readonly property bool here: root.guide.screen === modelData.name
+            readonly property bool practicing: !!root.guide.practice
             readonly property bool low: root.guide.y > 0.73
             readonly property var current: root.prefs.screens.find(s => s.name === root.guide.screen)
-            title: "Ambient calibration"
+            title: practicing ? "Ambient pointing practice" : "Ambient calibration"
             flags: root.floating
             transientParent: null
             x: modelData.x; y: modelData.y
@@ -36,7 +37,16 @@ Item {
             onVisibleChanged: if (visible && here) Qt.callLater(activate)
             onHereChanged: if (visible && here) Qt.callLater(activate)
             Shortcut { sequence: "Escape"; enabled: curtain.here; onActivated: desk.action("cancel") }
-            Shortcut { sequence: "Backspace"; enabled: curtain.here; onActivated: desk.action("back") }
+            Shortcut { sequence: "Backspace"; enabled: curtain.here && !curtain.practicing; onActivated: desk.action("back") }
+            Loader {
+                anchors.fill: parent
+                active: curtain.here && curtain.practicing
+                sourceComponent: PracticeBoard {
+                    trial: root.guide.practice || ({})
+                    display: curtain.modelData
+                    live: root.live
+                }
+            }
             ColumnLayout {
                 visible: !curtain.here && !!curtain.current
                 anchors.centerIn: parent; spacing: 20
@@ -52,7 +62,7 @@ Item {
                 }
             }
             Item {
-                visible: curtain.here
+                visible: curtain.here && !curtain.practicing
                 width: 82; height: 82
                 x: (root.guide.x || 0) * curtain.width - 41
                 y: (root.guide.y || 0) * curtain.height - 41
@@ -77,7 +87,7 @@ Item {
                 }
             }
             ColumnLayout {
-                visible: curtain.here
+                visible: curtain.here && !curtain.practicing
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: curtain.low ? 26 : parent.height - height - 30
                 spacing: 8
@@ -91,6 +101,7 @@ Item {
                 }
             }
             RowLayout {
+                visible: !curtain.practicing
                 anchors.right: parent.right; anchors.rightMargin: 20
                 y: curtain.low ? 24 : parent.height - height - 28
                 ActionButton { text: "Back"; small: true; quiet: true; visible: curtain.width > 760 && root.guide.number > 1; onClicked: desk.action("back") }
@@ -98,6 +109,7 @@ Item {
                 ActionButton { text: "Stop all"; small: true; danger: true; onClicked: desk.action("stop") }
             }
             RowLayout {
+                visible: !curtain.practicing
                 anchors.left: parent.left; anchors.leftMargin: 24
                 y: curtain.low ? 30 : parent.height - height - 35
                 spacing: 8

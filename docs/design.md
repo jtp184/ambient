@@ -26,6 +26,8 @@ The [eye measurements](../ambient/desktop/eyes.py) combine head pose with both i
 
 Live tracking rejects stale and out-of-range observations. Smoothing restarts after a large jump or display change. Dwell and observed jitter constrain when a target becomes usable. The point carries an uncertainty rectangle measured in logical pixels. i3 matching converts it into physical output coordinates, respects visible tabs and floating windows and requires one unambiguous target. The precision lens enlarges a frozen crop, maps gaze back into original coordinates and shrinks the projected uncertainty by the same scale.
 
+[Pointing practice](../ambient/desktop/practice.py) uses fresh observations and the same lens geometry on a generated grid. Entering practice clears Control, stops the mic and cancels pending commands. The bridge routes shortcuts to the grid until exit. Changing views clears the previous fixation. Only aggregate results from two completed rounds per display remain in memory for comparison. See [the practice instructions](live-validation.md#practice-without-moving-the-pointer).
+
 ## Intent and consent
 
 - Both sensors start off. Starting the camera enables Preview. Control is explicit and session-local. Looking alone never clicks, focuses or types.
