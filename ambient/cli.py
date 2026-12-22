@@ -192,7 +192,7 @@ def run_stream(args, text, stream, source=None):
                 try:
                     record = json.loads(line)
                     if not isinstance(record, dict):
-                        raise ValueError("Expected JSON object")
+                        raise TypeError("Expected JSON object")
                     labels = (
                         {"expect": record.pop("expect")} if "expect" in record else {}
                     )

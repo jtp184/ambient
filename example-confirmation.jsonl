@@ -1,0 +1,8 @@
+{"ms":0,"kind":"yaw","value":"0","expect":null}
+{"ms":80,"kind":"yaw","value":"1","expect":null}
+{"ms":160,"kind":"yaw","value":"0","expect":null}
+{"ms": 170, "kind": "hotkey", "value": "","expect":null}
+{"ms": 180, "kind": "onset", "value": "","expect":null}
+{"ms": 200, "kind": "final", "value": "close","expect":{"action":"confirm_required","proposal":{"output":"center","action":"close"}}}
+{"ms": 230, "kind": "confirm", "value": "","expect":{"output":"center","action":"close"}}
+{"ms": 240, "kind": "confirm", "value": "","expect":null}

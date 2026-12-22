@@ -16,8 +16,8 @@ The roadmap exit criteria remain open. All experiments are local and CPU-only.
 ## Reproducible offline checks
 
 From the repository root with the bench environment activated, run
-`ambient evaluate --strict --config example.toml < example-scored.jsonl`.
-The fixture covers unarmed speech, gaze movement and duplicate transcripts.
+`ambient evaluate --strict --config example.toml example-scored.jsonl example-confirmation.jsonl`.
+The fixtures cover unarmed speech, gaze movement, duplicate transcripts and a close command that requires confirmation and ignores repeated confirmation.
 For more model trials use the inputs linked in the measurement notes.
 
 ```bash

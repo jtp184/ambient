@@ -7,26 +7,26 @@ from ambient.evaluation import Evaluation
 
 def test_counts_do_not_leak_payloads():
     score = Evaluation()
-    item = dict(action="type", text="secret")
-    score.add(dict(preview=item), dict(expect=None))
+    item = {"action": "type", "text": "secret"}
+    score.add({"preview": item}, {"expect": None})
     score.add(
-        dict(preview={"action": "confirm_required", "proposal": item}),
-        dict(expect=None),
+        {"preview": {"action": "confirm_required", "proposal": item}},
+        {"expect": None},
     )
-    score.add(dict(preview=None), dict(expect=item))
-    score.add(dict(preview=item), dict(expect=dict(action="pause")))
-    score.add(dict(preview=None), {})
-    assert score.summary() == dict(
-        events=5,
-        first_mismatch=1,
-        correct=0,
-        quiet=0,
-        unexpected=1,
-        wrong=1,
-        missed=1,
-        unexpected_confirmation=1,
-        unlabeled=1,
-    )
+    score.add({"preview": None}, {"expect": item})
+    score.add({"preview": item}, {"expect": {"action": "pause"}})
+    score.add({"preview": None}, {})
+    assert score.summary() == {
+        "events": 5,
+        "first_mismatch": 1,
+        "correct": 0,
+        "quiet": 0,
+        "unexpected": 1,
+        "wrong": 1,
+        "missed": 1,
+        "unexpected_confirmation": 1,
+        "unlabeled": 1,
+    }
 
 
 def test_strict_cli():
@@ -34,6 +34,7 @@ def test_strict_cli():
     for extra, expected in [([], 0), (["--set", "controls.triggers=[]"], 1)]:
         result = subprocess.run(
             ["ambient", "evaluate", "--strict", "--config", "example.toml", *extra],
+            check=False,
             input=text,
             text=True,
             capture_output=True,
@@ -46,9 +47,9 @@ def test_strict_cli():
 
 def test_issues_are_opt_in_and_redacted():
     events = [
-        dict(ms=0, kind="input", expect=None),
-        dict(ms=1, kind="final", value="secret"),
-        dict(ms=2, kind="input", expect=dict(action="private")),
+        {"ms": 0, "kind": "input", "expect": None},
+        {"ms": 1, "kind": "final", "value": "secret"},
+        {"ms": 2, "kind": "input", "expect": {"action": "private"}},
     ]
     for flags in ([], ["--issues"]):
         result = subprocess.run(
@@ -78,6 +79,7 @@ def test_score_files_independently_and_keep_going_after_mismatch(tmp_path):
             first,
             second,
         ],
+        check=False,
         text=True,
         capture_output=True,
         timeout=10,
@@ -94,9 +96,28 @@ def test_bad_label_reports_file_and_line(tmp_path):
     source.write_text('{"ms":0,"kind":"input","expect":false}\n')
     result = subprocess.run(
         ["ambient", "evaluate", "--config", "example.toml", source],
+        check=False,
         text=True,
         capture_output=True,
         timeout=10,
     )
     assert result.returncode == 2
     assert f"{source}: line 1: expect must be" in result.stderr
+
+
+def test_confirmation_fixture():
+    result = subprocess.run(
+        [
+            "ambient",
+            "evaluate",
+            "--strict",
+            "--config",
+            "example.toml",
+            "example-confirmation.jsonl",
+        ],
+        check=True,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout)["correct"] == 2
