@@ -6,6 +6,7 @@ from itertools import count
 
 from ..core import Event
 from ..gestures import HandFilter
+from ..melody import COMMANDS
 from . import actuation, x11
 from .mapping import Screen
 from .tracking import Point
@@ -217,6 +218,46 @@ class Session:
         if action == "display":
             intent["destination"] = output
         return self.resolve(self.router.propose(intent))
+
+    def whistle_meaning(self, pattern):
+        if (
+            self.options.whistle
+            and "whistle" in self.controls.triggers
+            and self.router.level >= 2
+            and self.router.ui.target == "os"
+        ):
+            return self.router.settings.whistle.meaning(pattern, self.controls)
+        return "ignore"
+
+    def melody(self, now, stamp, pattern, *, lens=False):
+        """Propose one closed command at the end of the tune's final pause."""
+        command = self.whistle_meaning(pattern)
+        if (
+            command not in COMMANDS
+            or command in ("arm", "cancel", "lens")
+            or self.armed
+            or self.router.speech
+            or self.pending
+            or not 0 <= now - stamp <= self.router.settings.gaze.stale_ms
+        ):
+            return None
+        if lens and command not in ("point", "focus"):
+            return Result("In the lens, whistle for Point or Focus.", "cancel")
+        name, _, argument = command.partition("_")
+        if name == "display":
+            name = "focus"
+        if name in self.controls.disabled_actions:
+            return Result("This command is disabled in the current profile.", "cancel")
+        self.cancel()
+        output = self.take(
+            now, stamp, windows=command in ("focus", "scroll_up", "scroll_down")
+        )
+        intent = {"action": name, "output": output}
+        if argument:
+            intent["argument"] = argument
+        if command == "display":
+            intent["destination"] = output
+        return self.resolve(self.router.propose(intent, "whistle"))
 
     def arm(self, now, source):
         if source not in self.controls.triggers:

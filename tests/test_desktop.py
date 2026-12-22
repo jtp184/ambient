@@ -166,3 +166,81 @@ def test_only_automatic_camera_falls_back_after_undecodable_stream(monkeypatch):
     with pytest.raises(ValueError, match="Camera unavailable"):
         workers.open_camera(Desktop(camera="metadata"))
     assert attempted == ["metadata", "camera", "metadata"]
+
+
+def whistle_session(tmp_path, *, command="point", disabled=(), enabled=True):
+    prefs = Preferences(tmp_path / "whistles.toml", [SCREEN])
+    prefs.edit(
+        {
+            "desktop.whistle": True,
+            "desktop.confirm_speech": False,
+            "whistle.mode": "both",
+            f"whistle.patterns.{command}": "up-down",
+            "controls.disabled_actions": list(disabled),
+        }
+    )
+    moves = []
+    session = Session(prefs, lambda x, y: moves.append((x, y)), set)
+    session.enabled = enabled
+    session.observe(POINT.ms, POINT)
+    return session, moves
+
+
+def test_whistle_action_uses_gaze_at_completion_and_always_asks_in_control(tmp_path):
+    session, moves = whistle_session(tmp_path, enabled=False)
+    assert session.melody(1010, 1000, "up-down").kind == "preview"
+    assert not session.pending and not moves
+    session.enabled = True
+    session.observe(1050, replace(POINT, ms=1050, x=-300))
+    assert session.melody(1100, 1032, "up-down").kind == "confirm"
+    target = session.pending
+    assert session.target.point == POINT
+    assert not session.melody(1120, 1100, "up-down")
+    assert target is session.pending and not moves
+    assert session.confirm(1130).kind == "cancel"
+    assert not moves
+    assert session.melody(1150, 1140, "up-down").kind == "confirm"
+    assert session.confirm(1160).kind == "done"
+    assert moves == [(-300, 700)]
+
+
+@pytest.mark.parametrize(
+    "command,action,argument",
+    [
+        ("display", "focus", ""),
+        ("focus", "focus", ""),
+        ("scroll_down", "scroll", "down"),
+        ("scroll_up", "scroll", "up"),
+        ("play", "play", ""),
+        ("pause", "pause", ""),
+        ("workspace_10", "workspace", "10"),
+    ],
+)
+def test_melodies_propose_only_mapped_desktop_verbs(
+    tmp_path, monkeypatch, command, action, argument
+):
+    session, moves = whistle_session(tmp_path, command=command)
+    window = actuation.Window(
+        1, 2, (0, 0, 1080, 1920), (400, 580), (-1080, 120, 1080, 1920)
+    )
+    monkeypatch.setattr(actuation, "current_window", lambda _: window)
+    monkeypatch.setattr(actuation, "execute", lambda *_: pytest.fail("unconfirmed"))
+    assert not session.melody(1000, 1000, "up-up")
+    assert not session.melody(1000, 1001, "up-down")
+    assert not session.melody(1000, 600, "up-down")
+    assert session.melody(1000, 1000, "up-down").kind == "confirm"
+    intent = session.pending[1]
+    assert intent["action"] == action and intent.get("argument", "") == argument
+    if command == "display":
+        assert intent["destination"] == intent["output"]
+    assert not moves
+
+
+def test_melody_respects_profile_and_lens_constraints(tmp_path):
+    session, _ = whistle_session(tmp_path, command="scroll_up", disabled=("scroll",))
+    result = session.melody(1000, 1000, "up-down")
+    assert result.kind == "cancel" and "disabled" in result.message
+    assert session.melody(1000, 1000, "up-down", lens=True).kind == "cancel"
+    assert not session.pending
+    session.arm(1010, "hotkey")
+    assert session.melody(1020, 1020, "up-down") is None and session.armed

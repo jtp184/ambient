@@ -309,3 +309,53 @@ def test_quick_actions_take_fresh_gaze_on_enter_and_never_act_on_a_timer(
     assert desk.aim
     desk.action("stop")
     assert not desk.aim and not desk.session.enabled
+
+
+def test_whistles_obey_mic_mode_profile_freshness_and_request_boundaries(
+    workspace, monkeypatch
+):
+    from ambient.desktop import bridge
+    from ambient.desktop.tracking import Point
+
+    desk = workspace
+    screen = mock_calibration(desk)
+    clock = [1000]
+    monkeypatch.setattr(bridge, "now_ms", lambda: clock[0])
+    desk.edit("desktop.whistle", True)
+    desk.edit("whistle.mode", "both")
+    desk.edit("whistle.patterns.point", "up-down")
+    desk.devices.mic = "test"
+    desk.devices.mic_mode = "voice"
+    sent = []
+    monkeypatch.setattr(desk.devices, "send", lambda _, cmd: sent.append(cmd))
+    clock[0] = 1500
+    for stamp in (999, 1100, 1501):
+        desk.handle("whistle", (stamp, "rise", None))
+    assert not desk.session.armed and not sent
+    desk.handle("whistle", (1490, "rise", None))
+    assert desk.session.armed
+    serial, deadline = sent.pop()
+    assert deadline == 3500
+    clock[0] = 1550
+    desk.handle("whistle", (1540, "fall", serial - 1))
+    assert desk.session.armed
+    desk.handle("whistle", (1540, "fall", serial))
+    assert not desk.session.armed and sent.pop() == "cancel"
+    desk.session.observe(
+        1550, Point(1550, screen, 200, 230, 20, 22, 1.0, True, True, "Ready")
+    )
+    desk.devices.mic_mode = "whistle"
+    clock[0] = 1600
+    desk.handle("whistle", (1590, "up-down", None))
+    assert desk.message["kind"] == "preview" and not desk.session.pending
+    desk.devices.mic = None
+    desk.handle("whistle", (1590, "rise", None))
+    assert not sent
+    desk.devices.mic = "test"
+    desk.edit("controls.rising", "ignore")
+    assert not desk.devices.mic and not desk.devices.mic_mode
+    desk.profile("quiet", False)
+    desk.devices.mic = "test"
+    desk.devices.mic_mode = "voice"
+    desk.handle("whistle", (1600, "rise", None))
+    assert not desk.session.armed

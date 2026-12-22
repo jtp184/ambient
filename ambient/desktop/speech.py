@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from ..audio import SIZE, Endpoint, Silero
-from ..whistle import Contours
+from ..audio import FRAME_MS, SIZE, Endpoint, Silero
+from ..whistle import Whistles
 
 
 def recognizer(directory, kind="base"):
@@ -47,6 +47,7 @@ class AudioFrames:
     """Adapt the device clock to contiguous 32 ms, 16 kHz mono blocks."""
 
     def __init__(self, rate):
+        self.rate = rate
         self.converter = None
         if rate != 16000:
             import soxr
@@ -68,42 +69,75 @@ class AudioFrames:
         self.buffer = samples[n:].copy()
         return samples[:n].reshape(-1, SIZE)
 
+    def timed(self, data, stamp, queued=0):
+        """Estimate the end of each block, discounting unread and pending audio."""
+        frames = self.push(data)
+        delay = self.converter.delay() if self.converter else 0
+        end = stamp - round(
+            1000 * queued / self.rate + FRAME_MS * (len(self.buffer) + delay) / SIZE
+        )
+        for i, frame in enumerate(frames):
+            yield end - (len(frames) - 1 - i) * FRAME_MS, frame
+
 
 class SpeechInput:
     """No VAD history or speech decoding until the current arm request."""
 
-    def __init__(self, detector, decode, whistle=False, *, cancel_contours=("fall",)):
+    def __init__(self, detector, decode, settings=None):
         self.detector = detector
         self.decode = decode
-        self.contours = Contours() if whistle else None
-        self.cancel_contours = cancel_contours
+        self.settings = settings
+        self.whistles = (
+            Whistles(settings.whistle)
+            if settings
+            and settings.desktop.whistle
+            and "whistle" in settings.controls.triggers
+            else None
+        )
         self.cancel()
 
-    def cancel(self):
+    def cancel(self, *, gap=False):
         self.serial = None
         self.onset = False
-        self.detector.reset()
-        if self.contours:
-            self.contours.reset()
+        self.trailing = False
+        if self.detector:
+            self.detector.reset()
+        if self.whistles:
+            self.whistles.interrupt(gap=gap)
 
     def arm(self, serial, deadline):
         self.cancel()
+        if not self.detector:
+            raise ValueError("Turn on voice to speak a command.")
         self.serial = serial
         self.deadline = deadline
+        if self.whistles:
+            self.trailing = (
+                self.whistles.glides.reason in ("rise", "fall")
+                and self.whistles.glides.locked
+            )
 
     def push(self, ms, frame):
-        if self.contours and (contour := self.contours.push(frame)):
-            if contour in self.cancel_contours:
+        if self.whistles and (pattern := self.whistles.push(frame)):
+            meaning = self.settings.whistle.meaning(pattern, self.settings.controls)
+            if meaning == "cancel":
+                serial = self.serial
                 self.cancel()
-                return ("contour", ms, contour)
-            if self.serial is None:
-                return ("contour", ms, contour)
+                return ("whistle", ms, pattern, serial)
+            if meaning != "ignore" and self.serial is None:
+                return ("whistle", ms, pattern, None)
         if self.serial is None:
             return None
         serial = self.serial
         if not self.onset and ms > self.deadline:
             self.cancel()
             return ("timeout", ms, serial)
+        if self.trailing:
+            # Do not put the arming whistle in the speech pre-roll. The first
+            # non-tonal block may already contain the beginning of a word.
+            if not self.whistles.glides.gaps:
+                return None
+            self.trailing = False
         segment = self.detector.push(frame)
         if not segment:
             return None

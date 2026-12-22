@@ -9,6 +9,7 @@ class Devices:
         self.root = models.directory()
         self.active = {}
         self.camera = self.mic = None
+        self.mic_mode = ""
         self.pending_framing = None
         self.hands = False
         self.level = 0.0
@@ -46,11 +47,17 @@ class Devices:
         self.pending_framing = framing
         self.camera = None  # Wait for the first frame in the new coordinate system.
 
-    def start_mic(self, settings):
+    def start_mic(self, settings, mode="voice"):
+        if "mic" in self.active:
+            raise ValueError("Turn off the microphone before switching inputs.")
         if not self.camera:
             raise ValueError("Start your camera first.")
-        whistle = settings.desktop.whistle and "whistle" in settings.controls.triggers
-        self.start("mic", workers.mic, self.root, settings, whistle)
+        if mode == "whistle" and not (
+            settings.desktop.whistle and "whistle" in settings.controls.triggers
+        ):
+            raise ValueError("Enable whistles in Commands first.")
+        self.start("mic", workers.mic, self.root, settings, mode)
+        self.mic_mode = mode
 
     def start(self, channel, target, *args):
         if channel not in self.active:
@@ -75,6 +82,7 @@ class Devices:
             self.hands = False
         if channel == "mic":
             self.mic = None
+            self.mic_mode = ""
             self.level = 0.0
         if channel == "models":
             self.download = self.progress = ""
@@ -146,4 +154,5 @@ class Devices:
             "hands": self.hands and bool(self.camera),
             "mic": "on" if self.mic else "starting" if "mic" in self.active else "off",
             "micName": self.mic or "",
+            "micMode": self.mic_mode,
         }

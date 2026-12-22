@@ -52,7 +52,7 @@ class Bridge(QObject):
         self.practice = self.practice_path = None
         self.rounds = {}
         self.aim = ""
-        self.aim_until = 0
+        self.aim_until = self.whistle_after = 0
         self.report = {}
         self.lens_until = self.hush_until = self.ignore_until = 0
         self.mirror = self.capturing = False
@@ -282,6 +282,12 @@ class Bridge(QObject):
             "frame": self.images.version if self.images.preview else 0,
             "armed": session.armed,
             "listening": bool(session.router.speech),
+            "armedByWhistle": session.router.trigger == "whistle",
+            "armSeconds": max(
+                0, round((session.router.armed_until - now_ms()) / 1000, 1)
+            )
+            if session.armed
+            else 0,
             "confirm": bool(pending),
             "prompt": prompt,
             "canGesture": self.devices.hands and session.gesture_allowed,
@@ -347,6 +353,7 @@ class Bridge(QObject):
         self.close_lens()
 
     def stop_speech(self):
+        self.whistle_after = now_ms()
         if self.devices.mic:
             try:
                 self.devices.send("mic", "cancel")
@@ -547,7 +554,7 @@ class Bridge(QObject):
         if self.tracker:
             self.tracker.clear()
 
-    def zoom(self):
+    def zoom(self, at=None):
         if self.capturing:
             return
         self.session.cancel()
@@ -556,7 +563,7 @@ class Bridge(QObject):
         if self.lens and self.lens.parent:
             self.set_lens(self.lens.parent)
             return
-        point = self.session.point(now_ms())
+        point = self.session.point(now_ms(), at)
         if not point:
             if self.lens:
                 self.show(Result("Hold your gaze still to zoom in."))
@@ -596,13 +603,54 @@ class Bridge(QObject):
             return
         if not self.devices.mic:
             raise ValueError("Turn on your microphone before speaking.")
+        if self.devices.mic_mode != "voice":
+            raise ValueError(
+                "Whistles only. Turn off the mic and start voice to speak."
+            )
         if not self.tracker:
             raise ValueError("Calibrate your gaze first.")
         if now_ms() < self.hush_until:
             return
-        arm = self.session.arm(now_ms(), source)
+        self.whistle_after = now_ms()
+        arm = self.session.arm(self.whistle_after, source)
         self.devices.send("mic", arm)
         self.clear_message()
+
+    def whistle(self, stamp, pattern, serial):
+        now = now_ms()
+        session = self.session
+        if (
+            not self.devices.mic
+            or self.devices.mic_mode not in ("voice", "whistle")
+            or self.practice
+            or self.guide
+            or self.proposal
+            or self.capturing
+            or not self.tracker
+            or not 0 <= now - stamp <= min(300, session.router.settings.gaze.stale_ms)
+            or stamp < max(self.whistle_after, self.hush_until, self.ignore_until)
+            or (serial is not None and serial != session.serial)
+        ):
+            return
+        meaning = session.whistle_meaning(pattern)
+        busy = self.aim or session.armed or session.pending or session.router.speech
+        if meaning == "cancel":
+            if busy or self.lens:
+                self.cancel()
+                self.show(Result("Cancelled by whistle", "cancel"))
+            return
+        if busy or meaning == "ignore":
+            return
+        if meaning == "arm":
+            self.arm("whistle")
+        elif meaning == "lens":
+            self.zoom(at=stamp)
+        else:
+            result = session.melody(now, stamp, pattern, lens=bool(self.lens))
+            if result:
+                if result.kind != "confirm":
+                    self.close_lens()
+                self.show(result)
 
     def frame(self, ms, features, reason, picture):
         if (
@@ -657,7 +705,10 @@ class Bridge(QObject):
         elif kind == "installed":
             self.show(Result(f"{data[0].capitalize()} model ready"))
         elif kind == "microphone":
-            self.show(Result("Microphone on. Arm when you're ready to speak."))
+            if self.devices.mic_mode == "whistle":
+                self.show(Result("Whistles on. Voice recognition is off."))
+            else:
+                self.show(Result("Microphone on. Arm when you're ready to speak."))
         elif kind == "hand":
             stamp, label = data
             if label == "Open_Palm" and (
@@ -671,20 +722,8 @@ class Bridge(QObject):
             elif self.devices.hands and self.session.thumbs_up(now_ms(), stamp, label):
                 self.action("confirm")
             return
-        elif kind == "contour":
-            if now_ms() - data[0] > self.prefs.router.settings.gaze.stale_ms:
-                return
-            controls = self.session.controls
-            meaning = controls.rising if data[1] == "rise" else controls.falling
-            if meaning == "arm" and not (
-                self.aim
-                or self.session.armed
-                or self.session.pending
-                or self.session.router.speech
-            ):
-                self.arm("whistle")
-            elif meaning == "cancel":
-                self.action("cancel")
+        elif kind == "whistle":
+            self.whistle(*data)
             return
         elif kind == "onset":
             stamp, serial = data
@@ -808,13 +847,18 @@ class Bridge(QObject):
                 self.clear_message()
                 self.model = self.map_path = None
                 self.devices.start_camera(self.prefs.router)
-        elif action == "mic":
+        elif action in ("mic", "whistle-mic"):
             self.cancel()
             if "mic" in self.devices.active:
                 self.devices.stop("mic")
                 self.clear_message()
             else:
-                self.devices.start_mic(self.prefs.router.settings)
+                if action == "whistle-mic" and not self.tracker:
+                    raise ValueError("Calibrate your gaze before using live whistles.")
+                self.devices.start_mic(
+                    self.prefs.router.settings,
+                    "whistle" if action == "whistle-mic" else "voice",
+                )
         elif action == "mirror":
             self.set_mirror(not self.mirror)
         elif action in ("calibrate", "detailed", "recenter", "check"):
@@ -934,6 +978,7 @@ class Bridge(QObject):
         return {
             "camera": self.devices.camera is not None,
             "microphone": self.devices.mic is not None,
+            "mic_mode": self.devices.mic_mode,
             "profile": self.prefs.profile,
             "control": self.session.enabled,
             "calibrated": self.model is not None,
@@ -995,7 +1040,13 @@ class Bridge(QObject):
                 self.frame_times.clear()
                 self.reason = ""
                 self.enable_keys()
-            if key in ("desktop.microphone", "desktop.whistle", "controls.triggers"):
+            if key.startswith("whistle.") or key in (
+                "desktop.microphone",
+                "desktop.whistle",
+                "controls.triggers",
+                "controls.rising",
+                "controls.falling",
+            ):
                 self.devices.stop("mic")
             self.session = self.new_session()
             if key in (

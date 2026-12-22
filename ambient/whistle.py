@@ -135,6 +135,23 @@ class Whistles:
         if self.melody:
             self.melody.reset()
 
+    def interrupt(self, *, gap=False):
+        """Forget partial input at a session boundary, keeping the release latch."""
+        glide = self.glides
+        if gap or (glide.peaks and not glide.locked):
+            glide.reset()
+            glide.locked = True
+            glide.reason = "interrupted"
+        melody = self.melody
+        if melody and (
+            gap
+            or (
+                not melody.finished and (melody.frames or melody.notes or melody.reason)
+            )
+        ):
+            melody.reset()
+            melody.block("interrupted")
+
     def push(self, frame):
         try:
             glide = self.glides.push(frame)

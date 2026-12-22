@@ -250,25 +250,27 @@ def microphones(pipe):
     )
 
 
-def mic(pipe, root, settings, whistle):
+def mic(pipe, root, settings, mode):
+    from .speech import SpeechInput, endpoint, recognizer
+
+    if mode == "voice":
+        require_models(root, "voice")
+        audio = SpeechInput(endpoint(root), recognizer(root), settings)
+    elif mode == "whistle":
+        audio = SpeechInput(None, None, settings)
+        if not audio.whistles:
+            raise ValueError("Enable whistles in Commands first.")
+    else:
+        raise ValueError("Unknown microphone mode")
+    stream_microphone(pipe, settings.desktop.microphone, audio)
+
+
+def stream_microphone(pipe, chosen, audio):
     import numpy as np
     import sounddevice as sd
 
-    from .speech import AudioFrames, SpeechInput, endpoint, recognizer
+    from .speech import AudioFrames
 
-    require_models(root, "voice")
-    cancel_contours = {
-        direction
-        for direction, meaning in (
-            ("rise", settings.controls.rising),
-            ("fall", settings.controls.falling),
-        )
-        if meaning == "cancel"
-    }
-    speech = SpeechInput(
-        endpoint(root), recognizer(root), whistle, cancel_contours=cancel_contours
-    )
-    chosen = settings.desktop.microphone
     device = None
     if chosen != "default":
         matches = [
@@ -301,20 +303,21 @@ def mic(pipe, root, settings, whistle):
                         return
                     frames.reset()
                     if cmd == "cancel":
-                        speech.cancel()
+                        audio.cancel()
                     else:
                         # Audio queued while idle belongs to the previous state.
                         queued = stream.read_available
                         if queued:
                             stream.read(queued)
-                        speech.arm(*cmd)
+                        audio.arm(*cmd)
                 data, overflow = stream.read(block)
                 stamp = now_ms()
-                if overflow or stream.read_available > rate * 0.2:
+                queued = stream.read_available
+                if overflow or queued > rate * 0.2:
                     # A slow decode may have ended the previous request already.
                     # Never cancel its confirmation or an unrelated new arm.
-                    serial = speech.serial
-                    speech.cancel()
+                    serial = audio.serial
+                    audio.cancel(gap=True)
                     frames.reset()
                     if serial is not None:
                         pipe.send(("gap", stamp, serial))
@@ -325,12 +328,10 @@ def mic(pipe, root, settings, whistle):
                     rms = float(np.sqrt(np.mean(data**2)))
                     pipe.send(("level", min(1.0, rms * 12)))
                     last_meter = stamp
-                if speech.serial is None and not whistle:
+                if audio.serial is None and not audio.whistles:
                     continue
-                blocks = frames.push(data)
-                for i, frame in enumerate(blocks):
-                    ms = stamp - (len(blocks) - 1 - i) * 32
-                    if result := speech.push(ms, frame):
+                for ms, frame in frames.timed(data, stamp, queued):
+                    if result := audio.push(ms, frame):
                         pipe.send(result)
     except sd.PortAudioError as exc:
         raise ValueError(
