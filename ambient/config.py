@@ -4,6 +4,7 @@ import os
 import re
 import tomllib
 from dataclasses import asdict
+from difflib import unified_diff
 from pathlib import Path
 
 import tomlkit
@@ -147,6 +148,16 @@ class Config:
             data = merge(data, value)
         return validate(data)
 
+    def diff(self, profile=None, overrides=()):
+        # Compare with the inherited base. For a base edit show just the overrides.
+        before = self.render("base").splitlines(keepends=True)
+        after = self.render(profile, overrides).splitlines(keepends=True)
+        return "".join(
+            unified_diff(
+                before, after, "base", f"{profile or self.default} (effective)", n=1
+            )
+        )
+
     def render(self, profile=None, overrides=()):
         r, outputs = self.select(profile, overrides)
         return tomlkit.dumps(
@@ -162,17 +173,24 @@ class Config:
 
 
 def key_parts(key):
-    if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", key):
-        raise ValueError("Expected dotted setting name")
-    return key.split(".")
+    parts, value = assignment(key + "=true")
+    if value is not True:
+        raise ValueError("Expected a setting name for --unset")
+    return parts
 
 
 def assignment(raw):
-    key, sep, value = raw.partition("=")
-    if not sep or "\n" in raw or "\r" in raw:
+    if "\n" in raw or "\r" in raw:
         raise ValueError("Expected one KEY=TOML_VALUE")
-    parts = key_parts(key)
-    return parts, tomllib.loads("value=" + value)["value"]
+    # Let the same parser handle quoted dotted keys in files and CLI edits.
+    value = tomllib.loads(raw)
+    parts = []
+    while isinstance(value, dict):
+        if len(value) != 1:
+            raise ValueError("Expected one KEY=TOML_VALUE")
+        key, value = next(iter(value.items()))
+        parts.append(key)
+    return parts, value
 
 
 def change(text, profile, assignments, removals):
@@ -187,6 +205,8 @@ def change(text, profile, assignments, removals):
     edits = [assignment(raw) for raw in assignments] + [
         (key_parts(key), None) for key in removals
     ]
+    if len({tuple(parts) for parts, _ in edits}) != len(edits):
+        raise ValueError("Specify each setting only once per save")
     for parts, value in edits:
         table = root
         if parts[0] == "profiles":

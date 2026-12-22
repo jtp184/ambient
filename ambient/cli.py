@@ -45,7 +45,7 @@ def main():
         if name == "config":
             cmd.add_argument(
                 "operation",
-                choices=("init", "check", "show", "list", "path", "save"),
+                choices=("init", "check", "show", "list", "path", "save", "diff"),
                 nargs="?",
                 default="show",
             )
@@ -102,6 +102,11 @@ def main():
         if op == "list":
             for name in ["base", *config.profiles]:
                 print(name + (" (default)" if name == config.default else ""))
+            return
+        if op == "diff":
+            sys.stdout.write(
+                config.diff(a.profile, a.set) or "No differences from base.\n"
+            )
             return
         effective = config.render(a.profile, a.set)
         if op == "show":

@@ -190,3 +190,25 @@ def test_names_follow_controls():
 def test_alias_conflicts(line):
     with pytest.raises(ValueError):
         Session(NAMES + line + "\n", "linux")
+
+
+def test_quoted_edits_and_diff():
+    from ambient.config import STARTER, Config, change
+
+    key = 'vocabulary.phrases."time for tea"'
+    edit = key + '="pause"'
+    cfg = Config(STARTER)
+    assert "time for tea" in cfg.diff("quiet", [edit])
+    assert not cfg.diff("base")
+    updated = change(STARTER, "quiet", [edit], [])
+    assert Config(updated).select("quiet")[0].vocabulary.resolve(
+        "time for tea"
+    ) == dict(action="pause")
+    assert (
+        Config(change(updated, "quiet", [], [key]))
+        .select("quiet")[0]
+        .vocabulary.resolve("time for tea")
+        is None
+    )
+    with pytest.raises(ValueError):
+        change(STARTER, None, ["level=3"], ["level"])
