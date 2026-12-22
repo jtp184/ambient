@@ -333,3 +333,29 @@ ResNet50 returned nearly identical positive yaw (+14.81° and +14.83°).
 Avoid relying on either model for actions until axis conventions, crop
 stability and accuracy are checked on labeled users. A single portrait
 has no gaze ground truth. Keep MediaPipe head pose as the monitor baseline.
+
+## Region calibration stress test
+
+`python -m bench.regions` fits an affine map to 45 synthetic observations
+at nine locations per display. Each condition uses 50 seeds and 500 unseen
+targets per seed. The simulated wide and portrait displays span 48×20°
+and 18×32° respectively. Independent noise has a 1.5° standard deviation.
+The drift challenge adds +1° horizontally and +4° vertically after fitting.
+A guard rejects predictions near any boundary using the 90th percentile
+of absolute leave-one-out errors on each axis.
+
+Percentages below use all 25,000 drifted targets per display as denominator.
+Each cell shows correct / wrong / withheld.
+
+|Map|Wide|Portrait|
+|---|---|---|
+|3×3|38.95 / 41.70 / 19.36|49.66 / 34.46 / 15.88|
+|Guarded 3×3|7.93 / 9.29 / 82.78|8.00 / 2.85 / 89.16|
+|Guarded thirds along long axis|48.99 / 0.45 / 50.56|31.01 / 8.46 / 60.53|
+|Same thirds after recentering|56.06 / 0.38 / 43.55|43.93 / 0.52 / 55.55|
+
+The last row uses a separate nine-sample fixation at the known center.
+This directly compensates for the constant offset in this simulation.
+Real drift can vary with posture and position. Without drift, recentering
+slightly increased error on both displays. Test coarse thirds with explicit
+recalibration first. Keep region estimation out of action routing.
