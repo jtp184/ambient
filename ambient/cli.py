@@ -152,8 +152,18 @@ def emit():
     p.add_argument("ms", type=int)
     p.add_argument("kind")
     p.add_argument("value", nargs="?", default="")
+    p.add_argument(
+        "--stdin",
+        action="store_true",
+        help="read the event value from stdin, e.g. an offline tree",
+    )
     try:
-        event = asdict(Event(**vars(p.parse_args())))
+        args = vars(p.parse_args())
+        if args.pop("stdin"):
+            if args["value"]:
+                p.error("Choose a value or --stdin")
+            args["value"] = sys.stdin.read().rstrip("\r\n")
+        event = asdict(Event(**args))
         print(json.dumps({k: v for k, v in event.items() if v is not None}))
     except ValueError as exc:
         p.error(str(exc))

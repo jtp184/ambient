@@ -14,7 +14,9 @@ VALUES = {
     "playback": ("start", "stop"),
     "level": tuple("01234"),
 }
-FREE_KINDS = frozenset("yaw approval code gesture notice final window profile".split())
+FREE_KINDS = frozenset(
+    "yaw approval code gesture notice final window profile tree".split()
+)
 
 
 @dataclass(frozen=True)
@@ -101,7 +103,7 @@ class Router:
         if not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 4:
             raise ValueError("level outside 0..4")
         self.level = level
-        self.windows = {}
+        self.windows = dict.fromkeys(getattr(self, "windows", {}))
         self.ui = Interaction(self.settings)
         self.cancel()
         self.output = self.candidate = None

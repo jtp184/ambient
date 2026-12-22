@@ -10,6 +10,7 @@ import zmq
 
 from .config import Config
 from .core import Event
+from .i3 import snapshot
 from .platforms import LinuxPreview, MacStub
 
 
@@ -19,10 +20,23 @@ class Session:
         self.profile = self.config.default if profile is None else profile
         self.overrides = tuple(overrides)
         self.router, outputs = self.config.select(self.profile, self.overrides)
+        self.outputs = outputs
         self.platform = LinuxPreview(outputs) if platform == "linux" else MacStub()
 
     def process(self, event):
-        if event.kind == "profile":
+        if event.kind == "tree":
+            selected = snapshot(event.value, self.outputs)
+            # Clear changed selections first so moves and swaps stay atomic.
+            for name, token in selected.items():
+                if (
+                    self.router.windows.get(name) != token
+                    or name not in self.router.windows
+                ):
+                    self.router.feed(Event(event.ms, "window", name + "="))
+            for name, token in selected.items():
+                self.router.feed(Event(event.ms, "window", f"{name}={token or ''}"))
+            result = None
+        elif event.kind == "profile":
             previous = self.router
             if event.ms < previous.now:
                 raise ValueError("Out of order event")
