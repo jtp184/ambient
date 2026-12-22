@@ -231,3 +231,12 @@ or faster rises and 100/100 noisy falls. Neither detector fired on the
 600 other synthetic negatives. The integrated replay kept all five
 direct commands and one ambiguous typing proposal. The sweeps are idealized.
 Smooth electronic chirps, vibrato and real room acoustics remain untested.
+
+### Two-minute follow-up
+
+`python -m bench.load .lab --seconds 120 --levels 4` completed 12,300
+scheduled jobs across seven processes with no missed frame deadlines.
+Summed CPU was 38.56% of a logical core. The 60 Moonshine decodes had
+54.1 ms p95 runtime, gestures 19.5 ms and face 9.0 ms. This repeats the
+same in-memory workload and original whistle baseline as the 10 s run.
+No live devices, end-to-end deadlines or thermal measurements were involved.
