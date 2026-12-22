@@ -6,12 +6,12 @@ from .attention import Attention
 
 
 class Interaction:
-    def __init__(self):
-        self.target = "os"
+    def __init__(self, settings):
+        self.target = settings.feedback.target
         self.context = "desk"
         self.pending = None
-        self.verbal = False
-        self.attention = Attention()
+        self.verbal = settings.feedback.voice == "verbal"
+        self.attention = Attention(settings)
 
     def handle(self, e, router):
         high = router.level >= 3
@@ -31,7 +31,7 @@ class Interaction:
             router.cancel()
             if self.pending:
                 return dict(action="busy", request=e.value)
-            self.pending = (e.value, e.ms + 10000)
+            self.pending = (e.value, e.ms + router.settings.timing.approval_ms)
             return dict(action="chime", request=e.value)
         elif high and e.kind == "code":
             if e.value in ("ambient://context/desk", "ambient://context/bench"):

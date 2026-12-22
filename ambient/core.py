@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from .intent import parse
 from .interaction import Interaction
+from .settings import Settings
 
 EMPTY_KINDS = frozenset(
     "blink cancel confirm focus hotkey input onset wake whistle".split()
@@ -48,7 +49,8 @@ class Event:
 
 
 class Router:
-    def __init__(self, centers, level=2, require_window=False):
+    def __init__(self, centers, level=2, require_window=False, *, settings=Settings()):
+        self.settings = settings
         if not isinstance(require_window, bool):
             raise ValueError("require_window must be a boolean")
         self.require_window = require_window
@@ -75,7 +77,7 @@ class Router:
             raise ValueError("level outside 0..4")
         self.level = level
         self.windows = {}
-        self.ui = Interaction()
+        self.ui = Interaction(self.settings)
         self.cancel()
         self.output = self.candidate = None
         self.last = -1000
@@ -92,12 +94,12 @@ class Router:
         delta = abs(yaw - self.centers[best])
         if (
             not math.isfinite(yaw)
-            or delta > 15
-            or abs(yaw - self.centers[second]) - delta < 3
+            or delta > self.settings.gaze.radius_deg
+            or abs(yaw - self.centers[second]) - delta < self.settings.gaze.margin_deg
         ):
             self.output = self.candidate = None
             return
-        if self.now - self.last > 200 or self.candidate != best:
+        if self.now - self.last > self.settings.gaze.gap_ms or self.candidate != best:
             self.count = 0
             self.output = None
         elif self.last == self.now:
@@ -105,7 +107,7 @@ class Router:
         self.candidate = best
         self.last = self.now
         self.count += 1
-        if self.count >= 3:
+        if self.count >= self.settings.gaze.samples:
             self.output = best
 
     def update_window(self, value):
@@ -144,9 +146,9 @@ class Router:
         if e.kind == "playback":
             self.speaking = e.value == "start"
             self.cancel()
-        if self.now - self.last > 300:
+        if self.now - self.last > self.settings.gaze.stale_ms:
             self.output = None
-        if self.speech and self.now - self.speech[0] > 5000:
+        if self.speech and self.now - self.speech[0] > self.settings.timing.speech_ms:
             self.speech = None
         if self.ui.pending and self.now > self.ui.pending[1]:
             self.ui.pending = None
@@ -163,6 +165,13 @@ class Router:
             return
         if e.kind == "yaw":
             self.pose(float(e.value))
+        controls = self.settings.controls
+        if e.kind in ("hotkey", "wake", "whistle") and e.kind not in controls.triggers:
+            return
+        if e.kind == "code" and not controls.codes:
+            return
+        if e.kind == "gesture" and not controls.gestures and e.value != "Open_Palm":
+            return
         if e.kind == "code":
             if self.last_code == e.value:
                 return
@@ -192,16 +201,17 @@ class Router:
                     return action
         if e.kind == "focus" and self.output and self.ui.target == "os":
             self.cancel()
-            return {"action": "focus", "output": self.output}
+            if "focus" not in controls.disabled_actions:
+                return self.propose({"action": "focus", "output": self.output})
 
         if e.kind in ("hotkey", "wake", "whistle"):
-            self.armed_until = self.now + 2000
+            self.armed_until = self.now + self.settings.timing.arm_ms
             self.speech = None
         if e.kind == "onset":
             self.speech = None
             if (self.output or self.ui.target == "agent") and (
                 self.now <= self.armed_until
-                or (self.level == 4 and not self.ui.pending)
+                or (self.level == 4 and controls.open_listening and not self.ui.pending)
             ):
                 self.speech = (self.now, self.output)
             self.armed_until = -1
@@ -219,7 +229,18 @@ class Router:
                         action["container"] = container
                     elif self.require_window or output in self.windows:
                         return
-                if command["action"] in ("type", "close"):
-                    self.pending_action = (self.now + 3000, action)
-                    return dict(action="confirm_required", proposal=action)
-                return action
+                if command["action"] not in controls.disabled_actions:
+                    return self.propose(action)
+
+    def propose(self, action):
+        if action["action"] in (
+            "type",
+            "close",
+            *self.settings.controls.confirm_actions,
+        ):
+            self.pending_action = (
+                self.now + self.settings.timing.confirm_ms,
+                action.copy(),
+            )
+            return dict(action="confirm_required", proposal=action)
+        return action

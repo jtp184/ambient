@@ -1,0 +1,113 @@
+"""Validated preferences shared by replay, calibration and config inspection."""
+
+from dataclasses import dataclass, fields
+from difflib import get_close_matches
+
+
+def check_keys(data, allowed, path=""):
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must be a TOML table")
+    for key in data:
+        if key not in allowed:
+            match = get_close_matches(key, allowed, n=1)
+            hint = f" (did you mean {match[0]}?)" if match else ""
+            raise ValueError(f"Unknown setting {path}{key}{hint}")
+
+
+@dataclass(frozen=True)
+class Gaze:
+    samples: int = 3
+    gap_ms: int = 200
+    stale_ms: int = 300
+    radius_deg: float = 15
+    margin_deg: float = 3
+
+
+@dataclass(frozen=True)
+class Timing:
+    arm_ms: int = 2000
+    speech_ms: int = 5000
+    confirm_ms: int = 3000
+    approval_ms: int = 10000
+    quiet_ms: int = 1500
+
+
+@dataclass(frozen=True)
+class Controls:
+    triggers: tuple = ("hotkey", "wake", "whistle")
+    open_listening: bool = True
+    gestures: bool = True
+    codes: bool = True
+    disabled_actions: tuple = ()
+    confirm_actions: tuple = ()
+
+
+@dataclass(frozen=True)
+class Feedback:
+    voice: str = "silent"
+    target: str = "os"
+
+
+ACTIONS = ("move", "focus", "type", "close", "scroll", "pause", "play", "workspace")
+CHOICES = {
+    "voice": ("silent", "verbal"),
+    "target": ("os", "agent"),
+    "triggers": Controls.triggers,
+    "disabled_actions": ACTIONS,
+    "confirm_actions": ACTIONS,
+}
+LIMITS = {
+    "samples": (1, 60),
+    "gap_ms": (1, 5000),
+    "stale_ms": (1, 10000),
+    "radius_deg": (0.1, 180),
+    "margin_deg": (0.1, 180),
+    "quiet_ms": (0, 10000),
+}
+
+
+def section(cls, values, path):
+    schema = {f.name: f.type for f in fields(cls)}
+    check_keys(values, schema, path)
+    result = {}
+    for key, value in values.items():
+        kind = schema[key]
+        if kind in (int, float):
+            low, high = LIMITS.get(key, (1, 60000))
+            if (
+                type(value) not in ((int, float) if kind == float else (int,))
+                or not low <= value <= high
+            ):
+                raise ValueError(
+                    f"{path}{key} expects {kind.__name__} in {low}..{high}"
+                )
+        elif kind == tuple:
+            if (
+                not isinstance(value, list)
+                or any(item not in CHOICES[key] for item in value)
+                or len(value) != len(set(value))
+            ):
+                raise ValueError(
+                    f"{path}{key} expects unique entries from {CHOICES[key]}"
+                )
+            value = tuple(value)
+        elif kind == str and value not in CHOICES[key]:
+            raise ValueError(f"{path}{key} expects one of {CHOICES[key]}")
+        elif type(value) != kind:
+            raise ValueError(f"{path}{key} expects {kind.__name__}")
+        result[key] = value
+    return cls(**result)
+
+
+@dataclass(frozen=True)
+class Settings:
+    gaze: Gaze = Gaze()
+    timing: Timing = Timing()
+    controls: Controls = Controls()
+    feedback: Feedback = Feedback()
+
+    @classmethod
+    def read(cls, data):
+        sections = {f.name: f.type for f in fields(cls)}
+        check_keys(data, sections)
+        return cls(**{k: section(sections[k], v, k + ".") for k, v in data.items()})

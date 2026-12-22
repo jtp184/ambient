@@ -11,13 +11,19 @@ import zmq
 
 from .core import Event, Router
 from .platforms import LinuxPreview, MacStub
+from .settings import Settings
 
 
 class Session:
     def __init__(self, config, platform):
         data = tomllib.loads(config)
         outputs = data.pop("outputs", None)
-        self.router = Router(**data)
+        if "centers" not in data:
+            raise ValueError("Missing [centers] table")
+        base = {
+            k: data.pop(k) for k in ("centers", "level", "require_window") if k in data
+        }
+        self.router = Router(**base, settings=Settings.read(data))
         centers = self.router.centers
         if outputs is None:
             outputs = {name: name for name in centers}

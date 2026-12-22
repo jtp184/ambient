@@ -3,7 +3,8 @@
 import json
 import math
 import statistics
-import tomllib
+
+import tomlkit
 
 from .replay import Session
 
@@ -42,27 +43,19 @@ def calibrate(config, lines):
         values[row["output"]] = estimate(row["yaw"])
     if values.keys() != names:
         raise ValueError("Missing fixation for a configured output")
+    gaze = session.router.settings.gaze
     ordered = sorted(values.values())
     for (left, a), (right, b) in zip(ordered, ordered[1:]):
-        if right - left <= 3 + 4 * max(a, b):
+        if right - left <= gaze.margin_deg + 4 * max(a, b):
             raise ValueError(
                 "Yaw samples overlap the uncertainty margin. Repeat calibration."
             )
     # Reject a broad fixation even if other centers happen to be far away.
-    if any(2 * mad > 15 for _, mad in ordered):
+    if any(2 * mad > gaze.radius_deg for _, mad in ordered):
         raise ValueError("Unstable fixation")
-    data = tomllib.loads(config)
-    lines = [
-        f"level = {session.router.level}",
-        f"require_window = {str(session.router.require_window).lower()}",
-        "[centers]",
-    ]
-    lines.extend(f"{json.dumps(k, ensure_ascii=False)} = {values[k][0]}" for k in names)
-    lines.append("[outputs]")
-    lines.extend(
-        f"{json.dumps(k, ensure_ascii=False)} = {json.dumps(v)}"
-        for k, v in data.get("outputs", {n: n for n in names}).items()
-    )
-    proposed = "\n".join(lines)
+    document = tomlkit.parse(config)
+    for name in names:
+        document["centers"][name] = values[name][0]
+    proposed = tomlkit.dumps(document)
     Session(proposed, "linux")
     return proposed

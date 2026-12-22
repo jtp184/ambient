@@ -4,7 +4,8 @@ from collections import deque
 
 
 class Attention:
-    def __init__(self):
+    def __init__(self, settings):
+        self.settings = settings
         self.inputs = deque(maxlen=128)
         self.blinks = deque(maxlen=32)
         self.fixation = None
@@ -22,7 +23,7 @@ class Attention:
             elif (
                 not self.fixation
                 or output != self.fixation[0]
-                or now - self.last_yaw > 200
+                or now - self.last_yaw > self.settings.gaze.gap_ms
             ):
                 self.fixation = (output, now)
             self.last_yaw = now
@@ -32,11 +33,15 @@ class Attention:
             while history and history[0] <= now - 10000:
                 history.popleft()
         stable = 0
-        if self.fixation and now - self.last_yaw <= 300:
+        if self.fixation and now - self.last_yaw <= self.settings.gaze.stale_ms:
             stable = self.last_yaw - self.fixation[1]
         return dict(
             stable_ms=stable,
             inputs_10s=len(self.inputs),
             blinks_10s=len(self.blinks),
-            recent_input=bool(self.inputs and now - self.inputs[-1] <= 1500),
+            recent_input=bool(
+                self.inputs
+                and self.settings.timing.quiet_ms
+                and now - self.inputs[-1] <= self.settings.timing.quiet_ms
+            ),
         )
