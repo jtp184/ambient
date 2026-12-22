@@ -1,0 +1,10 @@
+{"ms":0,"kind":"yaw","value":"0","expect":null}
+{"ms":80,"kind":"yaw","value":"1","expect":null}
+{"ms":160,"kind":"yaw","value":"0","expect":null}
+{"ms":170,"kind":"onset","utterance":1,"expect":null}
+{"ms":180,"kind":"final","utterance":1,"value":"close","expect":null}
+{"ms":190,"kind":"contour","value":"rise","expect":null}
+{"ms":240,"kind":"onset","utterance":2,"expect":null}
+{"ms":350,"kind":"yaw","value":"25","expect":null}
+{"ms":1520,"kind":"final","utterance":2,"value":"move this to the left","expect":{"output":"center","action":"move","destination":"left"}}
+{"ms":1530,"kind":"final","utterance":2,"value":"move this to the left","expect":null}

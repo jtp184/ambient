@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .config import STARTER, Config, locate, save
 from .core import Event
+from .evaluation import Evaluation
 from .feedback import NOTES, render, tone
 from .replay import supervise
 
@@ -39,6 +40,7 @@ def main():
     for name, help_text in [
         ("config", "initialize, validate or inspect preferences"),
         ("calibrate", "propose monitor centers from stdin"),
+        ("evaluate", "score labeled replay events without printing payloads"),
         ("replay", "preview JSON events from stdin"),
     ]:
         cmd = commands.add_parser(name, help=help_text)
@@ -77,10 +79,17 @@ def main():
                 metavar="KEY=VALUE",
                 help="repeatable TOML override, temporary unless using save",
             )
-        if name == "replay":
+        if name == "evaluate":
             cmd.add_argument(
-                "--format", choices=("json", "hud", "i3bar"), default="json"
+                "--strict",
+                action="store_true",
+                help="exit 1 for any mismatch or missing label",
             )
+        if name in ("replay", "evaluate"):
+            if name == "replay":
+                cmd.add_argument(
+                    "--format", choices=("json", "hud", "i3bar"), default="json"
+                )
             cmd.add_argument("--platform", choices=["linux", "mac"], default="linux")
     a = p.parse_args()
     if a.command == "chime":
@@ -152,9 +161,25 @@ def main():
                 nonlocal where
                 for number, line in enumerate(sys.stdin, 1):
                     where = f"line {number}"
-                    yield worker.process(Event(**json.loads(line)))
+                    record = json.loads(line)
+                    if not isinstance(record, dict):
+                        raise ValueError("Expected JSON object")
+                    labels = (
+                        {"expect": record.pop("expect")} if "expect" in record else {}
+                    )
+                    row = worker.process(Event(**record))
+                    yield row, labels
 
-            render(rows(), a.format, sys.stdout)
+            if a.command == "evaluate":
+                score = Evaluation()
+                for row, labels in rows():
+                    score.add(row, labels)
+                summary = score.summary()
+                print(json.dumps(summary))
+                if a.strict and (summary["first_mismatch"] or summary["unlabeled"]):
+                    raise SystemExit(1)
+            else:
+                render((row for row, _ in rows()), a.format, sys.stdout)
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
         p.error(f"{where}: {exc}")
 
