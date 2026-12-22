@@ -1,8 +1,7 @@
 """No devices. Replay a portrait, rising whistle, and synthesized speech."""
 
 import argparse
-import multiprocessing as mp
-from multiprocessing.shared_memory import SharedMemory
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -12,62 +11,16 @@ from ambient.whistle import Contours
 from bench.commands import decoder
 
 
-def face_worker(path, name, shape, pipe):
-    import mediapipe as media
-
-    v = media.tasks.vision
-    options = v.FaceLandmarkerOptions(
-        base_options=media.tasks.BaseOptions(model_asset_path=str(path)),
-        output_facial_transformation_matrixes=True,
-    )
-    shm = SharedMemory(name)
-    try:
-        with v.FaceLandmarker.create_from_options(options) as model:
-            while pipe.recv():
-                image = media.Image(
-                    image_format=media.ImageFormat.SRGB,
-                    data=np.ndarray(shape, np.uint8, buffer=shm.buf),
-                )
-                poses = model.detect(image).facial_transformation_matrixes
-                if len(poses) != 1:
-                    raise ValueError("expected one face")
-                mat = poses[0]
-                pipe.send(float(np.degrees(np.arctan2(mat[0, 2], mat[2, 2]))))
-    finally:
-        shm.close()
-
-
 def poses(d):
-    from PIL import Image
+    from ambient.vision import FramePool
+    from bench.vision import model, portrait
 
-    image = np.asarray(Image.open(d / "face.jpg").convert("RGB"))
-    ctx = mp.get_context("spawn")
-    parent, child = ctx.Pipe()
-    shm = SharedMemory(create=True, size=image.nbytes)
-    proc = ctx.Process(
-        target=face_worker, args=(d / "face.task", shm.name, image.shape, child)
-    )
-    try:
-        proc.start()
-        child.close()
-        result = []
-        for _ in range(3):
-            np.ndarray(image.shape, np.uint8, buffer=shm.buf)[:] = image
-            parent.send(True)
-            if not parent.poll(15):
-                raise TimeoutError("face worker")
-            result.append(parent.recv())
-        parent.send(False)
-        return result
-    finally:
-        parent.close()
-        if proc.pid:
-            proc.join(3)
-            if proc.is_alive():
-                proc.terminate()
-                proc.join()
-        shm.close()
-        shm.unlink()
+    frame = portrait(d)
+    with FramePool(frame.shape, partial(model, d)) as pool:
+        result = [pool.submit(ms, 2, frame)["face"] for ms in (0, 96, 192)]
+    if None in result:
+        raise ValueError("Expected one face")
+    return result
 
 
 def experiment(d):

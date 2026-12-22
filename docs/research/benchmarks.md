@@ -272,3 +272,17 @@ text, zero became agent prompts during playback, and the first simulated
 utterance after playback reached the prompt preview. A sample run used
 0.242 s of synthesis, resampling and decoding for 2.98 s of audio after
 model loading. No speaker was opened. Acoustic echo tails remain untested.
+
+## Shared frame scheduling
+
+`python -m bench.vision .lab` uses one shared RGB buffer for three spawned
+workers. Face, hands and QR receive frames at minimum intervals of 66, 100
+and 500 ms respectively. Each submission waits for scheduled results before
+clearing the buffer. Levels below 3 stop hands and QR. Below 2 the pool
+stops all three and unlinks the buffer. No camera is opened.
+
+A 60-frame unpaced run with 100 ms simulated spacing took 19.5/21.2 ms
+p50/p95 per submission after warmup. The portrait with embedded QR yielded
++1.75° yaw and bench context. The resized hand fixture yielded Thumb_Up
+with no face. No workers remained at level 0. Measurements include copying
+and IPC but exclude worker startup, camera capture and decoding.
