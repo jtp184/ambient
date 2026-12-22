@@ -116,3 +116,25 @@ def test_personal_config(tmp_path, monkeypatch):
     )
     assert cli("show", "--set", "gaze.samples=0").returncode == 2
     assert path.read_bytes() == original
+
+
+def test_save_validates_whole_batch_and_preserves_comments(tmp_path):
+    from ambient.config import Config, save
+
+    path = tmp_path / "preferences.toml"
+    initial = CUSTOM + "\n[profiles.work.gaze]\nsamples=4\n"
+    path.write_text(initial)
+    with pytest.raises(ValueError):
+        save(path, initial, None, ["gaze.samples=2", "level=99"], [])
+    assert path.read_text() == initial
+    save(path, initial, None, ["gaze.samples=2", 'default_profile="work"'], [])
+    changed = path.read_text()
+    assert (
+        "# responsive" in changed
+        and Config(changed).select()[0].settings.gaze.samples == 4
+    )
+    save(path, changed, "work", ["timing.quiet_ms=800"], ["gaze.samples"])
+    r = Config(path.read_text()).select()[0]
+    assert r.settings.gaze.samples == 2 and r.settings.timing.quiet_ms == 800
+    with pytest.raises(ValueError, match="changed during edit"):
+        save(path, initial, None, ["level=1"], [])

@@ -6,7 +6,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from .config import STARTER, Config, locate
+from .config import STARTER, Config, locate, save
 from .core import Event
 from .replay import supervise
 
@@ -45,9 +45,16 @@ def main():
         if name == "config":
             cmd.add_argument(
                 "operation",
-                choices=("init", "check", "show", "list", "path"),
+                choices=("init", "check", "show", "list", "path", "save"),
                 nargs="?",
                 default="show",
+            )
+            cmd.add_argument(
+                "--unset",
+                action="append",
+                default=[],
+                metavar="KEY",
+                help="remove an explicit preference with save",
             )
         if name != "calibrate":
             cmd.add_argument("--profile", help="named profile or base")
@@ -56,7 +63,7 @@ def main():
                 action="append",
                 default=[],
                 metavar="KEY=VALUE",
-                help="temporary TOML override, repeatable",
+                help="repeatable TOML override, temporary unless using save",
             )
         if name == "replay":
             cmd.add_argument("--platform", choices=["linux", "mac"], default="linux")
@@ -65,9 +72,11 @@ def main():
         print(json.dumps(doctor()))
         return
     op = getattr(a, "operation", None)
-    path = locate(a.config, creating=op == "init")
+    path = locate(a.config, creating=op in ("init", "save"))
     where = str(path)
     try:
+        if getattr(a, "unset", []) and op != "save":
+            p.error("--unset requires config save")
         if op in ("path", "init", "list") and (a.profile or a.set):
             p.error("Use --profile and --set with show, check or replay")
         if op == "path":
@@ -84,6 +93,10 @@ def main():
             from .calibration import calibrate
 
             sys.stdout.write(calibrate(text, sys.stdin))
+            return
+        if op == "save":
+            save(path, text, a.profile, a.set, a.unset)
+            print(f"Saved {path} ({a.profile or 'base'})")
             return
         config = Config(text)
         if op == "list":

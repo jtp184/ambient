@@ -132,10 +132,10 @@ class Config:
             )
         data = merge(self.base, self.profiles.get(name, {}))
         for raw in overrides:
-            key, sep, value = raw.partition("=")
-            if not sep or not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", key):
-                raise ValueError("Expected --set section.key=TOML_VALUE")
-            data = merge(data, tomllib.loads(raw))
+            parts, value = assignment(raw)
+            for part in reversed(parts):
+                value = {part: value}
+            data = merge(data, value)
         return validate(data)
 
     def render(self, profile=None, overrides=()):
@@ -149,3 +149,71 @@ class Config:
                 **asdict(r.settings),
             )
         )
+
+
+def key_parts(key):
+    if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", key):
+        raise ValueError("Expected dotted setting name")
+    return key.split(".")
+
+
+def assignment(raw):
+    key, sep, value = raw.partition("=")
+    if not sep or "\n" in raw or "\r" in raw:
+        raise ValueError("Expected one KEY=TOML_VALUE")
+    parts = key_parts(key)
+    return parts, tomllib.loads("value=" + value)["value"]
+
+
+def change(text, profile, assignments, removals):
+    if not assignments and not removals:
+        raise ValueError("Provide at least one --set or --unset")
+    config = Config(text)
+    document = tomlkit.parse(text)
+    root = document
+    if profile and profile != "base":
+        config.select(profile)
+        root = document["profiles"][profile]
+    edits = [assignment(raw) for raw in assignments] + [
+        (key_parts(key), None) for key in removals
+    ]
+    for parts, value in edits:
+        table = root
+        if parts[0] == "profiles":
+            raise ValueError("Choose a profile with --profile")
+        for key in parts[:-1]:
+            if key not in table and value is not None:
+                table[key] = tomlkit.table()
+            if not isinstance(table.get(key), dict):
+                raise ValueError(f"Missing or invalid table {key}")
+            table = table[key]
+        key = parts[-1]
+        if isinstance(table.get(key), dict) or isinstance(value, dict):
+            raise ValueError("Edit individual settings, not entire tables")
+        if value is None:
+            if key not in table:
+                raise ValueError(f"No explicit setting {'.'.join(parts)}")
+            del table[key]
+        else:
+            table[key] = value
+    proposed = tomlkit.dumps(document)
+    Config(proposed)
+    return proposed
+
+
+def save(path, text, profile, assignments, removals):
+    import tempfile
+
+    proposed = change(text, profile, assignments, removals)
+    target = path.resolve(strict=True)
+    with tempfile.NamedTemporaryFile(
+        dir=target.parent, delete=False, mode="w", encoding="utf-8"
+    ) as stream:
+        temporary = Path(stream.name)
+    try:
+        temporary.write_text(proposed, encoding="utf-8")
+        if target.read_text(encoding="utf-8") != text:
+            raise ValueError("Configuration changed during edit. Retry the command.")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
