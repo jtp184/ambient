@@ -220,3 +220,14 @@ and 52.4 ms for ASR (only five decodes). One short desktop run on fixed
 inputs cannot establish a sustainable budget. Capture, interprocess frame
 delivery, presence, iris, routing and feedback were excluded. Level 4
 uses periodic whole commands as a proxy for open listening.
+
+## Paired whistle contours
+
+Run `python -m bench.contours`. A 600 Hz upward step after 120 ms
+triggered the original endpoint comparison in 100/100 noisy clips.
+Requiring monotonic pitch and limiting adjacent changes to two FFT bins
+rejected all 100 steps. The new detector identified 300/300 clean, noisy
+or faster rises and 100/100 noisy falls. Neither detector fired on the
+600 other synthetic negatives. The integrated replay kept all five
+direct commands and one ambiguous typing proposal. The sweeps are idealized.
+Smooth electronic chirps, vibrato and real room acoustics remain untested.

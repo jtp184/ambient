@@ -9,6 +9,7 @@ EMPTY_KINDS = frozenset(
     "blink cancel confirm focus hotkey input onset wake whistle".split()
 )
 VALUES = {
+    "contour": ("rise", "fall"),
     "target": ("agent", "os"),
     "voice": ("silent", "verbal"),
     "playback": ("start", "stop"),
@@ -181,6 +182,21 @@ class Router:
             self.ui.pending = None
         if self.pending_action and self.now > self.pending_action[0]:
             self.pending_action = None
+        if e.kind == "contour":
+            if (
+                self.speaking
+                or self.level < 2
+                or "whistle" not in self.settings.controls.triggers
+            ):
+                return
+            meaning = (
+                self.settings.controls.rising
+                if e.value == "rise"
+                else self.settings.controls.falling
+            )
+            if meaning == "ignore":
+                return
+            e = Event(e.ms, "whistle" if meaning == "arm" else "cancel")
         if e.kind == "cancel":
             self.cancel()
             self.ui.pending = None

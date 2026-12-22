@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 
 from ambient.core import Event, Router
+from ambient.whistle import Contours
 from bench.commands import decoder
-from bench.whistle import Detector
 
 
 def face_worker(path, name, shape, pipe):
@@ -92,7 +92,7 @@ def experiment(d):
         *NEGATIVES,
     ]:
         r = Router(dict(left=-25, center=0, right=25))
-        detector = Detector(0.35, True)
+        detector = Contours()
         ep.reset()
         result = text = None
         for i, frame in enumerate(
@@ -101,9 +101,9 @@ def experiment(d):
             ms = i * FRAME_MS
             if i % 3 == 0:
                 r.feed(Event(ms, "yaw", str(yaw[(i // 3 - 1) % len(yaw)])))
-            if detector.push(frame):
+            if contour := detector.push(frame):
                 ep.reset()
-                r.feed(Event(ms, "whistle"))
+                r.feed(Event(ms, "contour", contour))
                 continue
             if r.speech is None and ms > r.armed_until:
                 continue

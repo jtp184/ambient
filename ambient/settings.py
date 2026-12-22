@@ -35,6 +35,8 @@ class Timing:
 @dataclass(frozen=True)
 class Controls:
     triggers: tuple = ("hotkey", "wake", "whistle")
+    rising: str = "arm"
+    falling: str = "cancel"
     open_listening: bool = True
     gestures: bool = True
     codes: bool = True
@@ -50,6 +52,8 @@ class Feedback:
 
 ACTIONS = ("move", "focus", "type", "close", "scroll", "pause", "play", "workspace")
 CHOICES = {
+    "rising": ("arm", "cancel", "ignore"),
+    "falling": ("arm", "cancel", "ignore"),
     "voice": ("silent", "verbal"),
     "target": ("os", "agent"),
     "triggers": Controls.triggers,
