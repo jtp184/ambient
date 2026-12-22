@@ -38,10 +38,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["ambient", "ambient.desktop"]
+packages = ["ambient", "ambient.desktop", "ambient.ui"]
 
 [tool.setuptools.package-data]
-ambient = ["assets.json", "ui/*.qml", "ui/*.svg", "ui/*.js"]
+ambient = ["assets.json"]
+"ambient.ui" = ["*.qml", "*.svg", "*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
