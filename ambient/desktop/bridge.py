@@ -17,6 +17,7 @@ from .preferences import Preferences, calibration_path, load_map, store_map
 from .session import Lens, Result, Session
 from .tracking import Guide, Tracker
 from .workers import now_ms
+from .x11 import OverlayFocus
 
 ERRORS = (OSError, ValueError, TypeError, RuntimeError, KeyError)
 
@@ -35,6 +36,7 @@ class Bridge(QObject):
         self.prefs = Preferences(path, self.screens, profile)
         self.devices = Devices()
         self.window = self.keys = None
+        self.overlay_focus = OverlayFocus()
         self.map_path = self.model = self.tracker = None
         self.guide = self.proposal = self.lens = None
         self.report = {}
@@ -184,8 +186,7 @@ class Bridge(QObject):
             "mirror": self.mirror,
             "linux": QGuiApplication.platformName() == "xcb",
             "tools": {
-                name: bool(shutil.which(name))
-                for name in ("i3-msg", "playerctl", "xdotool")
+                name: bool(shutil.which(name)) for name in ("i3-msg", "playerctl")
             },
         }
 
@@ -229,13 +230,12 @@ class Bridge(QObject):
             )
         status = self.tracker.reason if self.tracker else self.reason
         pending = session.pending
-        at = (
-            self.lens.screen
-            if self.lens
-            else point.screen
-            if point
-            else self.screens[0]
-        )
+        prompt, outline = session.confirmation()
+        at = point.screen if point else self.screens[0]
+        if pending:
+            at = session.target.point.screen
+        if self.lens:
+            at = self.lens.screen
         summary = {
             "valid": bool(point),
             "ready": bool(point and point.ready),
@@ -253,6 +253,10 @@ class Bridge(QObject):
             "armed": session.armed,
             "listening": bool(session.router.speech),
             "confirm": bool(pending),
+            "prompt": prompt,
+            "canGesture": self.devices.hands and session.gesture_allowed,
+            "handProgress": session.hand.progress,
+            "outline": list(outline) if outline else [],
             "remaining": max(0, round((pending[0] - now_ms()) / 1000, 1))
             if pending
             else 0,
@@ -296,6 +300,7 @@ class Bridge(QObject):
     def error(self, exc):
         self.cancel()
         self.show(Result(str(exc), "error"))
+        self.refresh_live()
         self.stateChanged.emit()
 
     def cancel(self):
@@ -310,6 +315,28 @@ class Bridge(QObject):
             except OSError:
                 self.devices.stop("mic")
 
+    def shortcut(self, action):
+        pending = self.session.pending
+        if (
+            action != "confirm"
+            or not pending
+            or pending[1]["action"] not in ("type", "scroll")
+        ):
+            self.action(action)
+            return
+
+        # The same chord that confirms scrolling can otherwise send Ctrl+wheel
+        # (zoom). Never apply a delayed key release to a subsequent proposal.
+        def released():
+            if not self.keys or self.session.pending is not pending:
+                return
+            if self.keys.confirming():
+                QTimer.singleShot(24, released)
+            else:
+                self.action(action)
+
+        released()
+
     def enable_keys(self):
         if self.keys:
             self.keys.close()
@@ -320,7 +347,7 @@ class Bridge(QObject):
             and QGuiApplication.platformName() == "xcb"
         ):
             try:
-                self.keys = Shortcuts(self.session.options.modifiers, self.action)
+                self.keys = Shortcuts(self.session.options.modifiers, self.shortcut)
                 if self.keys.failed:
                     self.show(
                         Result(
@@ -336,6 +363,7 @@ class Bridge(QObject):
                 )
 
     def stop(self):
+        self.overlay_focus.release()
         self.devices.stop("camera")
         self.enable_keys()
         self.close_lens()
@@ -400,6 +428,7 @@ class Bridge(QObject):
         self.guideChanged.emit()
 
     def finish_setup(self):
+        self.overlay_focus.release()
         if self.guide and self.guide.result:
             self.report = self.guide.report()
         self.guide = None
@@ -463,6 +492,7 @@ class Bridge(QObject):
         self.capturing = False
         self.images.clear_lens()
         if self.lens:
+            self.overlay_focus.release()
             self.lens = None
             self.reset_gaze()
 
@@ -531,18 +561,25 @@ class Bridge(QObject):
         elif kind == "microphone":
             self.show(Result("Microphone on. Arm when you're ready to speak."))
         elif kind == "hand":
-            if data[1] == "Open_Palm" and (
+            stamp, label = data
+            if label == "Open_Palm" and (
                 self.session.armed
                 or self.session.pending
                 or self.session.router.speech
                 or self.lens
             ):
                 self.action("cancel")
+            elif self.devices.hands and self.session.thumbs_up(now_ms(), stamp, label):
+                self.action("confirm")
             return
         elif kind == "contour":
+            if now_ms() - data[0] > self.prefs.router.settings.gaze.stale_ms:
+                return
             controls = self.session.controls
             meaning = controls.rising if data[1] == "rise" else controls.falling
-            if meaning == "arm" and not self.session.pending:
+            if meaning == "arm" and not (
+                self.session.armed or self.session.pending or self.session.router.speech
+            ):
                 self.arm("whistle")
             elif meaning == "cancel":
                 self.action("cancel")
@@ -553,14 +590,14 @@ class Bridge(QObject):
             return
         elif kind == "final":
             _, serial, text = data
-            result = self.session.final(now_ms(), serial, text)
+            result = self.session.final(now_ms(), serial, text, lens=bool(self.lens))
             if result:
                 if result.kind != "confirm":
                     self.close_lens()
                 self.show(result)
             return
         elif kind in ("gap", "timeout", "overrun"):
-            if kind == "gap" or self.session.serial == data[1]:
+            if self.session.serial == data[1]:
                 self.cancel()
                 self.show(
                     Result(
@@ -678,8 +715,10 @@ class Bridge(QObject):
         elif action == "arm":
             self.arm("hotkey")
         elif action == "confirm":
+            pending = self.session.pending
             self.show(self.session.confirm(now_ms()))
-            self.close_lens()
+            if pending:
+                self.close_lens()
         elif action in ("point", "focus", "display"):
             if self.lens and action == "display":
                 raise ValueError("Choose Point or Focus inside the precision lens.")
@@ -804,5 +843,19 @@ class Bridge(QObject):
             return False
 
     @Slot(QObject)
+    def activateOverlay(self, window):
+        if not window or not window.isVisible() or not (self.guide or self.lens):
+            return
+        if QGuiApplication.platformName() != "xcb":
+            window.requestActivate()
+            return
+        try:
+            self.overlay_focus.activate(window.winId())
+        except ERRORS as exc:
+            if self.guide:
+                self.finish_setup()
+            self.error(exc)
+
+    @Slot(QObject)
     def mask(self, window):
-        displays.marker_mask(window)
+        displays.overlay_mask(window)

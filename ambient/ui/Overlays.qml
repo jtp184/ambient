@@ -11,6 +11,7 @@ Item {
     readonly property var live: shell.live
     readonly property var guide: desk.guideState
     readonly property var msg: shell.msg
+    readonly property string gestureHint: live.canGesture ? " or hold a thumbs-up" : ""
     readonly property bool overlay: guide.active || live.lens || live.capturing
     readonly property int floating: Qt.Tool | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowStaysOnTopHint
     readonly property int passive: floating | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
@@ -31,8 +32,9 @@ Item {
             width: modelData.width; height: modelData.height
             color: here ? "#11191b" : "#0d1114"
             visible: root.guide.active
-            onVisibleChanged: if (visible && here) requestActivate()
-            onHereChanged: if (visible && here) requestActivate()
+            function activate() { if (visible && here) desk.activateOverlay(curtain) }
+            onVisibleChanged: if (visible && here) Qt.callLater(activate)
+            onHereChanged: if (visible && here) Qt.callLater(activate)
             Shortcut { sequence: "Escape"; enabled: curtain.here; onActivated: desk.action("cancel") }
             Shortcut { sequence: "Backspace"; enabled: curtain.here; onActivated: desk.action("back") }
             ColumnLayout {
@@ -113,7 +115,7 @@ Item {
         flags: root.floating
         transientParent: null
         color: S.base
-        onVisibleChanged: if (visible) requestActivate()
+        onVisibleChanged: if (visible) Qt.callLater(desk.activateOverlay, lens)
         Shortcut { sequence: "Escape"; enabled: lens.visible; onActivated: desk.action("cancel") }
         Shortcut { sequence: "Z"; enabled: lens.visible && !root.live.confirm; autoRepeat: false; onActivated: desk.action("lens") }
         Shortcut { sequence: "G"; enabled: lens.visible && !root.live.confirm; autoRepeat: false; onActivated: desk.action("point") }
@@ -162,7 +164,7 @@ Item {
                 Copy {
                     Layout.fillWidth: true; size: 13; color: root.live.confirm ? S.amber : S.sub
                     wrapMode: Text.Wrap; elide: Text.ElideNone
-                    text: root.live.confirm ? root.msg.text + "    ·    Enter to confirm" :
+                    text: root.live.confirm ? root.live.prompt + "    ·    Enter" + root.gestureHint :
                           root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
                           !root.live.valid ? root.live.status :
                           "Z   " + (root.live.zoomed ? "Zoom out" : "Zoom in") + "       G   Point       F   Focus"
@@ -170,6 +172,24 @@ Item {
                 Copy { size: 12; color: S.dim; text: root.live.lensSeconds + "s" }
                 ActionButton { text: "Close"; glyph: "close"; small: true; quiet: true; onClicked: desk.action("cancel") }
             }
+        }
+    }
+    Window {
+        id: outline
+        objectName: "outline"
+        flags: root.passive
+        transientParent: null
+        readonly property var rect: root.live.outline
+        visible: root.live.confirm && !root.overlay && rect.length === 4
+        x: rect[0] || 0; y: rect[1] || 0
+        width: rect[2] || 8; height: rect[3] || 8
+        color: S.amber
+        onWidthChanged: if (width >= 8 && height >= 8) desk.mask(outline)
+        onHeightChanged: if (width >= 8 && height >= 8) desk.mask(outline)
+        onVisibleChanged: {
+            if (!visible) return
+            desk.mask(outline)
+            Qt.callLater(() => { if (status.visible) status.raise() })
         }
     }
     Window {
@@ -195,19 +215,27 @@ Item {
         objectName: "status"
         flags: root.passive
         transientParent: null
-        readonly property bool notice: root.live.confirm || root.msg.text.length > 0
         readonly property string hint: root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
-            root.live.confirm ? root.msg.text + "    ·    " + root.shell.shortKey("confirm") + "   " + root.live.remaining + "s" :
+            root.live.confirm ? root.live.prompt + "    ·    " + root.shell.shortKey("confirm") + root.gestureHint + "   " + root.live.remaining + "s" :
             root.msg.text || (root.prefs.control ? "Control" : "Preview")
-        visible: root.shell.camera && !root.overlay && (!root.shell.active || root.live.armed || root.live.listening)
-        width: Math.min(root.live.display.width - 28, Math.max(164, caption.implicitWidth + 33))
-        height: 38
-        x: root.live.display.x + (root.live.display.width-width)/2
-        y: root.live.display.y + 14
+        readonly property var display: root.live.display
+        readonly property bool overWindow: outline.visible && outline.width > 48
+        readonly property real center: overWindow ? outline.x + outline.width / 2 : display.x + display.width / 2
+        visible: root.shell.camera && !root.overlay && (!root.shell.active || root.live.armed || root.live.listening || root.live.confirm)
+        width: Math.min(display.width - 28, overWindow ? Math.max(360, outline.width - 50) : 760, Math.max(164, caption.implicitWidth + 33))
+        height: Math.max(38, caption.implicitHeight + 18)
+        x: Math.max(display.x + 14, Math.min(center - width/2, display.x + display.width - width - 14))
+        y: overWindow ? Math.max(display.y + 14, Math.min(outline.y + outline.height * 0.22 - height/2, display.y + display.height - height - 14)) : display.y + 14
         color: S.rail
         Rectangle {
             anchors.fill: parent
             color: S.rail; border.color: root.live.confirm ? S.amber : S.line
+            Rectangle {
+                visible: root.live.canGesture
+                anchors.bottom: parent.bottom
+                width: parent.width * root.live.handProgress
+                height: 4; color: S.accent
+            }
             RowLayout {
                 id: caption
                 anchors.centerIn: parent
@@ -219,6 +247,7 @@ Item {
                 Rectangle { height: 13; width: 1; color: S.line }
                 Copy {
                     Layout.fillWidth: true
+                    wrapMode: Text.Wrap; elide: Text.ElideNone
                     text: (root.msg.kind === "preview" ? "Preview   ·   " : "") + status.hint
                     color: root.live.confirm ? S.amber : S.sub; size: 13
                 }

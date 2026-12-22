@@ -89,7 +89,7 @@ ColumnLayout {
                 model: [
                     ["gaze","Eye tracking", "MediaPipe Face Landmarker", "3.8 MB", "eye"],
                     ["voice","English voice control","Silero and Moonshine Base · optional", "289 MB", "voice"],
-                    ["hands","Open palm to cancel","MediaPipe Gesture Recognizer · optional", "8.4 MB", "stop"]
+                    ["hands","Hand gestures","Open palm and thumbs-up · optional", "8.4 MB", "stop"]
                 ]
                 OptionRow {
                     required property var modelData
@@ -182,14 +182,27 @@ ColumnLayout {
                 }
             }
             OptionRow {
-                title: "Open palm to cancel"
+                title: "Hand gestures"
                 detail: root.prefs.level < 3 ? "Choose Attentive to use the hand model." :
-                        root.prefs.models.hands !== "ready" ? "Get the hand model in Devices and restart the camera." : "Hold up your palm to dismiss a request."
+                        root.prefs.models.hands !== "ready" ? "Get the hand model in Devices and restart the camera." :
+                        root.shell.camera && root.prefs.gestures && !root.prefs.hands ? "Restart the camera to use gestures." : "Show an open palm to cancel a command."
                 Toggle {
-                    Accessible.name: "Open palm to cancel"
+                    objectName: "handGestures"
+                    Accessible.name: "Hand gestures"
                     enabled: root.prefs.level >= 3 && root.prefs.models.hands === "ready"
                     checked: enabled && root.prefs.gestures
                     onToggled: desk.edit("controls.gestures", checked)
+                }
+            }
+            OptionRow {
+                visible: root.prefs.level >= 3 && root.prefs.gestures && root.prefs.models.hands === "ready"
+                title: "Confirm with a thumbs-up"
+                detail: "After the prompt, raise one thumb and hold for 0.6 seconds. Typing and closing always need a key or button."
+                Toggle {
+                    objectName: "confirmGesture"
+                    Accessible.name: "Confirm with a thumbs-up"
+                    checked: root.opts.confirm_gesture
+                    onToggled: desk.edit("desktop.confirm_gesture", checked)
                 }
             }
         }
@@ -254,7 +267,7 @@ ColumnLayout {
             }
             OptionRow {
                 title: "Allow typing"
-                detail: "Send printable English text to a specific X11 window via xdotool. Some apps ignore synthetic input."
+                detail: "Review the words before sending them to the focused editor. Some apps ignore synthetic input."
                 Toggle {
                     objectName: "allowTyping"; Accessible.name: "Allow typing"
                     checked: root.opts.allow_typing
@@ -265,7 +278,7 @@ ColumnLayout {
         Section {
             heading: "Desktop integration"
             Repeater {
-                model: [["i3-msg", "Window focus and moves"], ["xdotool", "Scroll and text"], ["playerctl","Media playback"]]
+                model: [["i3-msg", "Window control"], ["playerctl","Media playback"]]
                 OptionRow {
                     required property var modelData
                     title: modelData[1]

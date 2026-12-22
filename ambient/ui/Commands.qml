@@ -23,13 +23,14 @@ ColumnLayout {
     readonly property string sampleDisplay: directions[0] || ""
     readonly property var spoken: [
         ["point here","Move your pointer", "point"],
-        ["focus here","Focus the window you’re looking at", "focus"],
+        ["focus on this window","Focus the window you’re looking at", "focus"],
         ["focus " + sampleDisplay, "Switch to a named display", "focus"],
         ["move this to the " + sampleDisplay, "Move the gazed window to another display", "move"],
         ["workspace three","Switch workspaces by number, one to ten", "workspace"],
-        ["scroll down","Scroll up or down via xdotool", "scroll"],
+        ["move the page up","Scroll up at your gaze", "scroll"],
+        ["scroll down here","Scroll down at your gaze", "scroll"],
         ["pause","Pause or play media via playerctl", "pause"],
-        ["type hello","Enter a short phrase in a window via xdotool", "type"],
+        ["type hello","Enter a short phrase in the focused editor", "type"],
         ["close","Close the gazed window", "close"]
     ].filter((c, i) => (i !== 2 || sampleDisplay) && (i !== 3 || (sampleDisplay && labels.length > 1)))
     readonly property var groups: ["phrases", "outputs", "workspaces"]

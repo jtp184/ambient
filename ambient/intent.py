@@ -13,16 +13,19 @@ def parse(text, *, words=True):
             return dict(action="workspace", argument=str(numbers.index(s[10:]) + 1))
     if s in ("play", "pause", "close", "point", "focus"):
         return dict(action=s)
-    if s in ("focus here", "focus this window"):
+    if s in ("focus here", "focus this window", "focus on this window"):
         return dict(action="focus")
     if s in ("point here", "move pointer here"):
         return dict(action="point")
+    m = re.fullmatch(r"(?:scroll|move the page) (up|down)(?: here| a bit)?", s)
+    if m:
+        return dict(action="scroll", argument=m[1])
     m = re.fullmatch(r"(focus|move this to)(?: the)? (left|right|center)", s)
     if m:
         return dict(action="focus" if m[1] == "focus" else "move", destination=m[2])
-    m = re.fullmatch(r"(workspace) ([1-9]|10)|(scroll) (up|down)", s)
+    m = re.fullmatch(r"workspace ([1-9]|10)", s)
     if m:
-        return dict(action=m[1] or m[3], argument=m[2] or m[4])
+        return dict(action="workspace", argument=m[1])
 
 
 def normalize(text):

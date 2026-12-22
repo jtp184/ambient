@@ -33,6 +33,10 @@ def main():
     desktop = commands.add_parser("desktop", help="open the camera and gaze workspace")
     desktop.add_argument("--config", metavar="FILE", help="personal TOML path")
     desktop.add_argument("--profile", help="initial profile")
+    launcher = commands.add_parser(
+        "launcher", help="add or remove Ambient in your application menu"
+    )
+    launcher.add_argument("operation", choices=("install", "remove", "path"))
     models = commands.add_parser(
         "models", help="verify or download local desktop models"
     )
@@ -74,6 +78,18 @@ def main():
         help="remove an explicit preference with save",
     )
     a = p.parse_args()
+    if a.command == "launcher":
+        from .desktop.launcher import launcher_path, update
+
+        try:
+            if a.operation == "path":
+                print(launcher_path())
+            else:
+                path = update(remove=a.operation == "remove")
+                print("Installed" if a.operation == "install" else "Removed", path)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        return
     if a.command in (None, "desktop"):
         try:
             from .desktop.app import launch

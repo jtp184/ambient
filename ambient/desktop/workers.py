@@ -68,10 +68,15 @@ def camera(pipe, root, settings, hands):
         if hands:
             import mediapipe as mp
 
+            vision = mp.tasks.vision
+            opts = vision.GestureRecognizerOptions(
+                base_options=mp.tasks.BaseOptions(
+                    model_asset_path=str(root / "gesture.task")
+                ),
+                num_hands=2,
+            )
             recognizer = stack.enter_context(
-                mp.tasks.vision.GestureRecognizer.create_from_model_path(
-                    str(root / "gesture.task")
-                )
+                vision.GestureRecognizer.create_from_options(opts)
             )
         cap = cv2.VideoCapture(device["path"], cv2.CAP_V4L2)
         stack.callback(cap.release)
@@ -147,10 +152,18 @@ def stream_camera(pipe, cap, device, rate, read_face, recognizer=None):
             result = recognizer.recognize(
                 mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             ).gestures
-            label = (
-                result[0][0].category_name if len(result) == 1 and result[0] else "None"
-            )
-            pipe.send(("hand", ms, label))
+            pipe.send(("hand", ms, hand_label(result)))
+
+
+def hand_label(gestures):
+    if not gestures:
+        return "None"
+    if any(g and g[0].category_name == "Open_Palm" for g in gestures):
+        return "Open_Palm"
+    if len(gestures) != 1 or not gestures[0]:
+        return "Unknown"
+    top = gestures[0][0]
+    return top.category_name if top.score >= 0.70 else "Unknown"
 
 
 def microphones(pipe):
@@ -168,7 +181,17 @@ def mic(pipe, root, settings, whistle):
     from .speech import AudioFrames, SpeechInput, endpoint, recognizer
 
     require_models(root, "voice")
-    speech = SpeechInput(endpoint(root), recognizer(root), whistle)
+    cancel_contours = {
+        direction
+        for direction, meaning in (
+            ("rise", settings.controls.rising),
+            ("fall", settings.controls.falling),
+        )
+        if meaning == "cancel"
+    }
+    speech = SpeechInput(
+        endpoint(root), recognizer(root), whistle, cancel_contours=cancel_contours
+    )
     chosen = settings.desktop.microphone
     device = None
     if chosen != "default":
@@ -200,16 +223,25 @@ def mic(pipe, root, settings, whistle):
                     cmd = pipe.recv()
                     if cmd == "stop":
                         return
+                    frames.reset()
                     if cmd == "cancel":
                         speech.cancel()
                     else:
+                        # Audio queued while idle belongs to the previous state.
+                        queued = stream.read_available
+                        if queued:
+                            stream.read(queued)
                         speech.arm(*cmd)
                 data, overflow = stream.read(block)
                 stamp = now_ms()
                 if overflow or stream.read_available > rate * 0.2:
+                    # A slow decode may have ended the previous request already.
+                    # Never cancel its confirmation or an unrelated new arm.
+                    serial = speech.serial
                     speech.cancel()
                     frames.reset()
-                    pipe.send(("gap", stamp))
+                    if serial is not None:
+                        pipe.send(("gap", stamp, serial))
                     while stream.read_available >= block:
                         stream.read(block)
                     continue
@@ -217,6 +249,8 @@ def mic(pipe, root, settings, whistle):
                     rms = float(np.sqrt(np.mean(data**2)))
                     pipe.send(("level", min(1.0, rms * 12)))
                     last_meter = stamp
+                if speech.serial is None and not whistle:
+                    continue
                 blocks = frames.push(data)
                 for i, frame in enumerate(blocks):
                     ms = stamp - (len(blocks) - 1 - i) * 32

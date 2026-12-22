@@ -279,7 +279,7 @@ ApplicationWindow {
     Rectangle {
         id: toast
         z: 3
-        visible: root.msg.text.length > 0 && !root.calibrating
+        visible: (root.live.confirm || root.msg.text.length > 0) && !root.calibrating
         anchors.horizontalCenter: footer.horizontalCenter
         anchors.bottom: footer.top
         anchors.bottomMargin: 9
@@ -296,7 +296,7 @@ ApplicationWindow {
             Glyph { name: root.msg.kind === "done" ? "check" : "info"; color: toast.ink; width: 19 }
             Copy {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
-                text: (root.msg.kind === "preview" ? "Preview  ·  " : "") + root.msg.text
+                text: root.live.confirm ? root.live.prompt : (root.msg.kind === "preview" ? "Preview  ·  " : "") + root.msg.text
             }
             ActionButton {
                 visible: root.live.confirm; small: true

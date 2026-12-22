@@ -4,7 +4,8 @@ from collections import deque
 from dataclasses import dataclass, replace
 
 from ..core import Event
-from . import actuation
+from ..gestures import HandFilter
+from . import actuation, x11
 from .mapping import Screen
 from .tracking import Point
 
@@ -83,6 +84,7 @@ class Session:
         self.target = None
         self.options = self.router.settings.desktop
         self.controls = self.router.settings.controls
+        self.hand = HandFilter(self.controls, hold_ms=600)
         self.router.require_window = True
         # Hotkey and whistle activation stay explicit at every live level.
         sources = set(self.controls.confirm_sources)
@@ -98,6 +100,7 @@ class Session:
 
     def cancel(self):
         self.router.cancel()
+        self.hand.reset()
         self.target = None
         self.serial += 1
 
@@ -132,6 +135,42 @@ class Session:
     @property
     def pending(self):
         return self.router.pending_action
+
+    def confirmation(self):
+        """Keep sensitive text confined to the active confirmation prompt."""
+        if not self.pending:
+            return "", None
+        action = self.pending[1]
+        point, window = self.target.point, self.target.window
+        text = actuation.describe(action, point, self.outputs)
+        if action["action"] == "type":
+            text = f"Type “{action['text']}” in the highlighted editor?"
+        if actuation.bound_action(action) and window:
+            return text, window.logical_rect
+        if action["action"] == "point":
+            return text, (round(point.x) - 24, round(point.y) - 24, 48, 48)
+        return text, None
+
+    @property
+    def gesture_allowed(self):
+        return (
+            self.options.confirm_gesture
+            and self.router.level >= 3
+            and self.controls.gestures
+            and bool(self.pending)
+            and self.pending[1]["action"] not in ("type", "close")
+        )
+
+    def thumbs_up(self, now, stamp, label):
+        if not self.gesture_allowed:
+            return False
+        proposed = self.pending[0] - self.router.settings.timing.confirm_ms
+        if (
+            stamp < proposed
+            or not 0 <= now - stamp <= self.router.settings.gaze.stale_ms
+        ):
+            return False
+        return self.hand.observe(stamp, label) == "Thumb_Up"
 
     def tick(self, now):
         pending, armed, speech = self.pending, self.armed, self.router.speech
@@ -193,10 +232,13 @@ class Session:
         if not self.router.speech:
             raise ValueError("Speech started too late. Arm again.")
 
-    def final(self, now, serial, text):
+    def final(self, now, serial, text, *, lens=False):
         if serial != self.serial or not self.router.speech:
             return None
         intent = self.router.vocabulary.resolve(text)
+        if lens and intent and intent not in ({"action": "focus"}, {"action": "point"}):
+            self.cancel()
+            return Result("Say “point here” or “focus here” inside the lens.", "cancel")
         result = self.router.feed(Event(now, "final", text, serial))
         if not intent:
             return Result("Command not recognized. Try “point here”.", "cancel")
@@ -221,6 +263,12 @@ class Session:
         if not point or point.screen != target.point.screen:
             self.cancel()
             return Result("Cancelled. Look back at the original target.", "cancel")
+        if action["action"] == "point" and (
+            abs(point.x - target.point.x) > point.rx + target.point.rx
+            or abs(point.y - target.point.y) > point.ry + target.point.ry
+        ):
+            self.cancel()
+            return Result("Cancelled. Your gaze moved away from the point.", "cancel")
         if (
             actuation.bound_action(action)
             and actuation.current_window(point) != target.window
@@ -239,12 +287,12 @@ class Session:
         name = action["action"]
         target = self.target
         description = actuation.describe(action, target.point, self.outputs)
-        if not self.enabled:
-            self.cancel()
-            return Result(description, "preview")
         if actuation.bound_action(action) and not target.window:
             self.cancel()
             return Result("Look inside one i3 window, away from its edges.", "cancel")
+        if not self.enabled:
+            self.cancel()
+            return Result(description, "preview")
         if name == "point" and not target.point.precise:
             self.cancel()
             return Result("Use the precision lens to refine this point.", "cancel")
@@ -256,6 +304,8 @@ class Session:
                 "This action is locked. Review permissions in Settings.", "cancel"
             )
         if pending:
+            if name == "type":
+                x11.type_text(target.window.xid, action["text"], check_only=True)
             return Result(description, "confirm")
         self.cancel()
         actuation.execute(action, target.point, target.window, self.outputs, self.warp)

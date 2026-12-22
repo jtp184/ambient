@@ -9,6 +9,7 @@ class Devices:
         self.root = models.directory()
         self.active = {}
         self.camera = self.mic = None
+        self.hands = False
         self.level = 0.0
         self.inputs = []
         self.download = ""
@@ -35,6 +36,7 @@ class Devices:
         gestures = router.level >= 3 and router.settings.controls.gestures
         hands = gestures and self.models["hands"] == "ready"
         self.start("camera", workers.camera, self.root, router.settings, hands)
+        self.hands = hands
 
     def start_mic(self, settings):
         if not self.camera:
@@ -61,6 +63,7 @@ class Devices:
         if channel == "camera":
             self.stop("mic")
             self.camera = None
+            self.hands = False
         if channel == "mic":
             self.mic = None
             self.level = 0.0
@@ -124,6 +127,7 @@ class Devices:
             if "camera" in self.active
             else "off",
             "resolution": f"{self.camera[1]} × {self.camera[2]}" if self.camera else "",
+            "hands": self.hands and bool(self.camera),
             "mic": "on" if self.mic else "starting" if "mic" in self.active else "off",
             "micName": self.mic or "",
         }

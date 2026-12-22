@@ -85,10 +85,15 @@ class Images(QQuickImageProvider):
         self.lens = self.original = None
 
 
-def marker_mask(window):
+def overlay_mask(window):
     # X11 without a compositor displays transparent window backgrounds as
     # opaque rectangles. Keep only a thin annulus around the actual target.
-    ellipse = QRegion.RegionType.Ellipse
-    outer = QRegion(1, 1, 36, 36, ellipse)
-    inner = QRegion(7, 7, 24, 24, ellipse)
+    if window.objectName() == "marker":
+        ellipse = QRegion.RegionType.Ellipse
+        outer = QRegion(1, 1, 36, 36, ellipse)
+        inner = QRegion(7, 7, 24, 24, ellipse)
+    else:
+        w, h = window.width(), window.height()
+        outer = QRegion(0, 0, w, h)
+        inner = QRegion(3, 3, w - 6, h - 6)
     window.setMask(outer.subtracted(inner))

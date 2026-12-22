@@ -72,10 +72,11 @@ class AudioFrames:
 class SpeechInput:
     """No VAD history or speech decoding until the current arm request."""
 
-    def __init__(self, detector, decode, whistle=False):
+    def __init__(self, detector, decode, whistle=False, *, cancel_contours=("fall",)):
         self.detector = detector
         self.decode = decode
         self.contours = Contours() if whistle else None
+        self.cancel_contours = cancel_contours
         self.cancel()
 
     def cancel(self):
@@ -92,7 +93,10 @@ class SpeechInput:
 
     def push(self, ms, frame):
         if self.contours and (contour := self.contours.push(frame)):
-            if self.serial is None or contour == "fall":
+            if contour in self.cancel_contours:
+                self.cancel()
+                return ("contour", ms, contour)
+            if self.serial is None:
                 return ("contour", ms, contour)
         if self.serial is None:
             return None

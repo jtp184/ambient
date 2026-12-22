@@ -4,8 +4,10 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from . import x11
 
 
 @dataclass(frozen=True)
@@ -13,6 +15,10 @@ class Window:
     container: int
     xid: int
     rect: tuple
+    # The gaze can shift inside a window between onset and confirmation.
+    # Only identity and geometry decide if this is still the same target.
+    position: tuple = field(compare=False)
+    logical_rect: tuple = field(compare=False)
 
     @property
     def criterion(self):
@@ -107,18 +113,26 @@ def at_point(tree, point):
         for k in ("id", "window")
     ):
         return None
-    return Window(leaf["id"], leaf["window"], (a, b, w, h))
+    logical = (
+        round(point.screen.x + (a - ox) / sx),
+        round(point.screen.y + (b - oy) / sy),
+        round(w / sx),
+        round(h / sy),
+    )
+    return Window(
+        leaf["id"], leaf["window"], (a, b, w, h), (round(x), round(y)), logical
+    )
 
 
-def invoke(args, *, text=None, timeout=0.55):
+def invoke(args):
     try:
         return subprocess.run(
             args,
-            input=text,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
-            timeout=timeout,
+            timeout=0.55,
             check=True,
         ).stdout
     except FileNotFoundError as exc:
@@ -222,25 +236,8 @@ def execute(action, point, window, outputs, warp):
         elif name == "close":
             i3("command", f"{window.criterion} kill")
         elif name == "scroll":
-            button = {"up": "4", "down": "5"}[action["argument"]]
-            invoke(["xdotool", "click", "--window", str(window.xid), button])
+            x11.scroll(window.xid, window.position, action["argument"])
         elif name == "type":
-            text = action["text"]
-            if not text.isascii() or not text.isprintable() or len(text) > 160:
-                raise ValueError("Dictate up to 160 printable English characters.")
-            invoke(
-                [
-                    "xdotool",
-                    "type",
-                    "--window",
-                    str(window.xid),
-                    "--delay",
-                    "3",
-                    "--file",
-                    "-",
-                ],
-                text=text,
-                timeout=2,
-            )
+            x11.type_text(window.xid, action["text"])
     else:
         raise ValueError("That action is unavailable on this desktop.")

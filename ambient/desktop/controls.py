@@ -107,7 +107,7 @@ class Shortcuts:
         self.callback = callback
         self.display = display.Display()
         self.root = self.display.screen().root
-        mask = {
+        self.mask = {
             "Ctrl+Alt": X.ControlMask | X.Mod1Mask,
             "Super+Alt": X.Mod4Mask | X.Mod1Mask,
             "Super+Shift": X.Mod4Mask | X.ShiftMask,
@@ -117,10 +117,11 @@ class Shortcuts:
             (
                 1 << i
                 for i, group in enumerate(self.display.get_modifier_mapping())
-                if num in group
+                if num and num in group
             ),
             0,
         )
+        self.ignored = num_mask | X.LockMask
         self.keys, self.failed = {}, []
         for symbol, action in KEYS.items():
             code = self.display.keysym_to_keycode(XK.string_to_keysym(symbol))
@@ -129,10 +130,10 @@ class Shortcuts:
                 continue
             errors = error.CatchError(error.BadAccess)
             combos = {
-                mask,
-                mask | num_mask,
-                mask | X.LockMask,
-                mask | num_mask | X.LockMask,
+                self.mask,
+                self.mask | num_mask,
+                self.mask | X.LockMask,
+                self.mask | self.ignored,
             }
             for combo in combos:
                 self.root.grab_key(
@@ -162,9 +163,18 @@ class Shortcuts:
             if (
                 event.type == X.KeyPress
                 and (event.detail, event.time) != self.last_release
+                and event.state & ~self.ignored == self.mask
             ):
                 if action := self.keys.get(event.detail):
                     self.callback(action)
+
+    def confirming(self):
+        # An X11 passive grab lasts until Return itself comes up. The
+        # modifier keys may have been released first.
+        if self.root.query_pointer().mask & self.mask:
+            return True
+        code = next(code for code, action in self.keys.items() if action == "confirm")
+        return bool(self.display.query_keymap()[code // 8] & (1 << (code % 8)))
 
     def close(self):
         self.notifier.setEnabled(False)

@@ -67,6 +67,7 @@ class Desktop:
     whistle: bool = False
     cues: bool = False
     confirm_speech: bool = True
+    confirm_gesture: bool = False
     allow_typing: bool = False
     allow_close: bool = False
     shortcuts: bool = True
