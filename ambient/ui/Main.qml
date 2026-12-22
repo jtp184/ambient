@@ -18,6 +18,9 @@ ApplicationWindow {
     readonly property bool narrow: width < 910
     readonly property var prefs: desk.state
     readonly property var live: desk.live
+    readonly property string aimLabel: live.aim === "lens" ? "Open the lens" :
+        live.aim === "focus" ? (prefs.control ? "Focus a window" : "Preview window focus") :
+                               (prefs.control ? "Move the pointer" : "Preview pointer move")
     readonly property var msg: desk.message
     readonly property string feedback: (msg.kind === "preview" ? "Preview  ·  " :
                                         msg.kind === "done" ? "Sent  ·  " : "") + msg.text
@@ -70,11 +73,22 @@ ApplicationWindow {
         function onNavigate(section) { root.go(section) }
     }
     onClosing: Qt.quit()
+    function dropAim() {
+        if (live && live.aim) desk.action("dismiss")
+    }
+    onActiveChanged: if (!active) dropAim()
+    onPageChanged: dropAim()
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.active && !!root.live.aim && root.page === "Workspace" && !consent.visible && !download.visible
+        autoRepeat: false
+        onActivated: desk.action("take-aim")
+    }
     Shortcut {
         sequence: "Escape"
         enabled: !consent.visible && !download.visible && !recovery.visible
         onActivated: {
-            if (root.calibrating || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
+            if (root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
             else desk.action("dismiss")
         }
     }
@@ -359,6 +373,7 @@ ApplicationWindow {
     Prompt {
         id: download
         objectName: "download"
+        onAboutToShow: root.dropAim()
         property string group: ""
         readonly property bool voice: group === "voice"
         function ask(name) {
@@ -393,6 +408,7 @@ ApplicationWindow {
     Prompt {
         id: consent
         objectName: "consent"
+        onAboutToShow: root.dropAim()
         heading: "Enable desktop control?"
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub

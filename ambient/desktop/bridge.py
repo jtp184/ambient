@@ -51,6 +51,8 @@ class Bridge(QObject):
         self.guide = self.proposal = self.lens = None
         self.practice = self.practice_path = None
         self.rounds = {}
+        self.aim = ""
+        self.aim_until = 0
         self.report = {}
         self.lens_until = self.hush_until = self.ignore_until = 0
         self.mirror = self.capturing = False
@@ -271,6 +273,10 @@ class Bridge(QObject):
             "progress": point.progress if point else 0.0,
             "status": status or "Waiting for camera",
             "alignment": self.reason or "Waiting for camera",
+            "aim": self.aim,
+            "aimSeconds": max(0, (self.aim_until - now_ms() + 999) // 1000)
+            if self.aim
+            else 0,
             "fps": fps,
             "level": self.devices.level,
             "frame": self.images.version if self.images.preview else 0,
@@ -335,6 +341,7 @@ class Bridge(QObject):
         self.stateChanged.emit()
 
     def cancel(self):
+        self.aim = ""
         self.session.cancel()
         self.stop_speech()
         self.close_lens()
@@ -394,6 +401,7 @@ class Bridge(QObject):
                 )
 
     def stop(self):
+        self.aim = ""
         self.overlay_focus.release()
         self.devices.stop("camera")
         self.enable_keys()
@@ -653,7 +661,8 @@ class Bridge(QObject):
         elif kind == "hand":
             stamp, label = data
             if label == "Open_Palm" and (
-                self.session.armed
+                self.aim
+                or self.session.armed
                 or self.session.pending
                 or self.session.router.speech
                 or self.lens
@@ -668,7 +677,10 @@ class Bridge(QObject):
             controls = self.session.controls
             meaning = controls.rising if data[1] == "rise" else controls.falling
             if meaning == "arm" and not (
-                self.session.armed or self.session.pending or self.session.router.speech
+                self.aim
+                or self.session.armed
+                or self.session.pending
+                or self.session.router.speech
             ):
                 self.arm("whistle")
             elif meaning == "cancel":
@@ -709,6 +721,11 @@ class Bridge(QObject):
             now = now_ms()
             if self.tracker:
                 self.tracker.expire(now)
+            if self.aim and now >= self.aim_until:
+                self.aim = ""
+                self.show(
+                    Result("Time to aim expired. Choose the action again.", "cancel")
+                )
             if self.practice and self.practice.tick(now):
                 if self.practice.finished:
                     self.finish_practice()
@@ -739,6 +756,16 @@ class Bridge(QObject):
             "copy-path",
         ):
             raise ValueError("Fix your configuration and reload it first.")
+        # A workspace button selects the verb. Sample gaze only after the
+        # user has looked away from the button and explicitly pressed Enter.
+        if action == "take-aim":
+            if not self.aim:
+                return
+            if now_ms() >= self.aim_until or not self.window.isActive():
+                action = "cancel"
+            else:
+                action = self.aim
+        self.aim = ""
         if action == "show":
             if self.practice:
                 self.finish_practice()
@@ -826,6 +853,17 @@ class Bridge(QObject):
             )
         elif self.capturing:
             return
+        elif action in ("aim-point", "aim-focus", "aim-lens"):
+            if not self.tracker:
+                raise ValueError("Calibrate your gaze first.")
+            selected = action.removeprefix("aim-")
+            if selected in self.session.controls.disabled_actions:
+                raise ValueError("This action is disabled in the current profile.")
+            self.cancel()
+            self.clear_message()
+            self.reset_gaze()
+            self.aim = selected
+            self.aim_until = now_ms() + 10000
         elif action == "lens":
             self.zoom()
         elif action == "arm":

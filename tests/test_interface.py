@@ -246,3 +246,66 @@ def test_device_pickers_never_replace_a_named_input_with_auto_on_refresh(workspa
     QTest.qWait(50)
     assert camera.property("displayText") == "Disconnected camera"
     assert mic.property("displayText") == "Desk mic"
+
+
+def test_quick_actions_take_fresh_gaze_on_enter_and_never_act_on_a_timer(
+    workspace, monkeypatch
+):
+    from PySide6.QtCore import Qt
+
+    from ambient.desktop import bridge
+    from ambient.desktop.tracking import Point
+
+    desk = workspace
+    screen = mock_calibration(desk)
+    desk.navigate.emit("Workspace")
+    desk.window.requestActivate()
+    QTest.qWait(50)
+    now = 10000
+    monkeypatch.setattr(bridge, "now_ms", lambda: now)
+    moves = []
+    desk.session.warp = lambda x, y: moves.append((x, y))
+    desk.session.enabled = True
+    desk.stateChanged.emit()
+    quick = item(desk.window, "quickpoint")
+
+    def gaze(x):
+        desk.session.observe(now, Point(now, screen, x, 453, 30, 30, 1, True, True, ""))
+
+    def enter():
+        QTest.keyClick(desk.window, Qt.Key_Return)
+        QTest.qWait(10)
+
+    gaze(100)
+    quick.click()
+    assert desk.aim == "point" and not desk.session.history
+    enter()
+    assert not desk.aim and not moves
+    quick.click()
+    now += 600
+    gaze(400)
+    enter()
+    assert not desk.aim and moves == [(400, 453)]
+    enter()
+    assert moves == [(400, 453)]
+    quick.click()
+    now += 12000
+    gaze(500)
+    desk.pump()
+    assert not desk.aim and desk.message["kind"] == "cancel"
+    enter()
+    assert moves == [(400, 453)]
+
+    item(desk.window, "quicklens").click()
+    assert desk.aim == "lens"
+    QTest.keyClick(desk.window, Qt.Key_Escape)
+    assert not desk.aim and not desk.capturing
+    item(desk.window, "quickfocus").click()
+    assert desk.aim == "focus"
+    desk.navigate.emit("Commands")
+    assert not desk.aim
+    desk.navigate.emit("Workspace")
+    quick.click()
+    assert desk.aim
+    desk.action("stop")
+    assert not desk.aim and not desk.session.enabled

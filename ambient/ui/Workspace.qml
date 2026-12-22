@@ -12,6 +12,7 @@ Item {
     readonly property bool fetching: prefs.download === "gaze"
     readonly property bool connected: prefs.cameras.length > 0
     readonly property bool small: height < 480
+    readonly property string aim: shell.live.aim
     readonly property var prompt: {
         if (!prefs.layoutOK) return ["Displays changed", "Review the detected outputs before starting your camera.", "Review displays", "display"]
         if (prefs.level < 2) return ["Camera disabled", "Change the attention level in Settings to use gaze control.", "Open settings", "Settings"]
@@ -23,7 +24,12 @@ Item {
         if (!shell.camera) return ["Ready when you are", "Start your camera to align and calibrate your gaze.", "Start camera", "camera"]
         if (prefs.review) return ["Your results are ready", "Review the five check points on each display before saving.", "View results", "Calibration"]
         if (!ready) return ["Calibrate your gaze", "Follow the targets on each display to map where you look.", "Set up gaze", "Calibration"]
+        if (aim) return [shell.aimLabel + "   ·   " + shell.live.aimSeconds + "s",
+                        "Look at the target, then press Enter. Esc cancels.",
+                        "Cancel", "close"]
         if (!prefs.canEnable) return ["Preview only", prefs.linux ? "Try another calibration to improve accuracy." : "Desktop control requires a Linux X11 session.", "Review accuracy", "Calibration"]
+        if (!prefs.control && !prefs.accuracy.some(a => a.grade === "Pointer"))
+            return ["Try the precision lens", "Look at a small target and " + shell.commandHint("lens") + ". Use G in the lens to preview a point.", "Review accuracy", "Calibration"]
         if (!prefs.control) return ["Try a shortcut", (prefs.options.show_marker ? "Wait for the ring to close" : "Hold your gaze still") + ", then " + shell.commandHint("point") + ". Your pointer stays put in Preview.", "Review accuracy", "Calibration"]
         return ["Desktop control is on", "Hold your gaze on a target, then use a shortcut or an armed command.", "Switch to preview", "eye"]
     }
@@ -59,7 +65,8 @@ Item {
                     primary: !root.ready && !root.fetching && !root.shell.busy
                     enabled: !root.prefs.download || root.fetching || root.shell.camera
                     onClicked: {
-                        if (root.fetching) desk.action("cancel-download")
+                        if (root.aim) desk.action("cancel")
+                        else if (root.fetching) desk.action("cancel-download")
                         else if (!root.prefs.layoutOK || !root.shell.camera) root.shell.cameraAction(true)
                         else if (root.prefs.control) desk.action("preview")
                         else root.shell.go("Calibration")
@@ -71,7 +78,12 @@ Item {
                 Layout.fillWidth: true; spacing: root.small ? 6 : 14
                 RowLayout {
                     Layout.fillWidth: true
-                    Copy { text: "Quick actions"; size: 15; strong: true; Layout.fillWidth: true }
+                    spacing: 14
+                    Copy { text: "Quick actions"; size: 15; strong: true }
+                    Copy {
+                        Layout.fillWidth: true; color: S.dim; size: 13
+                        text: root.ready && !root.prefs.review ? "Point, Lens and Focus wait for Enter." : ""
+                    }
                     ActionButton {
                         objectName: "seeCommands"
                         text: "All commands"; small: true; quiet: true; tint: S.accent
@@ -86,11 +98,12 @@ Item {
                             ["point", "Point", "point"],
                             ["lens", root.width < 680 ? "Lens" : "Precision lens", "lens"],
                             ["focus", root.width < 680 ? "Focus" : "Focus window", "focus"],
-                            ["arm", "Speak", "voice"]
+                            ["arm", root.shell.voice ? "Speak" : root.prefs.models.voice === "ready" ? "Turn on mic" : "Set up voice", "voice"]
                         ]
                         Button {
                             id: quick
                             required property var modelData
+                            readonly property bool aiming: modelData[0] === root.aim
                             objectName: "quick" + modelData[0]
                             Layout.fillWidth: true
                             Layout.preferredWidth: 160
@@ -99,8 +112,8 @@ Item {
                             hoverEnabled: true
                             background: Rectangle {
                                 radius: 11
-                                color: quick.hovered ? S.raised : S.surface
-                                border.color: quick.visualFocus ? S.accent : quick.hovered ? "#45565b" : S.divider
+                                color: quick.aiming ? S.wash : quick.hovered ? S.raised : S.surface
+                                border.color: quick.visualFocus || quick.aiming ? S.accent : quick.hovered ? "#45565b" : S.divider
                             }
                             contentItem: ColumnLayout {
                                 spacing: 6
@@ -112,14 +125,16 @@ Item {
                                 }
                                 Copy {
                                     Layout.leftMargin: 8; Layout.fillWidth: true
-                                    text: root.shell.shortKey(quick.modelData[0])
-                                    color: S.dim; size: 12
+                                    text: quick.aiming ? "Enter   ·   Esc to cancel" :
+                                          quick.modelData[0] === "arm" && !root.shell.voice ? "Optional" : root.shell.shortKey(quick.modelData[0])
+                                    color: quick.aiming ? S.accent : S.dim; size: 12
                                 }
                             }
                             onClicked: {
                                 if (!root.ready || root.prefs.review) root.shell.go("Calibration")
                                 else if (modelData[0] === "arm" && !root.shell.voice) root.shell.voiceAction()
-                                else desk.action(modelData[0])
+                                else if (modelData[0] === "arm") desk.action("arm")
+                                else desk.action(quick.aiming ? "cancel" : "aim-" + modelData[0])
                             }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
                         }

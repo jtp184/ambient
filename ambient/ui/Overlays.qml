@@ -217,14 +217,17 @@ Item {
         objectName: "status"
         flags: root.passive
         transientParent: null
-        readonly property string hint: root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
+        readonly property string hint: root.live.aim ?
+            root.shell.aimLabel + "    ·    " + (root.live.ready ? "Enter" : root.live.status) +
+            "    ·    Esc cancels    ·    " + root.live.aimSeconds + "s" :
+            root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
             root.live.confirm ? root.live.prompt + "    ·    Look back and " + root.shell.commandHint("confirm") + root.gestureHint +
                                 "    ·    " + root.live.remaining + "s    ·    Cancel with " + root.shell.shortKey("cancel") :
             root.shell.feedback || (root.prefs.control ? "Control" : "Preview")
         readonly property var display: root.live.display
         readonly property bool overWindow: outline.visible && outline.width > 48
         readonly property real center: overWindow ? outline.x + outline.width / 2 : display.x + display.width / 2
-        visible: root.shell.camera && !root.overlay && (!root.shell.active || root.live.armed || root.live.listening || root.live.confirm)
+        visible: root.shell.camera && !root.overlay && (!root.shell.active || (root.prefs.linux && !!root.live.aim) || root.live.armed || root.live.listening || root.live.confirm)
         width: Math.min(display.width - 28, overWindow ? Math.max(360, outline.width - 50) : 760, Math.max(164, caption.implicitWidth + 33))
         height: Math.max(38, caption.implicitHeight + 18)
         x: Math.max(display.x + 14, Math.min(center - width/2, display.x + display.width - width - 14))
