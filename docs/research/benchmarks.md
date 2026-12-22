@@ -262,3 +262,13 @@ All abstained on background. Both int8 trials called the dogs cats.
 Lite2 abstained on both dogs. Start with filtered float32 Lite0 for
 further testing. These are repeated observations of a single photo.
 A labeled point inside a bounding box does not establish a hand grasp.
+
+## Sentence feedback loopback
+
+`python -m bench.feedback .lab` sends one verbal notice through Piper and
+decodes each resulting sentence with Moonshine Base in memory. The replay
+clock advances by the duration of each chunk. All three returned nonempty
+text, zero became agent prompts during playback, and the first simulated
+utterance after playback reached the prompt preview. A sample run used
+0.242 s of synthesis, resampling and decoding for 2.98 s of audio after
+model loading. No speaker was opened. Acoustic echo tails remain untested.

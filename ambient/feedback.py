@@ -74,3 +74,31 @@ def render(rows, mode, stream):
         last = line
     if mode == "i3bar":
         print("]", file=stream, flush=True)
+
+
+def stream_notice(router, voice, preview, sink):
+    """Hand each sentence to a synchronous consumer while blocking speech input."""
+    from .core import Event
+
+    if (
+        not preview
+        or preview.get("action") != "speak"
+        or not router.ui.verbal
+        or router.speaking
+        or router.level < 2
+    ):
+        return 0
+    router.feed(Event(router.now, "playback", "start"))
+    count = 0
+    try:
+        for chunk in voice.synthesize(preview["text"]):
+            if not router.speaking or not router.ui.verbal or router.level < 2:
+                break
+            sink(chunk)
+            count += 1
+            if not router.speaking or not router.ui.verbal or router.level < 2:
+                break
+    finally:
+        if router.speaking:
+            router.feed(Event(router.now, "playback", "stop"))
+    return count

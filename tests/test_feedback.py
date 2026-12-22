@@ -36,3 +36,32 @@ def test_cues():
                 24000,
             )
             assert f.getnframes() == 2400 * len(NOTES[name])
+
+
+def test_stream_notice_cleanup():
+    import pytest
+
+    from ambient.feedback import stream_notice
+
+    class FakeVoice:
+        def synthesize(self, text):
+            yield text
+            yield "second"
+
+    r = Session(Path("example.toml").read_text(), "linux").router
+    assert stream_notice(r, FakeVoice(), r.feed(Event(0, "notice", "hello")), None) == 0
+    r.feed(Event(1, "voice", "verbal"))
+    notice = r.feed(Event(2, "notice", "test"))
+
+    def fail(chunk):
+        assert r.speaking
+        raise RuntimeError("sink")
+
+    with pytest.raises(RuntimeError, match="sink"):
+        stream_notice(r, FakeVoice(), notice, fail)
+    assert not r.speaking
+    assert (
+        stream_notice(r, FakeVoice(), notice, lambda c: r.feed(Event(3, "level", "0")))
+        == 1
+    )
+    assert not r.speaking
