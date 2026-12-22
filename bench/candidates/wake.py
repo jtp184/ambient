@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .audio import SIZE
+from ambient.audio import SIZE
 
 
 class WakeDetector:

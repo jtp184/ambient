@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from ambient.regions import RegionMap
+from bench.candidates.regions import RegionMap
 
 POINTS = np.array([(x, y) for y in (0.1, 0.5, 0.9) for x in (0.1, 0.5, 0.9)])
 

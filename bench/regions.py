@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ambient.regions import RegionMap
+from bench.candidates.regions import RegionMap
 
 
 def experiment(span, drift):

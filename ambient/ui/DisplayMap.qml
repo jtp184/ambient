@@ -1,0 +1,165 @@
+import QtQuick
+import QtQuick.Layouts
+import "Style.js" as S
+
+Rectangle {
+    id: root
+    required property var shell
+    readonly property var screens: shell.prefs.screens
+    readonly property var live: shell.live
+    readonly property real originX: Math.min(...screens.map(d => d.x))
+    readonly property real originY: Math.min(...screens.map(d => d.y))
+    readonly property real wide: Math.max(...screens.map(d => d.x + d.width)) - originX
+    readonly property real tall: Math.max(...screens.map(d => d.y + d.height)) - originY
+    readonly property bool compact: height < 224
+    readonly property real ratio: Math.min((width-84) / wide, (height-(compact ? 88 : 126)) / tall, width * (screens.length === 1 ? 0.56 : 0.9) / wide)
+    radius: 16
+    color: "#141b20"
+    border.color: S.line
+    clip: true
+    Canvas {
+        id: texture
+        anchors.fill: parent
+        anchors.margins: 2
+        onPaint: {
+            const c = getContext("2d")
+            c.clearRect(0,0,width,height)
+            const light = c.createRadialGradient(width/2, height/2, 0, width/2, height/2, width*0.53)
+            light.addColorStop(0, "#1e3936")
+            light.addColorStop(1, "rgba(20,27,32,0)")
+            c.fillStyle = light
+            c.fillRect(0,0,width,height)
+            c.fillStyle = "rgba(160,214,213,0.15)"
+            for(let x=12; x<width-6; x+=20)
+                for(let y=12; y<height-6; y+=20)
+                    c.fillRect(x,y,1.2,1.2)
+        }
+    }
+    RowLayout {
+        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+        anchors.margins: root.compact ? 13 : 20
+        spacing: 8
+        Glyph { name: "display"; width: 17; color: S.sub }
+        Copy { text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
+        Item { Layout.fillWidth: true }
+        Rectangle { width: 7; height: 7; radius: 4; color: root.live.ready ? S.accent : root.shell.camera ? S.amber : S.dim }
+        Copy {
+            text: root.shell.camera ? root.live.status : root.shell.busy ? "Starting camera" : "Tracking off"
+            size: 13; color: root.live.ready ? S.accent : S.sub
+        }
+    }
+    Item {
+        id: layout
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: root.compact ? 0 : -3
+        width: root.wide * root.ratio
+        height: root.tall * root.ratio
+        Repeater {
+            model: root.screens
+            delegate: Item {
+                id: monitor
+                required property var modelData
+                required property int index
+                readonly property bool here: root.live.valid && root.live.screen === modelData.name
+                x: (modelData.x - root.originX) * root.ratio
+                y: (modelData.y - root.originY) * root.ratio
+                width: modelData.width * root.ratio; height: modelData.height * root.ratio
+                Rectangle {
+                    id: frame
+                    anchors.fill: parent
+                    anchors.margins: 5
+                    radius: 9
+                    color: "#0d1216"
+                    border.width: monitor.here ? 2 : 1
+                    border.color: monitor.here ? (root.live.ready ? S.accent : S.amber) : "#687e83"
+                    Canvas {
+                        id: wallpaper
+                        anchors.fill: parent
+                        anchors.margins: 5
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+                        onPaint: {
+                            if (width < 1 || height < 1) return
+                            const c = getContext("2d")
+                            c.clearRect(0,0,width,height)
+                            const offset = monitor.x / layout.width
+                            const span = monitor.width / layout.width
+                            const grad = c.createLinearGradient(0,0,width*.45,height)
+                            grad.addColorStop(0, "#132b31")
+                            grad.addColorStop(.52, "#24514f")
+                            grad.addColorStop(1, "#0c242b")
+                            c.fillStyle = grad
+                            c.beginPath()
+                            c.roundedRect(0,0,width,height,5,5)
+                            c.fill()
+                            c.save()
+                            c.clip()
+                            for (let i = 0; i < 40; i++) {
+                                const t = i / 40
+                                c.beginPath()
+                                c.lineWidth = 1.2
+                                for(let j = 0; j <= 160; j++){
+                                    const p = j / 160
+                                    const k = (offset + span * p) * 7
+                                    const wave = 0.5 + 0.16 * Math.sin(k*1.2+t*4) + 0.075 * Math.cos(k*2.2-t*4) + 0.48 * t - 0.11
+                                    if (!j) c.moveTo(0, height*wave)
+                                    else c.lineTo(p*width, height*wave)
+                                }
+                                c.strokeStyle = "rgba(137,238,202," + (0.6 * (1-t) + .025) + ")"
+                                c.stroke()
+                            }
+                            c.restore()
+                        }
+                    }
+                    Rectangle {
+                        visible: monitor.here
+                        width: Math.max(14, 2 * root.live.rx * root.ratio)
+                        height: Math.max(14, 2 * root.live.ry * root.ratio)
+                        x: (root.live.x - monitor.modelData.x) * root.ratio - width/2 - 5
+                        y: (root.live.y - monitor.modelData.y) * root.ratio - height/2 - 5
+                        color: "#38ffffff"; radius: Math.max(width, height)
+                        border.color: "#c7ffec"
+                        Rectangle {
+                            anchors.centerIn: parent; width: 10; height: 10; radius: 5
+                            color: root.live.ready ? S.accent : S.amber
+                            border.color: "#17332b"; border.width: 2
+                        }
+                    }
+                }
+                readonly property bool below: !root.screens.some(d =>
+                    d.name !== modelData.name && d.y >= modelData.y + modelData.height &&
+                    d.x < modelData.x + modelData.width && d.x + d.width > modelData.x)
+                Rectangle {
+                    visible: monitor.below
+                    anchors.top: frame.bottom; anchors.horizontalCenter: parent.horizontalCenter
+                    width: 16; height: 7; color: "#4e6065"
+                }
+                Rectangle {
+                    visible: monitor.below
+                    anchors.top: frame.bottom; anchors.topMargin: 6; anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(56, monitor.width*0.47); height: 3; radius: 1.5; color: "#768d90"
+                }
+                Column {
+                    visible: monitor.below
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.bottom; anchors.topMargin: root.compact ? 9 : 13
+                    width: Math.max(40, monitor.width-4)
+                    spacing: 2
+                    Copy {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: S.label(monitor.modelData.label)
+                        strong: true; size: 13; color: monitor.here ? S.accent : S.text
+                    }
+                    Copy {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        visible: !root.compact
+                        text: monitor.modelData.name + (monitor.width > 200 ? "   ·   " + monitor.modelData.width + " × " + monitor.modelData.height : "")
+                        color: S.dim; size: 12
+                    }
+                }
+            }
+        }
+    }
+}

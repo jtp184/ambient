@@ -1,4 +1,4 @@
-include example.toml example.jsonl example-calibration.jsonl example-scored.jsonl
-recursive-include bench *.py *.sh assets.json
+recursive-include bench *.py *.sh *.json *.toml *.jsonl *.md
+recursive-include ambient/ui *.qml *.svg *.js
 recursive-include docs *.md
 prune .lab

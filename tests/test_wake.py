@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from ambient.wake import WakeDetector
+from bench.candidates.wake import WakeDetector
 
 
 class Stub:

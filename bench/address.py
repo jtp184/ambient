@@ -9,9 +9,9 @@ from livekit.wakeword import WakeWordModel
 from piper_tts import PiperVoice
 
 from ambient.audio import FRAME_MS, SIZE, Endpoint
-from ambient.config import STARTER, Config
+from ambient.config import Config
 from ambient.core import Event
-from ambient.wake import WakeDetector
+from bench.candidates.wake import WakeDetector
 from bench.commands import decoder
 from bench.endpoints import endpoint, synthesize
 
@@ -22,7 +22,7 @@ def run(d):
     baseline = endpoint(d)
     buffered = Endpoint(baseline.vad, quiet=25)
     decode = decoder("base", d)
-    config = Config(STARTER)
+    config = Config((Path(__file__).parent / "examples/profiles.toml").read_text())
     for prefix in ("hey jarvis", "hey jervis", "hey travis", "hello computer"):
         for pause in (0, 400):
             for command in ("pause", "move this to the left"):

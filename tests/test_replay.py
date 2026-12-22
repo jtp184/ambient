@@ -1,19 +1,20 @@
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from ambient.core import Event
-from ambient.replay import Session, supervise
+from bench.offline.replay import Session, supervise
 
-CONFIG = Path("example.toml").read_text()
+CONFIG = Path("bench/examples/example.toml").read_text()
 
 
 def test_supervised_parity():
     local = Session(CONFIG, "linux")
     with supervise(CONFIG, "linux") as worker:
-        for line in Path("example.jsonl").read_text().splitlines():
+        for line in Path("bench/examples/example.jsonl").read_text().splitlines():
             e = Event(**json.loads(line))
             assert worker.process(e) == local.process(e)
     assert worker.proc.exitcode == 0
@@ -35,7 +36,14 @@ def test_config_error():
 
 def test_cli_bad_event():
     run = subprocess.run(
-        ["ambient", "replay", "--config", "example.toml"],
+        [
+            sys.executable,
+            "-m",
+            "bench",
+            "replay",
+            "--config",
+            "bench/examples/example.toml",
+        ],
         input='{"ms":10,"kind":"wake"}\n{"ms":9,"kind":"onset"}\n',
         text=True,
         capture_output=True,
@@ -46,9 +54,9 @@ def test_cli_bad_event():
 
 
 def test_calibration_roundtrip():
-    from ambient.calibration import calibrate
+    from bench.offline.calibration import calibrate
 
-    lines = Path("example-calibration.jsonl").read_text().splitlines()
+    lines = Path("bench/examples/example-calibration.jsonl").read_text().splitlines()
     original = Session(CONFIG, "linux")
     calibrated = Session(calibrate(CONFIG, lines), "linux")
     assert calibrated.router.centers == original.router.centers

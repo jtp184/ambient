@@ -8,8 +8,9 @@ from pathlib import Path
 
 import zmq
 
-from .config import Config
-from .core import Event
+from ambient.config import Config
+from ambient.core import Event
+
 from .i3 import snapshot
 from .platforms import LinuxPreview, MacStub
 

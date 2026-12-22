@@ -12,7 +12,7 @@ from bench.commands import decoder
 
 
 def poses(d):
-    from ambient.vision import FramePool
+    from bench.candidates.vision import FramePool
     from bench.vision import model, portrait
 
     frame = portrait(d)

@@ -7,7 +7,7 @@ from pathlib import Path
 import mediapipe as mp
 import numpy as np
 
-from ambient.objects import Detection, identify
+from bench.candidates.objects import Detection, identify
 
 POINTS = (
     (0.26, 0.86, "cat"),

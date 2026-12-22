@@ -4,12 +4,13 @@ import wave
 from pathlib import Path
 
 from ambient.core import Event
-from ambient.feedback import NOTES, render, tone
-from ambient.replay import Session
+from ambient.feedback import NOTES, tone
+from bench.offline.feedback import render
+from bench.offline.replay import Session
 
 
 def test_private_status():
-    session = Session(Path("example.toml").read_text(), "linux")
+    session = Session(Path("bench/examples/example.toml").read_text(), "linux")
     rows = [
         session.process(Event(0, "target", "agent")),
         session.process(Event(1, "approval", "PrivateReq")),
@@ -41,14 +42,14 @@ def test_cues():
 def test_stream_notice_cleanup():
     import pytest
 
-    from ambient.feedback import stream_notice
+    from bench.offline.feedback import stream_notice
 
     class FakeVoice:
         def synthesize(self, text):
             yield text
             yield "second"
 
-    r = Session(Path("example.toml").read_text(), "linux").router
+    r = Session(Path("bench/examples/example.toml").read_text(), "linux").router
     assert stream_notice(r, FakeVoice(), r.feed(Event(0, "notice", "hello")), None) == 0
     r.feed(Event(1, "voice", "verbal"))
     notice = r.feed(Event(2, "notice", "test"))

@@ -10,51 +10,26 @@ from pathlib import Path
 import tomlkit
 
 from .core import Router
-from .platforms import LinuxPreview
 from .settings import Settings, check_keys
 
-STARTER = """# Example angles and connector names. Replace with your own layout.
+STARTER = """# Ambient personal settings. Use Settings to edit or add profiles.
+# Displays are detected on first use. Calibration stays separate from this file.
 level = 2
-require_window = false
-# default_profile = "quiet"
 
-[centers]
-left = -25
-center = 0
-right = 25
+[desktop]
+camera = "auto"
+microphone = "default"
 
-[outputs]
-left = "DP-1"
-center = "DP-2"
-right = "HDMI-1"
+[profiles.quiet.desktop]
+whistle = false
+cues = false
 
-# Optional speech shortcuts. Use any exact phrase with a built-in action.
-# [vocabulary.outputs]
-# main = "center"
-# [vocabulary.workspaces]
-# research = 3
-# [vocabulary.phrases]
-# "take a break" = "pause"
-
-# Profiles inherit the shared settings above. Lists replace inherited lists.
 [profiles.quiet.controls]
 triggers = ["hotkey"]
-open_listening = false
-gestures = false
-codes = false
-
-[profiles.quiet.feedback]
-voice = "silent"
-
-[profiles.cautious.controls]
-confirm_sources = ["wake", "open"]
-approval_triggers = ["hotkey"]
 gestures = false
 
-[profiles.bench]
-level = 3
-[profiles.bench.controls]
-confirm_actions = ["move"]
+[profiles.careful.controls]
+confirm_actions = ["focus", "move", "point", "workspace", "scroll", "play", "pause"]
 """
 
 
@@ -68,10 +43,7 @@ def locate(explicit=None, *, creating=False):
         return Path(explicit).expanduser()
     if os.getenv("AMBIENT_CONFIG"):
         return Path(os.environ["AMBIENT_CONFIG"]).expanduser()
-    path = user_path()
-    if not creating and not path.exists() and Path("example.toml").is_file():
-        return Path("example.toml")
-    return path
+    return user_path()
 
 
 def merge(base, patch):
@@ -88,7 +60,16 @@ def validate(data):
     options = data.copy()
     outputs = options.pop("outputs", None)
     if "centers" not in options:
-        raise ValueError("Missing [centers] table")
+        # The desktop only needs logical names. Legacy yaw recordings can
+        # still specify explicit angles for their event router.
+        if outputs is None:
+            outputs = {"center": "auto"}
+        if not isinstance(outputs, dict) or not outputs:
+            raise ValueError("Expected a nonempty [outputs] table")
+        step = min(25, 300 / len(outputs))
+        options["centers"] = {
+            name: (i - (len(outputs) - 1) / 2) * step for i, name in enumerate(outputs)
+        }
     base = {
         k: options.pop(k)
         for k in ("centers", "level", "require_window", "vocabulary")
@@ -105,7 +86,8 @@ def validate(data):
         or len(set(outputs.values())) != len(centers)
     ):
         raise ValueError("Map each calibrated center to one distinct output")
-    LinuxPreview(outputs)
+    if any(not re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in outputs.values()):
+        raise ValueError("Invalid output name")
     return router, outputs
 
 
@@ -131,6 +113,7 @@ class Config:
                         "vocabulary",
                         "timing",
                         "controls",
+                        "desktop",
                     ),
                 )
                 validate(merge(self.base, patch))
@@ -169,7 +152,7 @@ class Config:
             dict(
                 level=r.level,
                 require_window=r.require_window,
-                centers=r.centers,
+                **({"centers": r.centers} if "centers" in self.base else {}),
                 outputs=outputs,
                 vocabulary=r.vocabulary.tables,
                 **asdict(r.settings),
@@ -237,16 +220,27 @@ def change(text, profile, assignments, removals):
 
 
 def save(path, text, profile, assignments, removals):
+    proposed = change(text, profile, assignments, removals)
+    write_settings(path, text, proposed)
+
+
+def write_settings(path, text, proposed):
+    """Validate all profiles, then create privately or replace an unchanged file."""
     import tempfile
 
-    proposed = change(text, profile, assignments, removals)
-    target = path.resolve(strict=True)
+    Config(proposed)
+    if text is None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    target = path if text is None else path.resolve(strict=True)
     with tempfile.NamedTemporaryFile(
         dir=target.parent, delete=False, mode="w", encoding="utf-8"
     ) as stream:
         temporary = Path(stream.name)
     try:
         temporary.write_text(proposed, encoding="utf-8")
+        if text is None:
+            os.link(temporary, target)
+            return
         if target.read_text(encoding="utf-8") != text:
             raise ValueError("Configuration changed during edit. Retry the command.")
         temporary.replace(target)

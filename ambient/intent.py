@@ -11,8 +11,12 @@ def parse(text, *, words=True):
         numbers = "one two three four five six seven eight nine ten".split()
         if s[10:] in numbers:
             return dict(action="workspace", argument=str(numbers.index(s[10:]) + 1))
-    if s in ("play", "pause", "close"):
+    if s in ("play", "pause", "close", "point", "focus"):
         return dict(action=s)
+    if s in ("focus here", "focus this window"):
+        return dict(action="focus")
+    if s in ("point here", "move pointer here"):
+        return dict(action="point")
     m = re.fullmatch(r"(focus|move this to)(?: the)? (left|right|center)", s)
     if m:
         return dict(action="focus" if m[1] == "focus" else "move", destination=m[2])

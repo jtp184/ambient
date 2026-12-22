@@ -1,0 +1,262 @@
+"""Bind a desktop action to one observed gaze point and one window identity."""
+
+from collections import deque
+from dataclasses import dataclass, replace
+
+from ..core import Event
+from . import actuation
+from .mapping import Screen
+from .tracking import Point
+
+
+@dataclass(frozen=True)
+class Lens:
+    """An area of a single frozen display crop, in original coordinates."""
+
+    screen: Screen
+    left: int
+    top: int
+    width: int
+    height: int
+    factor: int = 4
+    parent: "Lens | None" = None
+
+    @classmethod
+    def around(cls, point, parent=None):
+        """Fit the uncertainty region into the initial view if possible.
+
+        For the next zoom the point has already been mapped to the original
+        desktop. Limit the new crop to pixels in the existing image.
+        """
+        s = point.screen
+        if parent:
+            if parent.screen != s or parent.parent:
+                raise ValueError("Look inside the magnified area.")
+            factor = parent.factor * 4
+            x, y, w, h = parent.left, parent.top, parent.width, parent.height
+        else:
+            x, y, w, h = s.x, s.y, s.width, s.height
+            factor = 2 if max(point.rx / w, point.ry / h) > 0.125 else 4
+        width, height = max(1, s.width // factor), max(1, s.height // factor)
+        left = max(x, min(round(point.x) - width // 2, x + w - width))
+        top = max(y, min(round(point.y) - height // 2, y + h - height))
+        return cls(s, left, top, width, height, factor, parent)
+
+    def project(self, point):
+        if not point or point.screen != self.screen:
+            return None
+        s = self.screen
+        sx, sy = self.width / s.width, self.height / s.height
+        return replace(
+            point,
+            x=self.left + (point.x - s.x) * sx,
+            y=self.top + (point.y - s.y) * sy,
+            rx=point.rx * sx,
+            ry=point.ry * sy,
+            precise=point.trusted,
+        )
+
+
+@dataclass(frozen=True)
+class Target:
+    point: Point
+    window: actuation.Window | None
+
+
+@dataclass(frozen=True)
+class Result:
+    message: str
+    kind: str = "info"
+
+
+class Session:
+    """Live consent is process-local. The router still owns intent and timeouts."""
+
+    def __init__(self, prefs, warp, own_windows):
+        self.router, self.outputs = prefs.config.select(prefs.profile)
+        self.labels = {v: k for k, v in self.outputs.items()}
+        self.warp = warp
+        self.own_windows = own_windows
+        self.history = deque(maxlen=96)
+        self.enabled = False
+        self.serial = 0
+        self.target = None
+        self.options = self.router.settings.desktop
+        self.controls = self.router.settings.controls
+        self.router.require_window = True
+        # Hotkey and whistle activation stay explicit at every live level.
+        sources = set(self.controls.confirm_sources)
+        sources.add("whistle")
+        if self.options.confirm_speech:
+            sources.add("hotkey")
+        self.router.settings = replace(
+            self.router.settings,
+            controls=replace(
+                self.controls, confirm_sources=tuple(sources), open_listening=False
+            ),
+        )
+
+    def cancel(self):
+        self.router.cancel()
+        self.target = None
+        self.serial += 1
+
+    def clear(self):
+        self.cancel()
+        self.history.clear()
+        self.enabled = False
+
+    def observe(self, ms, point):
+        self.history.append((ms, point))
+
+    def point(self, now, at=None):
+        """Take the most recent sample at or before onset, including losses."""
+        for stamp, point in reversed(self.history):
+            if at is not None and stamp > at:
+                continue
+            if (
+                point
+                and point.ready
+                and 0 <= now - point.ms <= self.router.settings.gaze.stale_ms
+            ):
+                return point
+            break
+        return None
+
+    @property
+    def armed(self):
+        return (
+            self.router.armed_until >= 0 and self.router.now <= self.router.armed_until
+        )
+
+    @property
+    def pending(self):
+        return self.router.pending_action
+
+    def tick(self, now):
+        pending, armed, speech = self.pending, self.armed, self.router.speech
+        self.router.advance(now)
+        if pending and not self.pending:
+            self.cancel()
+            return Result("Confirmation expired", "cancel")
+        if (armed and not self.armed) or (speech and not self.router.speech):
+            self.cancel()
+            return Result("Listening timed out", "cancel")
+        return None
+
+    def take(self, now, at=None, *, windows=True):
+        point = self.point(now, at)
+        if not point:
+            raise ValueError("Hold your gaze inside a calibrated display.")
+        if point.screen.name not in self.labels:
+            raise ValueError("Apply the current display layout in Settings.")
+        output = self.labels[point.screen.name]
+        self.router.track(now, output)
+        window = actuation.current_window(point) if windows else None
+        if window and window.xid in self.own_windows():
+            window = None
+        self.target = Target(point, window)
+        self.router.windows = {output: window.container if window else None}
+        return output
+
+    def manual(self, now, action):
+        self.cancel()
+        if action not in ("focus", "point", "display"):
+            raise ValueError("Unknown action")
+        name = "focus" if action == "display" else action
+        if name in self.controls.disabled_actions:
+            raise ValueError("This action is disabled in the current profile.")
+        output = self.take(now, windows=action == "focus")
+        intent = {"action": name, "output": output}
+        if action == "display":
+            intent["destination"] = output
+        return self.resolve(self.router.propose(intent))
+
+    def arm(self, now, source):
+        if source not in self.controls.triggers:
+            raise ValueError(
+                f"{source.capitalize()} activation is off in this profile."
+            )
+        if self.router.ui.target != "os":
+            raise ValueError("Use an OS profile for desktop commands.")
+        self.cancel()
+        self.router.feed(Event(now, source))
+        if not self.armed:
+            raise ValueError("Raise the attention level to Watching or higher.")
+        return self.serial, self.router.armed_until
+
+    def onset(self, now, stamp, serial):
+        if self.serial != serial or not self.armed:
+            return
+        self.take(now, stamp)
+        self.router.feed(Event(now, "onset", utterance=serial))
+        if not self.router.speech:
+            raise ValueError("Speech started too late. Arm again.")
+
+    def final(self, now, serial, text):
+        if serial != self.serial or not self.router.speech:
+            return None
+        intent = self.router.vocabulary.resolve(text)
+        result = self.router.feed(Event(now, "final", text, serial))
+        if not intent:
+            return Result("Command not recognized. Try “point here”.", "cancel")
+        if intent["action"] in self.controls.disabled_actions:
+            return Result("This command is disabled in the current profile.", "cancel")
+        if intent.get("destination") and intent["destination"] not in self.outputs:
+            return Result("That display isn't in your layout.", "cancel")
+        if not result:
+            if actuation.bound_action(intent) and not self.target.window:
+                return Result(
+                    "Look inside one i3 window, away from its edges.", "cancel"
+                )
+            return Result("No action. Try the command again.", "cancel")
+        return self.resolve(result)
+
+    def confirm(self, now):
+        if not self.pending or not self.target:
+            return Result("Nothing to confirm")
+        point = self.point(now)
+        target = self.target
+        action = self.pending[1]
+        if not point or point.screen != target.point.screen:
+            self.cancel()
+            return Result("Cancelled. Look back at the original target.", "cancel")
+        if (
+            actuation.bound_action(action)
+            and actuation.current_window(point) != target.window
+        ):
+            self.cancel()
+            return Result("Cancelled. The target window changed.", "cancel")
+        self.router.track(now, self.labels[point.screen.name])
+        result = self.router.feed(Event(now, "confirm"))
+        if not result:
+            return Result("Confirmation expired", "cancel")
+        return self.resolve(result)
+
+    def resolve(self, result):
+        pending = result["action"] == "confirm_required"
+        action = result["proposal"] if pending else result
+        name = action["action"]
+        target = self.target
+        description = actuation.describe(action, target.point, self.outputs)
+        if not self.enabled:
+            self.cancel()
+            return Result(description, "preview")
+        if actuation.bound_action(action) and not target.window:
+            self.cancel()
+            return Result("Look inside one i3 window, away from its edges.", "cancel")
+        if name == "point" and not target.point.precise:
+            self.cancel()
+            return Result("Use the precision lens to refine this point.", "cancel")
+        if (name == "close" and not self.options.allow_close) or (
+            name == "type" and not self.options.allow_typing
+        ):
+            self.cancel()
+            return Result(
+                "This action is locked. Review permissions in Settings.", "cancel"
+            )
+        if pending:
+            return Result(description, "confirm")
+        self.cancel()
+        actuation.execute(action, target.point, target.window, self.outputs, self.warp)
+        return Result(description, "done")

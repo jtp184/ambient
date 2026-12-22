@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-from ambient.gaze import GazeModel
+from bench.candidates.gaze import GazeModel
 
 
 def crops(d):

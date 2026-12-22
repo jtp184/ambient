@@ -102,7 +102,7 @@ def test_confirm(phrase):
 
 
 def test_platforms():
-    from ambient.platforms import LinuxPreview, MacStub
+    from bench.offline.platforms import LinuxPreview, MacStub
 
     action = dict(action="move", output="center", destination="left")
     assert LinuxPreview(dict(center="DP-1", left="DP-2")).plan(action) == [

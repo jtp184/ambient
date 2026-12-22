@@ -6,11 +6,11 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
 from piper_tts import PiperVoice, SynthesisConfig
 from scipy.signal import resample_poly
 
-from ambient.audio import SIZE, Endpoint, Silero
+from ambient.audio import SIZE
+from ambient.desktop.speech import endpoint
 from ambient.intent import parse
 from bench.commands import cases, decoder
 
@@ -36,15 +36,6 @@ def synthesize(voice, phrase):
         16000,
         voice.config.sample_rate,
     )
-
-
-def endpoint(d, preroll=15):
-    opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 1
-    session = ort.InferenceSession(
-        str(d / "vad.onnx"), opts, providers=["CPUExecutionProvider"]
-    )
-    return Endpoint(Silero(session), preroll=preroll)
 
 
 def frames(x):

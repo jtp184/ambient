@@ -2,11 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from ambient.calibration import calibrate
 from ambient.core import Event
-from ambient.replay import Session
+from bench.offline.calibration import calibrate
+from bench.offline.replay import Session
 
-BASE = Path("example.toml").read_text()
+BASE = Path("bench/examples/example.toml").read_text()
+STARTER = Path("bench/examples/profiles.toml").read_text()
 CUSTOM = (
     BASE
     + """
@@ -54,7 +55,7 @@ def test_controls():
 def test_calibrate_preserves_comments_and_preferences():
     result = calibrate(
         CUSTOM.replace("left=-25", "left=-20"),
-        Path("example-calibration.jsonl").read_text().splitlines(),
+        Path("bench/examples/example-calibration.jsonl").read_text().splitlines(),
     )
     assert result == CUSTOM
 
@@ -77,7 +78,7 @@ def test_invalid_setting(setting):
 
 
 def test_profile_isolation_and_precedence():
-    from ambient.config import STARTER, Config
+    from ambient.config import Config
 
     cfg = Config('default_profile="quiet"\n' + STARTER)
     r, _ = cfg.select(overrides=["gaze.samples=1", 'controls.triggers=["wake"]'])
@@ -193,7 +194,7 @@ def test_alias_conflicts(line):
 
 
 def test_quoted_edits_and_diff():
-    from ambient.config import STARTER, Config, change
+    from ambient.config import Config, change
 
     key = 'vocabulary.phrases."time for tea"'
     edit = key + '="pause"'
@@ -215,8 +216,7 @@ def test_quoted_edits_and_diff():
 
 
 def test_switch_clears_pending_and_retains_playback():
-    from ambient.config import STARTER
-    from ambient.replay import supervise
+    from bench.offline.replay import supervise
 
     with supervise(
         STARTER, "linux", profile="bench", overrides=["gaze.samples=1"]
@@ -265,7 +265,9 @@ def test_config_precedence(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("AMBIENT_CONFIG", raising=False)
     Path("example.toml").write_text(BASE)
-    assert locate() == Path("example.toml")
+    assert locate() == locate(
+        creating=True
+    )  # Never take preferences from the working directory.
     user = locate(creating=True)
     user.parent.mkdir()
     user.write_text(BASE)
@@ -280,7 +282,7 @@ def test_config_precedence(tmp_path, monkeypatch):
     [("whistle", False), ("hotkey", False), ("wake", True), ("open", True)],
 )
 def test_confirmation_follows_actual_source(source, confirm):
-    from ambient.config import STARTER, Config
+    from ambient.config import Config
 
     r = Config(STARTER).select("cautious", ["level=4", "gaze.samples=1"])[0]
     r.feed(Event(1, "yaw", "0"))
@@ -293,7 +295,7 @@ def test_confirmation_follows_actual_source(source, confirm):
 
 
 def test_restricted_agent_approval():
-    from ambient.config import STARTER, Config
+    from ambient.config import Config
 
     r = Config(STARTER).select("cautious", ["level=4"])[0]
     run(r, (0, "target", "agent"), (1, "approval", "pending"))

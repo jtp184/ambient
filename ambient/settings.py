@@ -55,8 +55,38 @@ class Feedback:
     target: str = "os"
 
 
-ACTIONS = ("move", "focus", "type", "close", "scroll", "pause", "play", "workspace")
+@dataclass(frozen=True)
+class Desktop:
+    camera: str = "auto"
+    microphone: str = "default"
+    resolution: str = "1920x1080"
+    frame_rate: int = 20
+    dwell_ms: int = 180
+    smoothing_ms: int = 80
+    show_marker: bool = True
+    whistle: bool = False
+    cues: bool = False
+    confirm_speech: bool = True
+    allow_typing: bool = False
+    allow_close: bool = False
+    shortcuts: bool = True
+    modifiers: str = "Ctrl+Alt"
+
+
+ACTIONS = (
+    "move",
+    "focus",
+    "point",
+    "type",
+    "close",
+    "scroll",
+    "pause",
+    "play",
+    "workspace",
+)
 CHOICES = {
+    "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
+    "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
     "rising": ("arm", "cancel", "ignore"),
     "falling": ("arm", "cancel", "ignore"),
     "voice": ("silent", "verbal"),
@@ -68,6 +98,9 @@ CHOICES = {
     "confirm_actions": ACTIONS,
 }
 LIMITS = {
+    "frame_rate": (10, 30),
+    "dwell_ms": (80, 1500),
+    "smoothing_ms": (0, 400),
     "hand_samples": (2, 30),
     "release_samples": (2, 30),
     "hand_gap_ms": (1, 1000),
@@ -105,6 +138,14 @@ def section(cls, values, path):
                     f"{path}{key} expects unique entries from {CHOICES[key]}"
                 )
             value = tuple(value)
+        elif key in ("camera", "microphone"):
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or not value.isprintable()
+                or len(value) > 512
+            ):
+                raise ValueError(f"{path}{key} expects a device name")
         elif kind is str and value not in CHOICES[key]:
             raise ValueError(f"{path}{key} expects one of {CHOICES[key]}")
         elif type(value) is not kind:
@@ -119,6 +160,7 @@ class Settings:
     timing: Timing = Timing()
     controls: Controls = Controls()
     feedback: Feedback = Feedback()
+    desktop: Desktop = Desktop()
 
     @classmethod
     def read(cls, data):
@@ -141,6 +183,8 @@ def reference():
                 allowed = f"{lo}..{hi}"
             elif field.type is bool:
                 allowed = "true or false"
+            elif field.name in ("camera", "microphone"):
+                allowed = "local device name"
             else:
                 allowed = ", ".join(CHOICES[field.name])
             yield f"{field.name} = {json.dumps(field.default)}  # {allowed}"

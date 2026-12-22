@@ -1,0 +1,129 @@
+"""Start, monitor and stop the local processes owned by one desktop window."""
+
+from .. import models
+from . import workers
+
+
+class Devices:
+    def __init__(self):
+        self.root = models.directory()
+        self.active = {}
+        self.camera = self.mic = None
+        self.level = 0.0
+        self.inputs = []
+        self.download = ""
+        self.progress = ""
+        self.scan()
+
+    def scan(self):
+        self.cameras = workers.cameras()
+        self.models = {}
+        for group in ("gaze", "voice", "hands"):
+            status = models.verify(self.root, models.GROUPS[group]).values()
+            self.models[group] = (
+                "mismatch"
+                if "mismatch" in status
+                else ("missing" if "missing" in status else "ready")
+            )
+
+    def start_camera(self, router):
+        if router.level < 2:
+            raise ValueError(
+                "Choose Watching or higher in Settings to start the camera."
+            )
+        workers.pick_camera(router.settings.desktop.camera, workers.cameras())
+        gestures = router.level >= 3 and router.settings.controls.gestures
+        hands = gestures and self.models["hands"] == "ready"
+        self.start("camera", workers.camera, self.root, router.settings, hands)
+
+    def start_mic(self, settings):
+        if not self.camera:
+            raise ValueError("Start your camera first.")
+        whistle = settings.desktop.whistle and "whistle" in settings.controls.triggers
+        self.start("mic", workers.mic, self.root, settings, whistle)
+
+    def start(self, channel, target, *args):
+        if channel not in self.active:
+            self.active[channel] = workers.Worker(target, *args)
+
+    def fetch(self, group):
+        if self.download:
+            raise ValueError("Finish the current download first.")
+        self.start("models", workers.fetch, self.root, group)
+        self.download = group
+        self.progress = "Connecting…"
+
+    def send(self, channel, message):
+        if worker := self.active.get(channel):
+            worker.send(message)
+
+    def stop(self, channel):
+        if channel == "camera":
+            self.stop("mic")
+            self.camera = None
+        if channel == "mic":
+            self.mic = None
+            self.level = 0.0
+        if channel == "models":
+            self.download = self.progress = ""
+        if worker := self.active.pop(channel, None):
+            worker.close()
+
+    def close(self):
+        for channel in list(self.active):
+            self.stop(channel)
+
+    def events(self):
+        for channel, worker in list(self.active.items()):
+            if self.active.get(channel) != worker:
+                continue
+            timeout = {
+                "models": 90000,
+                "camera": 2500 if self.camera else 20000,
+                "mic": 3000 if self.mic else 20000,
+            }.get(channel, 10000)
+            try:
+                for msg in worker.events(timeout):
+                    kind, *data = msg
+                    if kind == "camera":
+                        self.camera = tuple(data)
+                    elif kind == "microphone":
+                        self.mic = data[0]
+                    elif kind == "inputs":
+                        self.inputs = list(dict.fromkeys(data[0]))
+                        self.stop(channel)
+                    elif kind == "level":
+                        self.level = data[0]
+                    elif kind == "progress":
+                        done, total = data
+                        self.progress = f"{done / 1e6:.1f} MB" + (
+                            f" of {total / 1e6:.1f} MB" if total else ""
+                        )
+                    elif kind == "installed":
+                        self.stop(channel)
+                        self.scan()
+                    yield kind, data
+                    if self.active.get(channel) != worker:
+                        break
+            except (RuntimeError, OSError) as exc:
+                self.stop(channel)
+                yield "failure", (channel, str(exc))
+
+    def summary(self):
+        return {
+            "models": self.models,
+            "directory": str(self.root),
+            "cameras": self.cameras,
+            "microphones": self.inputs,
+            "searching": "inputs" in self.active,
+            "download": self.download,
+            "progress": self.progress,
+            "camera": "on"
+            if self.camera
+            else "starting"
+            if "camera" in self.active
+            else "off",
+            "resolution": f"{self.camera[1]} × {self.camera[2]}" if self.camera else "",
+            "mic": "on" if self.mic else "starting" if "mic" in self.active else "off",
+            "micName": self.mic or "",
+        }

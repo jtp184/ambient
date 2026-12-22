@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from ambient.gaze import angle
+from bench.candidates.gaze import angle
 
 
 def test_angle_softmax():

@@ -1,4 +1,4 @@
-from ambient.objects import Detection, identify
+from bench.candidates.objects import Detection, identify
 
 
 def test_identify():

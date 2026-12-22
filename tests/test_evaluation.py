@@ -1,8 +1,9 @@
 import json
 import subprocess
+import sys
 from pathlib import Path
 
-from ambient.evaluation import Evaluation
+from bench.offline.evaluation import Evaluation
 
 
 def test_counts_do_not_leak_payloads():
@@ -30,10 +31,19 @@ def test_counts_do_not_leak_payloads():
 
 
 def test_strict_cli():
-    text = Path("example-scored.jsonl").read_text()
+    text = Path("bench/examples/example-scored.jsonl").read_text()
     for extra, expected in [([], 0), (["--set", "controls.triggers=[]"], 1)]:
         result = subprocess.run(
-            ["ambient", "evaluate", "--strict", "--config", "example.toml", *extra],
+            [
+                sys.executable,
+                "-m",
+                "bench",
+                "evaluate",
+                "--strict",
+                "--config",
+                "bench/examples/example.toml",
+                *extra,
+            ],
             check=False,
             input=text,
             text=True,
@@ -53,7 +63,15 @@ def test_issues_are_opt_in_and_redacted():
     ]
     for flags in ([], ["--issues"]):
         result = subprocess.run(
-            ["ambient", "evaluate", "--config", "example.toml", *flags],
+            [
+                sys.executable,
+                "-m",
+                "bench",
+                "evaluate",
+                "--config",
+                "bench/examples/example.toml",
+                *flags,
+            ],
             input="\n".join(map(json.dumps, events)),
             text=True,
             capture_output=True,
@@ -67,13 +85,15 @@ def test_issues_are_opt_in_and_redacted():
 def test_score_files_independently_and_keep_going_after_mismatch(tmp_path):
     first = tmp_path / "first.jsonl"
     first.write_text('{"ms":100,"kind":"hotkey","expect":{"action":"focus"}}\n')
-    second = Path("example-scored.jsonl")
+    second = Path("bench/examples/example-scored.jsonl")
     result = subprocess.run(
         [
-            "ambient",
+            sys.executable,
+            "-m",
+            "bench",
             "evaluate",
             "--config",
-            "example.toml",
+            "bench/examples/example.toml",
             "--strict",
             "--issues",
             first,
@@ -95,7 +115,15 @@ def test_bad_label_reports_file_and_line(tmp_path):
     source = tmp_path / "bad.jsonl"
     source.write_text('{"ms":0,"kind":"input","expect":false}\n')
     result = subprocess.run(
-        ["ambient", "evaluate", "--config", "example.toml", source],
+        [
+            sys.executable,
+            "-m",
+            "bench",
+            "evaluate",
+            "--config",
+            "bench/examples/example.toml",
+            source,
+        ],
         check=False,
         text=True,
         capture_output=True,
@@ -108,12 +136,14 @@ def test_bad_label_reports_file_and_line(tmp_path):
 def test_confirmation_fixture():
     result = subprocess.run(
         [
-            "ambient",
+            sys.executable,
+            "-m",
+            "bench",
             "evaluate",
             "--strict",
             "--config",
-            "example.toml",
-            "example-confirmation.jsonl",
+            "bench/examples/example.toml",
+            "bench/examples/example-confirmation.jsonl",
         ],
         check=True,
         text=True,

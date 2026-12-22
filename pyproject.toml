@@ -1,21 +1,47 @@
 [project]
-name="ambient-local"
-version="0.1.0"
-description="Local CPU experiments for attention-aware desktop control"
-readme="README.md"
-requires-python=">=3.11"
-dependencies=["tomlkit>=0.13","pyzmq>=25","numpy>=1.26"]
+name = "ambient-local"
+version = "0.2.0"
+description = "Local camera gaze and voice control for the Linux desktop"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "tomlkit>=0.13",
+    "numpy>=1.26",
+    "PySide6-Essentials>=6.8,<7",
+    "mediapipe==1.5.0",
+    "sounddevice>=0.5",
+    "soxr>=0.5",
+    "python-xlib>=0.33",
+    "onnxruntime==1.32.0",
+    "sherpa-onnx==2.0.4",
+]
+
 [project.scripts]
-ambient="ambient.cli:main"
-ambient-emit="ambient.cli:emit"
+ambient = "ambient.cli:main"
+
 [project.optional-dependencies]
-test=["pytest>=8"]
-bench=["livekit-wakeword==2.2.0","mediapipe==1.5.0","onnxruntime==1.32.0","openwakeword==0.4.0","vosk==0.3.45","piper-tts==1.9.2","zxing-cpp==3.2.2","sherpa-onnx==2.0.4","scipy","pillow","pytest"]
+test = ["pytest>=8", "pyzmq>=25"]
+bench = [
+    "pyzmq>=25",
+    "livekit-wakeword==2.2.0",
+    "openwakeword==0.4.0",
+    "vosk==0.3.45",
+    "piper-tts==1.9.2",
+    "zxing-cpp==3.2.2",
+    "scipy",
+    "pillow",
+    "pytest",
+]
+
 [build-system]
-requires=["setuptools>=68"]
-build-backend="setuptools.build_meta"
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [tool.setuptools]
-packages=["ambient"]
+packages = ["ambient", "ambient.desktop"]
+
+[tool.setuptools.package-data]
+ambient = ["assets.json", "ui/*.qml", "ui/*.svg", "ui/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

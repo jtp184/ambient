@@ -1,0 +1,349 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import "Style.js" as S
+
+ApplicationWindow {
+    id: root
+    objectName: "main"
+    visible: true
+    title: "Ambient"
+    color: S.base
+    minimumWidth: 700
+    minimumHeight: 530
+    width: Math.min(1112, Screen.desktopAvailableWidth - 52)
+    height: Math.min(776, Screen.desktopAvailableHeight - 52)
+    property string page: "Workspace"
+    readonly property var pages: ["Workspace", "Calibration", "Commands", "Settings"]
+    readonly property bool narrow: width < 910
+    readonly property var prefs: desk.state
+    readonly property var live: desk.live
+    readonly property var msg: desk.message
+    readonly property bool camera: prefs.camera === "on"
+    readonly property bool voice: prefs.mic === "on"
+    readonly property bool busy: prefs.camera === "starting"
+    readonly property bool activeCapture: camera || busy || prefs.mic !== "off"
+    readonly property bool calibrating: desk.guideState.active
+    readonly property string modifier: prefs.options.modifiers
+    property int settingsIndex: 0
+    font.family: S.font
+    font.pixelSize: 14
+
+    function go(section) {
+        if (page === "Calibration" && section !== page && prefs.mirror) desk.action("mirror")
+        page = section
+    }
+    function settings(index) {
+        settingsIndex = index
+        go("Settings")
+    }
+    function shortKey(action) {
+        return !prefs.options.shortcuts || prefs.conflicts.includes(action)
+            ? "ambient control " + action : S.key(prefs.shortcuts[action])
+    }
+    function cameraAction() {
+        if (prefs.camera !== "off") desk.action("stop")
+        else if (!prefs.layoutOK) settings(0)
+        else if (prefs.models.gaze === "missing") desk.action("get-gaze")
+        else if (prefs.models.gaze === "mismatch" || prefs.level < 2) settings(0)
+        else if (!prefs.cameras.length) desk.action("refresh")
+        else desk.action("camera")
+    }
+    function voiceAction() {
+        if (prefs.mic !== "off") desk.action("mic")
+        else if (prefs.models.voice === "missing") desk.action("get-voice")
+        else if (prefs.models.voice === "mismatch") settings(0)
+        else desk.action("mic")
+    }
+    Connections {
+        target: desk
+        function onNavigate(section) { root.go(section) }
+    }
+    onClosing: Qt.quit()
+    Shortcut {
+        sequence: "Escape"
+        enabled: !consent.visible
+        onActivated: {
+            if (root.calibrating || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
+            else desk.action("dismiss")
+        }
+    }
+    Timer {
+        interval: 3500
+        running: root.visible && !root.activeCapture && !root.prefs.cameras.length
+        repeat: true
+        onTriggered: desk.detectCameras()
+    }
+
+    Rectangle {
+        id: rail
+        width: root.narrow ? 74 : 202
+        anchors.top: parent.top; anchors.bottom: parent.bottom
+        color: S.rail
+        Rectangle { width: 1; height: parent.height; color: S.divider; anchors.right: parent.right }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: root.narrow ? 11 : 15
+            anchors.topMargin: 27
+            anchors.bottomMargin: 23
+            spacing: 6
+            RowLayout {
+                Layout.leftMargin: root.narrow ? 8 : 9
+                Layout.bottomMargin: 34
+                spacing: 10
+                Image { source: "ambient.svg"; sourceSize: Qt.size(72, 72); Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
+                Copy { visible: !root.narrow; text: "Ambient"; strong: true; size: 22; font.letterSpacing: -0.5 }
+            }
+            Repeater {
+                model: root.pages
+                delegate: Button {
+                    id: nav
+                    required property string modelData
+                    readonly property bool here: root.page === modelData
+                    objectName: "nav" + modelData
+                    Accessible.name: modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 44
+                    hoverEnabled: true
+                    background: Rectangle {
+                        color: nav.here ? S.wash : nav.hovered ? S.raised : "transparent"
+                        radius: 10
+                        border.color: nav.visualFocus ? S.accent : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: 12
+                        Item { Layout.preferredWidth: root.narrow ? 0 : 1 }
+                        Glyph { name: nav.modelData; width: 19; color: nav.here ? S.accent : S.sub }
+                        Copy { visible: !root.narrow; Layout.fillWidth: true; text: nav.modelData; color: nav.here ? S.accent : S.sub; strong: nav.here }
+                        Item { visible: root.narrow; Layout.fillWidth: true }
+                    }
+                    ToolTip.visible: root.narrow && hovered
+                    ToolTip.text: modelData
+                    onClicked: root.go(modelData)
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+            }
+            Item { Layout.fillHeight: true }
+            ColumnLayout {
+                visible: !root.narrow
+                Layout.fillWidth: true
+                Layout.leftMargin: 6; Layout.rightMargin: 7
+                spacing: 10
+                Copy { size: 12; strong: true; color: S.dim; text: "Profile" }
+                Picker {
+                    id: profile
+                    objectName: "profile"
+                    Layout.fillWidth: true
+                    Accessible.name: "Profile"
+                    model: root.prefs.profiles.map(S.label)
+                    currentIndex: root.prefs.profiles.indexOf(root.prefs.profile)
+                    onActivated: index => {
+                        if (root.prefs.profiles[index] !== root.prefs.profile) desk.profile(root.prefs.profiles[index], false)
+                    }
+                }
+                RowLayout {
+                    Layout.topMargin: 13
+                    spacing: 8
+                    Glyph { name: "shield"; width: 16; color: S.dim }
+                    Copy { text: "Local processing"; color: S.dim; size: 12 }
+                }
+            }
+            ActionButton {
+                visible: root.narrow
+                Layout.alignment: Qt.AlignHCenter
+                glyph: "profile"; help: "Profile settings"; quiet: true
+                onClicked: root.settings(3)
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.left: rail.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: footer.top
+        anchors.leftMargin: root.narrow ? 22 : 34
+        anchors.rightMargin: anchors.leftMargin
+        anchors.topMargin: root.height < 650 ? 16 : 26
+        anchors.bottomMargin: 18
+        spacing: root.height < 650 ? 14 : 22
+
+        RowLayout {
+            Layout.fillWidth: true
+            Copy {
+                Layout.fillWidth: true
+                text: root.page
+                size: 27; strong: true; font.letterSpacing: -0.6
+            }
+            Rectangle {
+                implicitWidth: modes.implicitWidth + 8
+                implicitHeight: 42; color: S.rail; radius: 12
+                border.color: S.divider
+                RowLayout {
+                    id: modes
+                    anchors.centerIn: parent
+                    spacing: 1
+                    ActionButton {
+                        objectName: "preview"
+                        small: true; quiet: true; selected: !root.prefs.control
+                        glyph: "eye"; text: "Preview"
+                        onClicked: if (root.prefs.control) desk.action("preview")
+                    }
+                    ActionButton {
+                        objectName: "control"
+                        small: true; quiet: true; selected: root.prefs.control
+                        glyph: root.prefs.canEnable ? "point" : "lock"; text: "Control"
+                        help: root.prefs.canEnable ? "Use calibrated targets for desktop actions" : "Requires a checked calibration on X11"
+                        onClicked: {
+                            if (root.prefs.control) return
+                            if (root.prefs.canEnable) consent.open()
+                            else root.go("Calibration")
+                        }
+                    }
+                }
+            }
+        }
+        StackLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            currentIndex: root.pages.indexOf(root.page)
+            Workspace { shell: root }
+            Calibration { shell: root }
+            Commands { shell: root }
+            SettingsPage { shell: root }
+        }
+    }
+
+    Rectangle {
+        id: footer
+        color: S.rail
+        height: 66
+        anchors.bottom: parent.bottom; anchors.left: rail.right; anchors.right: parent.right
+        Rectangle { color: S.divider; width: parent.width; height: 1 }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: root.narrow ? 16 : 27
+            anchors.rightMargin: root.narrow ? 20 : 32
+            spacing: 12
+            ActionButton {
+                objectName: "cameraDock"
+                glyph: "camera"; small: true; quiet: true
+                tint: root.camera ? S.accent : S.sub
+                text: root.camera ? "Camera on" : root.busy ? "Starting…" : "Camera off"
+                help: root.activeCapture ? "Stop camera and microphone" : "Set up or start the camera"
+                onClicked: root.cameraAction()
+            }
+            Rectangle { width: 1; height: 18; color: S.line }
+            ActionButton {
+                objectName: "micDock"
+                glyph: root.live.listening ? "voice" : "mic"; small: true; quiet: true
+                tint: root.voice ? S.accent : S.sub
+                text: root.voice ? "Mic on" : root.prefs.mic === "starting" ? "Loading…" : "Mic off"
+                help: root.voice ? "Stop microphone" : "Set up voice commands"
+                onClicked: if (root.camera) root.voiceAction(); else root.settings(0)
+            }
+            Row {
+                visible: root.voice
+                spacing: 3
+                Repeater {
+                    model: 7
+                    Rectangle {
+                        required property int index
+                        width: 3; height: 7 + index * 1.6; y: (18-height)/2; radius: 1.5
+                        color: root.live.level * 7 > index + 0.05 ? S.accent : S.line
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true }
+            Copy {
+                visible: !root.activeCapture && !root.narrow
+                text: "No sensors active"
+                color: S.dim; size: 13
+            }
+            ActionButton {
+                objectName: "stop"
+                visible: root.activeCapture
+                glyph: "stop"; text: "Stop all"; small: true
+                danger: true
+                help: root.shortKey("stop")
+                onClicked: desk.action("stop")
+            }
+            ActionButton {
+                visible: root.live.confirm || root.live.armed || root.live.listening
+                quiet: true; text: "Cancel"; small: true
+                onClicked: desk.action("cancel")
+            }
+        }
+    }
+
+    Rectangle {
+        id: toast
+        z: 3
+        visible: root.msg.text.length > 0 && !root.calibrating
+        anchors.horizontalCenter: footer.horizontalCenter
+        anchors.bottom: footer.top
+        anchors.bottomMargin: 9
+        width: Math.min(footer.width - 48, toastRow.implicitWidth + 30)
+        height: toastRow.implicitHeight + 18
+        radius: 12
+        property color ink: root.msg.kind === "error" ? S.red : root.msg.kind === "confirm" ? S.amber : S.accent
+        color: S.raised; border.color: Qt.alpha(ink, 0.45)
+        RowLayout {
+            id: toastRow
+            width: parent.width - 26
+            anchors.centerIn: parent
+            spacing: 10
+            Glyph { name: root.msg.kind === "done" ? "check" : "info"; color: toast.ink; width: 19 }
+            Copy {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
+                text: (root.msg.kind === "preview" ? "Preview  ·  " : "") + root.msg.text
+            }
+            ActionButton {
+                visible: root.live.confirm; small: true
+                text: "Confirm  " + root.live.remaining + "s"
+                onClicked: desk.action("confirm")
+            }
+            ActionButton {
+                glyph: "close"; small: true; quiet: true; help: root.live.confirm ? "Cancel action" : "Dismiss"
+                onClicked: desk.action(root.live.confirm ? "cancel" : "dismiss")
+            }
+        }
+    }
+
+    Popup {
+        id: consent
+        objectName: "consent"
+        modal: true; focus: true
+        width: Math.min(456, root.width - 50)
+        padding: 26
+        anchors.centerIn: Overlay.overlay
+        background: Rectangle { color: S.surface; border.color: S.line; radius: 16 }
+        Overlay.modal: Rectangle { color: "#9804070a" }
+        contentItem: ColumnLayout {
+            spacing: 14
+            Copy { size: 21; strong: true; text: "Enable desktop control?" }
+            Copy {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
+                text: "Shortcuts can move your pointer or focus a window at your gaze. "
+                      + (root.prefs.options.confirm_speech ? "Spoken actions need confirmation. " : "Hotkey voice commands can run immediately. ")
+                      + "Looking alone never takes an action."
+            }
+            Copy {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                color: S.accent
+                text: "Use Stop all or " + root.shortKey("stop") + " to end the session."
+            }
+            RowLayout {
+                Layout.topMargin: 10
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "Stay in preview"; quiet: true; onClicked: consent.close() }
+                ActionButton {
+                    objectName: "allowControl"
+                    text: "Enable control"; primary: true
+                    onClicked: { consent.close(); desk.action("control") }
+                }
+            }
+        }
+    }
+    Overlays { shell: root }
+}

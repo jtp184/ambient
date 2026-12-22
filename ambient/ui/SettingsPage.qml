@@ -1,0 +1,328 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+import "Style.js" as S
+
+ColumnLayout {
+    id: root
+    required property var shell
+    readonly property var prefs: shell.prefs
+    readonly property var opts: prefs.options
+    readonly property int tab: shell.settingsIndex
+    readonly property var camIds: ["auto"].concat(prefs.cameras.map(d => d.id))
+    readonly property var micNames: ["default"].concat(prefs.microphones.filter(n => n !== "default"))
+    readonly property var sourceNames: prefs.screens.map(s => S.label(s.label) + "   ·   " + s.name)
+    readonly property var levelNames: ["Off", "Listening", "Watching", "Attentive", "Hyper"]
+    spacing: 16
+
+    Tabs {
+        names: ["Devices", "Tracking", "Actions", "Profiles"]
+        index: root.tab
+        onChoose: i => root.shell.settingsIndex = i
+    }
+    PageScroll {
+        visible: root.tab === 0
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+
+        Section {
+            heading: "Inputs"
+            description: "Device changes stop the affected input. Start it again when you’re ready."
+            gap: 18
+            OptionRow {
+                title: "Camera"
+                detail: root.prefs.cameras.length ? "Choose the camera facing your desk." : "Connect a camera and refresh."
+                glyph: "camera"
+                Picker {
+                    objectName: "cameraInput"
+                    Accessible.name: "Camera"
+                    Layout.preferredWidth: Math.min(285, root.width * 0.39)
+                    model: ["Automatic"].concat(root.prefs.cameras.map(d => d.label))
+                    currentIndex: root.camIds.indexOf(root.opts.camera)
+                    displayText: currentIndex < 0 ? "Disconnected camera" : currentText
+                    onActivated: i => desk.edit("desktop.camera", root.camIds[i])
+                }
+                ActionButton { glyph: "refresh"; help: "Refresh cameras"; quiet: true; small: true; onClicked: desk.action("refresh") }
+            }
+            OptionRow {
+                title: "Capture size"
+                detail: root.shell.camera ? "Receiving " + root.prefs.resolution + " at " + root.shell.live.fps + " fps" : "The camera chooses the closest supported size."
+                Picker {
+                    objectName: "resolution"
+                    Accessible.name: "Capture size"
+                    model: root.prefs.resolutions.map(s => s.replace("x"," × "))
+                    currentIndex: root.prefs.resolutions.indexOf(root.opts.resolution)
+                    onActivated: i => desk.edit("desktop.resolution", root.prefs.resolutions[i])
+                }
+            }
+            ScaleRow {
+                title: "Tracking rate"
+                detail: "Lower the rate to use less CPU."
+                key: "desktop.frame_rate"; low: 10; high: 30; step: 1
+                current: root.opts.frame_rate; suffix: " fps"
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
+            OptionRow {
+                title: "Microphone"
+                detail: root.shell.voice ? root.prefs.micName : "Refresh to list available inputs."
+                glyph: "mic"
+                Picker {
+                    objectName: "microphoneInput"
+                    Accessible.name: "Microphone"
+                    Layout.preferredWidth: Math.min(285, root.width * 0.39)
+                    model: ["System default"].concat(root.micNames.slice(1))
+                    currentIndex: root.micNames.indexOf(root.opts.microphone)
+                    displayText: currentIndex < 0 ? root.opts.microphone : currentText
+                    onActivated: i => desk.edit("desktop.microphone", root.micNames[i])
+                }
+                ActionButton {
+                    objectName: "refreshMic"
+                    glyph: "refresh"; help: "Refresh microphones"; enabled: !root.prefs.searching
+                    quiet: true; small: true; onClicked: desk.action("inputs")
+                }
+            }
+        }
+        Section {
+            heading: "Local models"
+            description: "Downloads go to " + root.prefs.directory + ". Each file is verified before use."
+            gap: 16
+            Repeater {
+                model: [
+                    ["gaze","Eye tracking", "MediaPipe Face Landmarker", "3.8 MB", "eye"],
+                    ["voice","English voice control","Silero and Moonshine Base · optional", "289 MB", "voice"],
+                    ["hands","Open palm to cancel","MediaPipe Gesture Recognizer · optional", "8.4 MB", "stop"]
+                ]
+                OptionRow {
+                    required property var modelData
+                    readonly property string group: modelData[0]
+                    readonly property string status: root.prefs.models[group]
+                    readonly property bool fetching: group === root.prefs.download
+                    title: modelData[1]
+                    glyph: modelData[4]
+                    detail: fetching ? root.prefs.progress : status === "mismatch" ?
+                        "File mismatch. Move the changed file out of the model folder and refresh." : modelData[2]
+                    RowLayout {
+                        visible: status === "ready"
+                        Glyph { name: "check"; color: S.accent; width: 16 }
+                        Copy { text: "Ready"; color: S.accent; size: 13; strong: true }
+                    }
+                    ActionButton {
+                        objectName: "model-" + group
+                        visible: status !== "ready"
+                        enabled: !root.prefs.download || fetching
+                        text: fetching ? "Cancel" : status === "mismatch" ? "Refresh" : "Get " + modelData[3]
+                        glyph: fetching ? "close" : status === "mismatch" ? "refresh" : "download"
+                        small: true
+                        onClicked: desk.action(fetching ? "cancel-download" : status === "mismatch" ? "refresh" : "get-" + group)
+                    }
+                }
+            }
+        }
+        Section {
+            heading: "Displays"
+            description: root.prefs.layoutOK ? "Ordered from left to right. Add spoken nicknames in Commands." : "The connected displays differ from your saved configuration."
+            Repeater {
+                model: root.prefs.screens
+                OptionRow {
+                    required property var modelData
+                    title: S.label(modelData.label)
+                    glyph: "display"
+                    Copy { text: modelData.name + "   ·   " + modelData.width + " × " + modelData.height; color: S.sub }
+                }
+            }
+            ActionButton { visible: !root.prefs.layoutOK; text: "Use this layout"; onClicked: desk.action("layout") }
+        }
+    }
+
+    PageScroll {
+        visible: root.tab === 1
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        Section {
+            heading: "Gaze response"
+            description: "Adjust how quickly a look settles. A steady look identifies the target. It never clicks."
+            gap: 21
+            OptionRow {
+                title: "Show gaze marker"
+                detail: "A small ring follows your gaze across displays."
+                Toggle {
+                    objectName: "markerToggle"; Accessible.name: "Show gaze marker"
+                    checked: root.opts.show_marker
+                    onToggled: desk.edit("desktop.show_marker", checked)
+                }
+            }
+            ScaleRow {
+                title: "Hold time"
+                detail: "Increase this if glances settle too quickly."
+                key: "desktop.dwell_ms"; low: 80; high: 1500; step: 20
+                current: root.opts.dwell_ms
+            }
+            ScaleRow {
+                title: "Smoothing"
+                detail: "More smoothing reduces jitter but adds delay."
+                key: "desktop.smoothing_ms"; low: 0; high: 400; step: 10
+                current: root.opts.smoothing_ms
+            }
+            ActionButton {
+                text: "Review calibration"; quiet: true; glyph: "Calibration"; small: true; tint: S.accent
+                onClicked: root.shell.go("Calibration")
+            }
+        }
+        Section {
+            heading: "Attention"
+            gap: 19
+            OptionRow {
+                title: "Attention level"
+                detail: "Watching tracks your gaze. Attentive adds hand input. Voice always requires arming."
+                Picker {
+                    objectName: "level"
+                    Accessible.name: "Attention level"
+                    model: ["Off", "Watching", "Attentive"]
+                    currentIndex: root.prefs.level < 2 ? 0 : Math.min(2, root.prefs.level - 1)
+                    displayText: root.levelNames[root.prefs.level]
+                    onActivated: index => desk.edit("level", [0, 2, 3][index])
+                }
+            }
+            OptionRow {
+                title: "Open palm to cancel"
+                detail: root.prefs.level < 3 ? "Choose Attentive to use the hand model." :
+                        root.prefs.models.hands !== "ready" ? "Get the hand model in Devices and restart the camera." : "Hold up your palm to dismiss a request."
+                Toggle {
+                    Accessible.name: "Open palm to cancel"
+                    enabled: root.prefs.level >= 3 && root.prefs.models.hands === "ready"
+                    checked: enabled && root.prefs.gestures
+                    onToggled: desk.edit("controls.gestures", checked)
+                }
+            }
+        }
+    }
+
+    PageScroll {
+        visible: root.tab === 2
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        Section {
+            heading: "Voice behavior"
+            description: "Ambient listens for one command at a time. Turn on the microphone in the bottom bar when you want voice control."
+            gap: 18
+            OptionRow {
+                title: "Confirm spoken commands"
+                detail: "Ask before acting on hotkey speech. Your other confirmation rules still apply."
+                Toggle {
+                    objectName: "speechConfirm"; Accessible.name: "Confirm spoken commands"
+                    checked: root.opts.confirm_speech
+                    onToggled: desk.edit("desktop.confirm_speech", checked)
+                }
+            }
+            OptionRow {
+                title: "Whistle activation"
+                detail: root.prefs.triggers.includes("whistle") ? "With the mic on, a rising whistle arms and a falling whistle cancels by default. Always asks for confirmation." : "Whistles are disabled in this profile."
+                Toggle {
+                    objectName: "whistle"; Accessible.name: "Whistle activation"
+                    enabled: root.prefs.triggers.includes("whistle")
+                    checked: enabled && root.opts.whistle
+                    onToggled: desk.edit("desktop.whistle", checked)
+                }
+            }
+            ScaleRow {
+                title: "Time to start speaking"
+                key: "timing.arm_ms"; low: 500; high: Math.max(6000, current); step: 250
+                current: root.prefs.timing.arm_ms
+            }
+            ScaleRow {
+                title: "Time to confirm"
+                key: "timing.confirm_ms"; low: 1000; high: Math.max(10000, current); step: 500
+                current: root.prefs.timing.confirm_ms
+            }
+            OptionRow {
+                title: "Sound cues"
+                detail: "Play a short tone for confirmations, cancellations and completed actions."
+                Toggle {
+                    Accessible.name: "Sound cues"; checked: root.opts.cues
+                    onToggled: desk.edit("desktop.cues", checked)
+                }
+            }
+        }
+        Section {
+            heading: "Sensitive actions"
+            description: "These permissions start off. Both actions require a fresh look at the original window and explicit confirmation."
+            OptionRow {
+                title: "Allow closing windows"
+                detail: "A confirmed close can discard unsaved work."
+                Toggle {
+                    objectName: "allowClose"; Accessible.name: "Allow closing windows"
+                    checked: root.opts.allow_close
+                    onToggled: desk.edit("desktop.allow_close", checked)
+                }
+            }
+            OptionRow {
+                title: "Allow typing"
+                detail: "Send printable English text to a specific X11 window via xdotool. Some apps ignore synthetic input."
+                Toggle {
+                    objectName: "allowTyping"; Accessible.name: "Allow typing"
+                    checked: root.opts.allow_typing
+                    onToggled: desk.edit("desktop.allow_typing", checked)
+                }
+            }
+        }
+        Section {
+            heading: "Desktop integration"
+            Repeater {
+                model: [["i3-msg", "Window focus and moves"], ["xdotool", "Scroll and text"], ["playerctl","Media playback"]]
+                OptionRow {
+                    required property var modelData
+                    title: modelData[1]
+                    Copy { text: modelData[0] + (root.prefs.tools[modelData[0]] ? " available" : " missing"); color: root.prefs.tools[modelData[0]] ? S.accent : S.amber }
+                }
+            }
+        }
+    }
+    PageScroll {
+        visible: root.tab === 3
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        Section {
+            heading: "Profiles"
+            description: "Changes save automatically to the selected profile. New profiles inherit Base. Switching profiles stops both inputs."
+            Repeater {
+                model: root.prefs.profiles
+                OptionRow {
+                    required property string modelData
+                    title: S.label(modelData)
+                    detail: modelData === root.prefs.defaultProfile ? "Starts with Ambient" : ""
+                    glyph: root.prefs.profile === modelData ? "check" : "profile"
+                    ActionButton {
+                        text: root.prefs.profile === modelData ? "Selected" : "Use profile"
+                        small: true; enabled: root.prefs.profile !== modelData
+                        onClicked: desk.profile(modelData,false)
+                    }
+                    ActionButton {
+                        visible: root.prefs.profile === modelData && root.prefs.defaultProfile !== modelData
+                        text: "Make default"; small: true; onClicked: desk.action("default")
+                    }
+                }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 12
+                Field {
+                    id: nameInput; objectName: "profileName"
+                    Accessible.name: "New profile name"
+                    placeholderText: "New profile name"
+                    Layout.fillWidth: true; maximumLength: 32
+                    onAccepted: if (create.enabled) create.clicked()
+                }
+                ActionButton {
+                    id: create; objectName: "createProfile"
+                    glyph: "plus"; text: "Create profile"
+                    enabled: nameInput.text.trim().length > 0
+                    onClicked: {
+                        desk.profile(nameInput.text,true)
+                        if (root.prefs.profile === nameInput.text) nameInput.clear()
+                    }
+                }
+            }
+        }
+        Section {
+            heading: "Personal configuration"
+            description: root.prefs.path
+            ActionButton { text: "Copy path"; small: true; glyph: "copy"; onClicked: desk.action("copy-path") }
+        }
+    }
+}

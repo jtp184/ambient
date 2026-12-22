@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import numpy as np
 import pytest
 
-from ambient.vision import FramePool
+from bench.candidates.vision import FramePool
 
 
 @contextmanager

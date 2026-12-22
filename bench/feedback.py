@@ -8,8 +8,8 @@ from piper_tts import PiperVoice
 from scipy.signal import resample_poly
 
 from ambient.core import Event, Router
-from ambient.feedback import stream_notice
 from bench.commands import decoder
+from bench.offline.feedback import stream_notice
 
 
 def trial(directory):

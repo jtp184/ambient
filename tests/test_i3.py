@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from ambient.core import Event
-from ambient.replay import Session
+from bench.offline.replay import Session
 
 
 def output(name, token):
@@ -20,7 +20,7 @@ def tree(ms, *nodes):
 
 
 def test_swap_and_stale_selection():
-    s = Session(Path("example.toml").read_text(), "linux")
+    s = Session(Path("bench/examples/example.toml").read_text(), "linux")
     s.process(tree(0, output("DP-1", 1), output("DP-2", 2)))
     assert s.router.windows == dict(left=1, center=2, right=None)
     for t in (1, 81, 161):
@@ -40,7 +40,7 @@ def test_swap_and_stale_selection():
 
 
 def test_snapshot_validation():
-    s = Session(Path("example.toml").read_text(), "linux")
+    s = Session(Path("bench/examples/example.toml").read_text(), "linux")
     s.process(tree(1, output("DP-1", 1)))
     with pytest.raises(ValueError):
         s.process(tree(2, output("DP-1", 2), output("DP-2", 2)))

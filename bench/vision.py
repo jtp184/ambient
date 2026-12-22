@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from ambient.vision import FramePool
+from bench.candidates.vision import FramePool
 
 
 @contextmanager

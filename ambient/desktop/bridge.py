@@ -1,0 +1,808 @@
+"""The Qt session boundary. The camera, microphone and action consent start off."""
+
+import json
+import shutil
+from collections import deque
+from dataclasses import asdict
+
+from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtGui import QCursor, QGuiApplication
+
+from ..feedback import tone
+from ..settings import CHOICES
+from . import displays, workers
+from .controls import KEYS, Shortcuts
+from .devices import Devices
+from .preferences import Preferences, calibration_path, load_map, store_map
+from .session import Lens, Result, Session
+from .tracking import Guide, Tracker
+from .workers import now_ms
+
+ERRORS = (OSError, ValueError, TypeError, RuntimeError, KeyError)
+
+
+class Bridge(QObject):
+    stateChanged = Signal()
+    liveChanged = Signal()
+    guideChanged = Signal()
+    messageChanged = Signal()
+    navigate = Signal(str)
+
+    def __init__(self, path, profile, images):
+        super().__init__()
+        self.images = images
+        self.screens = displays.screens()
+        self.prefs = Preferences(path, self.screens, profile)
+        self.devices = Devices()
+        self.window = self.keys = None
+        self.map_path = self.model = self.tracker = None
+        self.guide = self.proposal = self.lens = None
+        self.report = {}
+        self.lens_until = self.hush_until = self.ignore_until = 0
+        self.mirror = self.capturing = False
+        self._live = {}
+        self._message = {"kind": "", "text": ""}
+        self.message_until = 0
+        self.frame_times = deque(maxlen=30)
+        self.reason = ""
+        self.session = self.new_session()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.pump)
+        self.timer.start(100)
+        self.speaker = QProcess(self)
+        self.refresh_live()
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(self.layout_changed)
+        app.screenRemoved.connect(self.layout_changed)
+        for display in app.screens():
+            display.geometryChanged.connect(self.layout_changed)
+
+    def new_session(self):
+        return Session(self.prefs, QCursor.setPos, self.own_windows)
+
+    def own_windows(self):
+        return {w.winId() for w in QGuiApplication.topLevelWindows() if w.isVisible()}
+
+    def layout_changed(self, *_):
+        self.stop()
+        QTimer.singleShot(250, self.discover)
+
+    @Slot()
+    def detectCameras(self):
+        cameras = workers.cameras()
+        if self.devices.cameras != cameras:
+            self.devices.cameras = cameras
+            self.stateChanged.emit()
+
+    @Slot()
+    def discover(self):
+        try:
+            current = displays.screens()
+            if current != self.screens:
+                self.stop()
+                self.screens = current
+                self.model = self.map_path = None
+                self.show(
+                    Result(
+                        "Display layout changed. Review your displays before starting."
+                    )
+                )
+            self.devices.scan()
+            self.stateChanged.emit()
+        except ERRORS as exc:
+            self.error(exc)
+
+    def accuracy(self):
+        model = self.proposal or self.model
+        if not model:
+            return []
+        results = []
+        for s in self.screens:
+            check = model.checks[s.name]
+            previous = (
+                self.model.checks[s.name] if self.model and self.proposal else None
+            )
+            results.append(
+                {
+                    "name": s.name,
+                    "width": s.width,
+                    "height": s.height,
+                    "targets": self.report.get(s.name, []),
+                    "previous": round(previous.median) if previous else -1,
+                    "regression": bool(
+                        previous
+                        and (
+                            previous.precise(s)
+                            and not check.precise(s)
+                            or previous.usable(s)
+                            and not check.usable(s)
+                        )
+                    ),
+                    "median": round(check.median),
+                    "p90": round(check.p90),
+                    "hits": check.hits,
+                    "total": check.total,
+                    "grade": "Pointer"
+                    if check.precise(s)
+                    else "Window"
+                    if check.usable(s)
+                    else "Preview",
+                }
+            )
+        return results
+
+    @Property("QVariantMap", notify=stateChanged)
+    def state(self):
+        prefs = self.prefs
+        settings = prefs.router.settings
+        options = settings.desktop
+        profile = prefs.profile
+        shortcuts = {
+            action: options.modifiers + "+" + key.capitalize()
+            for key, action in KEYS.items()
+        }
+        explicit = (
+            prefs.config.base if profile == "base" else prefs.config.profiles[profile]
+        )
+        model = self.proposal or self.model
+        accuracy = self.accuracy()
+        labels = self.session.labels
+        return {
+            **self.devices.summary(),
+            "path": str(prefs.path),
+            "profile": profile,
+            "defaultProfile": prefs.config.default,
+            "profiles": ["base", *prefs.config.profiles],
+            "level": prefs.router.level,
+            "options": asdict(options),
+            "timing": asdict(settings.timing),
+            "triggers": list(settings.controls.triggers),
+            "gestures": settings.controls.gestures,
+            "disabled": list(settings.controls.disabled_actions),
+            "resolutions": list(CHOICES["resolution"]),
+            "modifiers": list(CHOICES["modifiers"]),
+            "vocabulary": prefs.router.vocabulary.tables,
+            "explicit": explicit.get("vocabulary", {}),
+            "shortcuts": shortcuts,
+            "conflicts": self.keys.failed if self.keys else [],
+            "screens": [
+                {**asdict(s), "label": labels.get(s.name, s.name)} for s in self.screens
+            ],
+            "layoutOK": prefs.matches(self.screens),
+            "calibrated": self.model is not None,
+            "review": self.proposal is not None,
+            "accuracy": accuracy,
+            "basis": model.basis if model else "",
+            "canEnable": bool(
+                self.tracker
+                and not self.proposal
+                and any(a["grade"] != "Preview" for a in accuracy)
+                and prefs.matches(self.screens)
+                and QGuiApplication.platformName() == "xcb"
+            ),
+            "control": self.session.enabled,
+            "mirror": self.mirror,
+            "linux": QGuiApplication.platformName() == "xcb",
+            "tools": {
+                name: bool(shutil.which(name))
+                for name in ("i3-msg", "playerctl", "xdotool")
+            },
+        }
+
+    @Property("QVariantMap", notify=liveChanged)
+    def live(self):
+        return self._live
+
+    @Property("QVariantMap", notify=messageChanged)
+    def message(self):
+        return self._message
+
+    @Property("QVariantMap", notify=guideChanged)
+    def guideState(self):
+        g = self.guide
+        if not g:
+            return {"active": False}
+        screen, u, v = g.target
+        return {
+            "active": True,
+            "screen": screen.name,
+            "x": u,
+            "y": v,
+            "progress": g.progress,
+            "number": len(g.samples) + 1,
+            "total": len(g.targets),
+            "hint": g.hint,
+            "checking": g.checking,
+        }
+
+    def refresh_live(self):
+        point = self.tracker.point if self.tracker else None
+        if self.lens and point and point.screen != self.lens.screen:
+            point = None
+        session = self.session
+        fps = 0
+        if len(self.frame_times) > 1:
+            fps = round(
+                (len(self.frame_times) - 1)
+                * 1000
+                / max(1, self.frame_times[-1] - self.frame_times[0])
+            )
+        status = self.tracker.reason if self.tracker else self.reason
+        pending = session.pending
+        at = (
+            self.lens.screen
+            if self.lens
+            else point.screen
+            if point
+            else self.screens[0]
+        )
+        summary = {
+            "valid": bool(point),
+            "ready": bool(point and point.ready),
+            "precise": bool(point and point.precise),
+            "screen": point.screen.name if point else "",
+            "x": round(point.x) if point else 0,
+            "y": round(point.y) if point else 0,
+            "rx": round(point.rx) if point else 0,
+            "ry": round(point.ry) if point else 0,
+            "progress": point.progress if point else 0.0,
+            "status": status or "Waiting for camera",
+            "fps": fps,
+            "level": self.devices.level,
+            "frame": self.images.version if self.images.preview else 0,
+            "armed": session.armed,
+            "listening": bool(session.router.speech),
+            "confirm": bool(pending),
+            "remaining": max(0, round((pending[0] - now_ms()) / 1000, 1))
+            if pending
+            else 0,
+            "lens": bool(self.lens),
+            "lensFrame": self.images.lens_version if self.lens else 0,
+            "zoom": self.lens.factor if self.lens else 1,
+            "zoomed": bool(self.lens and self.lens.parent),
+            "lensSeconds": max(0, (self.lens_until - now_ms() + 999) // 1000)
+            if self.lens
+            else 0,
+            "capturing": self.capturing,
+            "display": asdict(at),
+        }
+        if summary != self._live:
+            self._live = summary
+            self.liveChanged.emit()
+
+    def show(self, result):
+        if not result:
+            return
+        self._message = {"kind": result.kind, "text": result.message}
+        self.message_until = now_ms() + (7500 if result.kind == "error" else 3600)
+        self.messageChanged.emit()
+        if self.session.options.cues and result.kind in ("confirm", "done", "cancel"):
+            self.play("armed" if result.kind == "done" else result.kind)
+
+    def play(self, cue):
+        if self.speaker.state() != QProcess.ProcessState.NotRunning:
+            return
+        if player := shutil.which("paplay") or shutil.which("aplay"):
+            self.hush_until = now_ms() + 550
+            self.speaker.start(player, [])
+            self.speaker.write(tone(cue))
+            self.speaker.closeWriteChannel()
+
+    def clear_message(self):
+        self._message = {"kind": "", "text": ""}
+        self.message_until = 0
+        self.messageChanged.emit()
+
+    def error(self, exc):
+        self.cancel()
+        self.show(Result(str(exc), "error"))
+        self.stateChanged.emit()
+
+    def cancel(self):
+        self.session.cancel()
+        self.stop_speech()
+        self.close_lens()
+
+    def stop_speech(self):
+        if self.devices.mic:
+            try:
+                self.devices.send("mic", "cancel")
+            except OSError:
+                self.devices.stop("mic")
+
+    def enable_keys(self):
+        if self.keys:
+            self.keys.close()
+            self.keys = None
+        if (
+            self.session.options.shortcuts
+            and self.devices.camera
+            and QGuiApplication.platformName() == "xcb"
+        ):
+            try:
+                self.keys = Shortcuts(self.session.options.modifiers, self.action)
+                if self.keys.failed:
+                    self.show(
+                        Result(
+                            "Some shortcuts are already taken. See Commands.", "error"
+                        )
+                    )
+            except Exception:
+                self.show(
+                    Result(
+                        "Shortcuts unavailable. Use ambient control or change the modifier keys.",
+                        "error",
+                    )
+                )
+
+    def stop(self):
+        self.devices.stop("camera")
+        self.enable_keys()
+        self.close_lens()
+        self.session.clear()
+        self.tracker = self.guide = self.proposal = None
+        self.report.clear()
+        self.images.preview = None
+        self.mirror = False
+        self.reason = ""
+        self.frame_times.clear()
+        self.timer.setInterval(100)
+        self.guideChanged.emit()
+        self.refresh_live()
+        self.stateChanged.emit()
+
+    def shutdown(self):
+        self.stop()
+        self.timer.stop()
+        self.devices.close()
+        if self.speaker.state() != QProcess.ProcessState.NotRunning:
+            self.speaker.kill()
+            self.speaker.waitForFinished(300)
+
+    def use_map(self):
+        self.session.history.clear()
+        self.tracker = None
+        if self.model and self.devices.camera and not self.proposal and not self.guide:
+            settings = self.prefs.router.settings
+            self.tracker = Tracker(
+                self.screens,
+                self.model,
+                settings.gaze,
+                settings.desktop.dwell_ms,
+                settings.desktop.smoothing_ms,
+            )
+
+    def set_mirror(self, enabled):
+        self.mirror = bool(enabled and self.devices.camera)
+        self.images.preview = None
+        self.devices.send("camera", "preview" if self.mirror else "hide")
+        self.stateChanged.emit()
+
+    def setup(self, mode):
+        if not self.devices.camera:
+            raise ValueError("Start your camera to calibrate.")
+        if not self.prefs.matches(self.screens):
+            raise ValueError("Apply your display layout in Settings first.")
+        self.cancel()
+        self.devices.stop("mic")
+        self.session.clear()
+        self.set_mirror(False)
+        self.tracker = self.proposal = None
+        self.report.clear()
+        self.clear_message()
+        self.guide = Guide(
+            self.screens,
+            now_ms(),
+            previous=self.model if mode in ("recenter", "check") else None,
+            detailed=mode == "detailed",
+            check_only=mode == "check",
+        )
+        self.guideChanged.emit()
+
+    def finish_setup(self):
+        if self.guide and self.guide.result:
+            self.report = self.guide.report()
+        self.guide = None
+        self.guideChanged.emit()
+        if not self.proposal:
+            self.use_map()
+        self.navigate.emit("Calibration")
+        self.stateChanged.emit()
+
+    def set_lens(self, lens):
+        self.images.magnify(lens)
+        self.lens = lens
+        self.lens_until = now_ms() + 10000
+        self.reset_gaze()
+        self.refresh_live()
+
+    def reset_gaze(self):
+        # Frames already in the camera pipeline belong to the previous view.
+        self.ignore_until = now_ms() + 120
+        self.session.history.clear()
+        if self.tracker:
+            self.tracker.clear()
+
+    def zoom(self):
+        if self.capturing:
+            return
+        self.session.cancel()
+        self.stop_speech()
+        self.clear_message()
+        if self.lens and self.lens.parent:
+            self.set_lens(self.lens.parent)
+            return
+        point = self.session.point(now_ms())
+        if not point:
+            if self.lens:
+                self.show(Result("Hold your gaze still to zoom in."))
+                return
+            raise ValueError("Hold your gaze inside a calibrated display.")
+        lens = Lens.around(point, self.lens)
+        if self.lens:
+            self.set_lens(lens)
+            return
+        self.capturing = True
+        self.refresh_live()
+        token = self.session.serial
+
+        def capture():
+            if not self.capturing or token != self.session.serial:
+                return
+            self.capturing = False
+            try:
+                self.images.capture(lens)
+                self.set_lens(lens)
+            except ERRORS as exc:
+                self.error(exc)
+
+        # Remove marker and status overlays before copying the selected pixels.
+        QTimer.singleShot(80, capture)
+
+    def close_lens(self):
+        self.capturing = False
+        self.images.clear_lens()
+        if self.lens:
+            self.lens = None
+            self.reset_gaze()
+
+    def arm(self, source):
+        if self.capturing:
+            return
+        if not self.devices.mic:
+            raise ValueError("Turn on your microphone before speaking.")
+        if not self.tracker:
+            raise ValueError("Calibrate your gaze first.")
+        if now_ms() < self.hush_until:
+            return
+        arm = self.session.arm(now_ms(), source)
+        self.devices.send("mic", arm)
+        self.clear_message()
+
+    def frame(self, ms, features, reason, picture):
+        if now_ms() - ms > self.prefs.router.settings.gaze.stale_ms:
+            return
+        self.frame_times.append(ms)
+        self.reason = reason or "Both eyes in view"
+        if self.mirror and picture:
+            self.images.mirror(*picture)
+        if self.guide:
+            try:
+                self.guide.push(ms, features, reason)
+            except (ValueError, ArithmeticError) as exc:
+                self.finish_setup()
+                self.error(exc)
+                return
+            if self.guide.result:
+                self.proposal = self.guide.result
+                self.finish_setup()
+            else:
+                self.guideChanged.emit()
+        elif self.tracker and ms >= self.ignore_until and not self.capturing:
+            point = self.tracker.push(ms, features, reason)
+            self.session.observe(ms, self.lens.project(point) if self.lens else point)
+
+    def handle(self, kind, data):
+        if kind == "frame":
+            self.frame(*data)
+            return
+        if kind == "level":
+            return
+        if kind == "camera":
+            self.timer.setInterval(16)
+            self.enable_keys()
+            self.map_path = calibration_path(
+                self.prefs.path, self.screens, self.devices.camera
+            )
+            self.model = load_map(self.map_path, self.screens)
+            self.use_map()
+            if not self.model:
+                self.navigate.emit("Calibration")
+                self.set_mirror(True)
+        elif kind == "failure":
+            channel, reason = data
+            if channel == "camera":
+                self.stop()
+            if channel == "mic":
+                self.cancel()
+            self.show(Result(reason, "error"))
+        elif kind == "installed":
+            self.show(Result(f"{data[0].capitalize()} model ready"))
+        elif kind == "microphone":
+            self.show(Result("Microphone on. Arm when you're ready to speak."))
+        elif kind == "hand":
+            if data[1] == "Open_Palm" and (
+                self.session.armed
+                or self.session.pending
+                or self.session.router.speech
+                or self.lens
+            ):
+                self.action("cancel")
+            return
+        elif kind == "contour":
+            controls = self.session.controls
+            meaning = controls.rising if data[1] == "rise" else controls.falling
+            if meaning == "arm" and not self.session.pending:
+                self.arm("whistle")
+            elif meaning == "cancel":
+                self.action("cancel")
+            return
+        elif kind == "onset":
+            stamp, serial = data
+            self.session.onset(now_ms(), stamp, serial)
+            return
+        elif kind == "final":
+            _, serial, text = data
+            result = self.session.final(now_ms(), serial, text)
+            if result:
+                if result.kind != "confirm":
+                    self.close_lens()
+                self.show(result)
+            return
+        elif kind in ("gap", "timeout", "overrun"):
+            if kind == "gap" or self.session.serial == data[1]:
+                self.cancel()
+                self.show(
+                    Result(
+                        {
+                            "gap": "Audio interrupted. Arm again.",
+                            "timeout": "Listening timed out",
+                            "overrun": "Try a shorter command.",
+                        }[kind],
+                        "cancel",
+                    )
+                )
+            return
+        self.stateChanged.emit()
+
+    def pump(self):
+        try:
+            for kind, data in self.devices.events():
+                self.handle(kind, data)
+            now = now_ms()
+            if self.tracker:
+                self.tracker.expire(now)
+            if result := self.session.tick(now):
+                self.cancel()
+                self.show(result)
+            if self.lens and now > self.lens_until:
+                self.cancel()
+                self.show(Result("Precision lens closed"))
+            if (
+                self.message_until
+                and now > self.message_until
+                and not self.session.pending
+            ):
+                self.clear_message()
+            self.refresh_live()
+        except ERRORS as exc:
+            self.error(exc)
+
+    def operate(self, action):
+        if action == "show":
+            self.window.showNormal()
+            self.window.raise_()
+            self.window.requestActivate()
+        elif action == "stop":
+            self.stop()
+            self.clear_message()
+        elif action == "cancel":
+            self.cancel()
+            if self.guide:
+                self.finish_setup()
+            self.show(Result("Cancelled", "cancel"))
+        elif action == "back" and self.guide:
+            self.guide.back(now_ms())
+            self.guideChanged.emit()
+        elif self.guide:
+            return
+        elif action == "dismiss":
+            self.clear_message()
+        elif action == "refresh":
+            self.discover()
+        elif action == "inputs":
+            self.devices.start("inputs", workers.microphones)
+        elif action == "camera":
+            if "camera" in self.devices.active:
+                self.stop()
+            else:
+                self.clear_message()
+                self.model = self.map_path = None
+                self.devices.start_camera(self.prefs.router)
+        elif action == "mic":
+            self.cancel()
+            if "mic" in self.devices.active:
+                self.devices.stop("mic")
+                self.clear_message()
+            else:
+                self.devices.start_mic(self.prefs.router.settings)
+        elif action == "mirror":
+            self.set_mirror(not self.mirror)
+        elif action in ("calibrate", "detailed", "recenter", "check"):
+            self.setup(action)
+        elif action == "accept" and self.proposal:
+            store_map(self.map_path, self.proposal)
+            self.model, self.proposal = self.proposal, None
+            self.report.clear()
+            self.use_map()
+            self.show(Result("Calibration saved for this camera and layout."))
+            self.navigate.emit("Workspace")
+        elif action == "discard":
+            self.proposal = None
+            self.report.clear()
+            self.use_map()
+        elif action == "forget" and self.map_path:
+            self.cancel()
+            self.session.clear()
+            self.map_path.unlink(missing_ok=True)
+            self.model = self.proposal = self.tracker = None
+            self.show(Result("Saved calibration removed."))
+        elif action in ("control", "preview"):
+            self.cancel()
+            self.session.clear()
+            if action == "control":
+                if not self.state["canEnable"]:
+                    raise ValueError("Check your calibration before enabling control.")
+                self.session.enabled = True
+            self.show(
+                Result(
+                    "Desktop control enabled"
+                    if self.session.enabled
+                    else "Preview mode"
+                )
+            )
+        elif self.capturing:
+            return
+        elif action == "lens":
+            self.zoom()
+        elif action == "arm":
+            self.arm("hotkey")
+        elif action == "confirm":
+            self.show(self.session.confirm(now_ms()))
+            self.close_lens()
+        elif action in ("point", "focus", "display"):
+            if self.lens and action == "display":
+                raise ValueError("Choose Point or Focus inside the precision lens.")
+            self.stop_speech()
+            result = self.session.manual(now_ms(), action)
+            if result.kind != "confirm":
+                self.close_lens()
+            self.show(result)
+        elif action in ("get-gaze", "get-voice", "get-hands"):
+            self.devices.fetch(action[4:])
+        elif action == "cancel-download":
+            self.devices.stop("models")
+            self.devices.scan()
+        elif action == "layout":
+            self.prefs.edit(layout=self.screens)
+            self.stop()
+            self.session = self.new_session()
+            self.show(Result("Using the current displays."))
+        elif action == "default":
+            self.prefs.edit(default=self.prefs.profile)
+            self.show(Result("Default profile saved."))
+        elif action == "copy-path":
+            QGuiApplication.clipboard().setText(str(self.prefs.path))
+            self.show(Result("Configuration path copied."))
+        else:
+            raise ValueError("That action is currently unavailable.")
+        self.stateChanged.emit()
+        self.refresh_live()
+
+    def control(self, action):
+        try:
+            if action != "status":
+                self.operate(action)
+        except ERRORS as exc:
+            self.error(exc)
+            return {"error": str(exc)}
+        return {
+            "camera": self.devices.camera is not None,
+            "microphone": self.devices.mic is not None,
+            "profile": self.prefs.profile,
+            "control": self.session.enabled,
+            "calibrated": self.model is not None,
+            "armed": self.session.armed,
+            "listening": bool(self.session.router.speech),
+            "confirm": bool(self.session.pending),
+        }
+
+    @Slot(str)
+    def action(self, name):
+        self.control(name)
+
+    @Slot(str, bool)
+    def profile(self, name, create):
+        try:
+            if create:
+                self.prefs.add_profile(name.strip())
+            else:
+                self.prefs.select(name)
+            self.stop()
+            self.session = self.new_session()
+            self.show(
+                Result(f"Using {self.prefs.profile}. Start the camera when ready.")
+            )
+        except ERRORS as exc:
+            self.error(exc)
+        self.stateChanged.emit()
+
+    @Slot(str, "QVariant")
+    def edit(self, key, value):
+        try:
+            # QML's Math.round still crosses the QVariant boundary as a double.
+            if isinstance(value, float) and value.is_integer():
+                value = int(value)
+            was_on = bool(self.devices.camera)
+            self.prefs.edit({key: value})
+            self.cancel()
+            if key in (
+                "desktop.camera",
+                "desktop.frame_rate",
+                "desktop.resolution",
+                "level",
+                "controls.gestures",
+            ):
+                self.stop()
+            if key in ("desktop.microphone", "desktop.whistle", "controls.triggers"):
+                self.devices.stop("mic")
+            previous = self.session.enabled
+            self.session = self.new_session()
+            if key in (
+                "desktop.show_marker",
+                "desktop.smoothing_ms",
+                "desktop.dwell_ms",
+                "desktop.cues",
+            ):
+                self.session.enabled = previous
+            if key in ("desktop.shortcuts", "desktop.modifiers"):
+                self.enable_keys()
+            self.use_map()
+            if was_on and not self.devices.camera:
+                self.show(Result("Saved. Start the camera to apply your changes."))
+            elif previous and not self.session.enabled:
+                self.show(Result("Saved. Control switched back to Preview."))
+        except ERRORS as exc:
+            self.error(exc)
+        self.stateChanged.emit()
+
+    @Slot(str, str, str, result=bool)
+    def alias(self, group, name, target):
+        try:
+            key = f"vocabulary.{group}.{json.dumps(name.strip(), ensure_ascii=False)}"
+            if not target:
+                self.prefs.edit(removals=[key])
+            else:
+                self.prefs.edit({key: int(target) if group == "workspaces" else target})
+            self.cancel()
+            self.session = self.new_session()
+            self.show(Result("Spoken shortcuts updated."))
+            self.stateChanged.emit()
+            return True
+        except ERRORS as exc:
+            self.error(exc)
+            return False
+
+    @Slot(QObject)
+    def mask(self, window):
+        displays.marker_mask(window)

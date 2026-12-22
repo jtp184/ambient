@@ -83,28 +83,9 @@ def decoder(kind, d):
             rec.AcceptWaveform((x.clip(-1, 1) * 32767).astype("<i2").tobytes())
             return json.loads(rec.FinalResult())["text"]
     else:
-        import sherpa_onnx
+        from ambient.desktop.speech import recognizer
 
-        root = d / f"sherpa-onnx-moonshine-{kind}-en-int8"
-        model = sherpa_onnx.OfflineRecognizer.from_moonshine(
-            *(
-                str(root / file)
-                for file in [
-                    "preprocess.onnx",
-                    "encode.int8.onnx",
-                    "uncached_decode.int8.onnx",
-                    "cached_decode.int8.onnx",
-                    "tokens.txt",
-                ]
-            )
-        )
-
-        def run(x):
-            stream = model.create_stream()
-            stream.accept_waveform(16000, x)
-            model.decode_stream(stream)
-            return stream.result.text
-
+        return recognizer(d, kind)
     return run
 
 

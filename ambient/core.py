@@ -85,7 +85,7 @@ class Router:
         self.require_window = require_window
         if (
             not isinstance(centers, dict)
-            or len(centers) < 2
+            or not centers
             or any(not isinstance(k, str) or not k for k in centers)
             or any(
                 type(x) not in (int, float) or abs(x) > 180 for x in centers.values()
@@ -123,12 +123,14 @@ class Router:
 
     def pose(self, yaw):
         ordered = sorted(self.centers, key=lambda k: abs(yaw - self.centers[k]))
-        best, second = ordered[:2]
+        best = ordered[0]
         delta = abs(yaw - self.centers[best])
         if (
             not math.isfinite(yaw)
             or delta > self.settings.gaze.radius_deg
-            or abs(yaw - self.centers[second]) - delta < self.settings.gaze.margin_deg
+            or len(ordered) > 1
+            and abs(yaw - self.centers[ordered[1]]) - delta
+            < self.settings.gaze.margin_deg
         ):
             self.output = self.candidate = None
             return
@@ -170,16 +172,10 @@ class Router:
                 self.cancel()
         self.windows[output] = container
 
-    def feed(self, e):
-        if e.ms < self.now:
+    def advance(self, ms):
+        if ms < self.now:
             raise ValueError("Out of order event")
-        self.now = e.ms
-        if e.kind == "level":
-            self.reset(int(e.value))
-        if e.kind == "playback":
-            self.hands.reset()
-            self.speaking = e.value == "start"
-            self.cancel()
+        self.now = ms
         if self.now - self.last > self.settings.gaze.stale_ms:
             self.output = None
         if self.speech and self.now - self.speech.ms > self.settings.timing.speech_ms:
@@ -188,6 +184,24 @@ class Router:
             self.ui.pending = None
         if self.pending_action and self.now > self.pending_action[0]:
             self.pending_action = None
+
+    def track(self, ms, output):
+        """Accept an already stabilized, calibrated screen from the desktop tracker."""
+        if output is not None and output not in self.centers:
+            raise ValueError("Unknown display")
+        self.advance(ms)
+        self.output = output if self.level >= 2 else None
+        self.candidate = None
+        self.last = ms
+
+    def feed(self, e):
+        self.advance(e.ms)
+        if e.kind == "level":
+            self.reset(int(e.value))
+        if e.kind == "playback":
+            self.hands.reset()
+            self.speaking = e.value == "start"
+            self.cancel()
         if e.kind == "contour":
             if (
                 self.speaking
