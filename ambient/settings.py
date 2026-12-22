@@ -60,6 +60,7 @@ class Desktop:
     camera: str = "auto"
     microphone: str = "default"
     resolution: str = "1920x1080"
+    framing: str = "center"
     frame_rate: int = 20
     dwell_ms: int = 180
     smoothing_ms: int = 80
@@ -88,6 +89,7 @@ ACTIONS = (
 CHOICES = {
     "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
     "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
+    "framing": ("wide", "center", "close"),
     "rising": ("arm", "cancel", "ignore"),
     "falling": ("arm", "cancel", "ignore"),
     "voice": ("silent", "verbal"),

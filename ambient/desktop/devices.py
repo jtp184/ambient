@@ -9,6 +9,7 @@ class Devices:
         self.root = models.directory()
         self.active = {}
         self.camera = self.mic = None
+        self.pending_framing = None
         self.hands = False
         self.level = 0.0
         self.inputs = []
@@ -32,11 +33,18 @@ class Devices:
             raise ValueError(
                 "Choose Watching or higher in Settings to start the camera."
             )
-        workers.pick_camera(router.settings.desktop.camera, workers.cameras())
+        self.cameras = workers.cameras()
+        workers.pick_camera(router.settings.desktop.camera, self.cameras)
         gestures = router.level >= 3 and router.settings.controls.gestures
         hands = gestures and self.models["hands"] == "ready"
         self.start("camera", workers.camera, self.root, router.settings, hands)
         self.hands = hands
+
+    def reframe(self, framing):
+        self.stop("mic")
+        self.send("camera", ("framing", framing))
+        self.pending_framing = framing
+        self.camera = None  # Wait for the first frame in the new coordinate system.
 
     def start_mic(self, settings):
         if not self.camera:
@@ -63,6 +71,7 @@ class Devices:
         if channel == "camera":
             self.stop("mic")
             self.camera = None
+            self.pending_framing = None
             self.hands = False
         if channel == "mic":
             self.mic = None
@@ -89,6 +98,9 @@ class Devices:
                 for msg in worker.events(timeout):
                     kind, *data = msg
                     if kind == "camera":
+                        if self.pending_framing and data[-1] != self.pending_framing:
+                            continue
+                        self.pending_framing = None
                         self.camera = tuple(data)
                     elif kind == "microphone":
                         self.mic = data[0]
@@ -113,10 +125,14 @@ class Devices:
                 yield "failure", (channel, str(exc))
 
     def summary(self):
+        active = self.camera[0] if self.camera else None
         return {
             "models": self.models,
             "directory": str(self.root),
             "cameras": self.cameras,
+            "cameraName": next(
+                (c["label"] for c in self.cameras if c["id"] == active), ""
+            ),
             "microphones": self.inputs,
             "searching": "inputs" in self.active,
             "download": self.download,

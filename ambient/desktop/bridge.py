@@ -162,6 +162,7 @@ class Bridge(QObject):
             "gestures": settings.controls.gestures,
             "disabled": list(settings.controls.disabled_actions),
             "resolutions": list(CHOICES["resolution"]),
+            "framings": list(CHOICES["framing"]),
             "modifiers": list(CHOICES["modifiers"]),
             "vocabulary": prefs.router.vocabulary.tables,
             "explicit": explicit.get("vocabulary", {}),
@@ -247,6 +248,7 @@ class Bridge(QObject):
             "ry": round(point.ry) if point else 0,
             "progress": point.progress if point else 0.0,
             "status": status or "Waiting for camera",
+            "alignment": self.reason or "Waiting for camera",
             "fps": fps,
             "level": self.devices.level,
             "frame": self.images.version if self.images.preview else 0,
@@ -510,7 +512,10 @@ class Bridge(QObject):
         self.clear_message()
 
     def frame(self, ms, features, reason, picture):
-        if now_ms() - ms > self.prefs.router.settings.gaze.stale_ms:
+        if (
+            not self.devices.camera
+            or now_ms() - ms > self.prefs.router.settings.gaze.stale_ms
+        ):
             return
         self.frame_times.append(ms)
         self.reason = reason or "Both eyes in view"
@@ -778,6 +783,7 @@ class Bridge(QObject):
             else:
                 self.prefs.select(name)
             self.stop()
+            self.model = self.map_path = None
             self.session = self.new_session()
             self.show(
                 Result(f"Using {self.prefs.profile}. Start the camera when ready.")
@@ -792,9 +798,10 @@ class Bridge(QObject):
             # QML's Math.round still crosses the QVariant boundary as a double.
             if isinstance(value, float) and value.is_integer():
                 value = int(value)
-            was_on = bool(self.devices.camera)
+            was_on = "camera" in self.devices.active
             self.prefs.edit({key: value})
             self.cancel()
+            previous = self.session.enabled
             if key in (
                 "desktop.camera",
                 "desktop.frame_rate",
@@ -803,9 +810,17 @@ class Bridge(QObject):
                 "controls.gestures",
             ):
                 self.stop()
+            if key in ("desktop.camera", "desktop.resolution", "desktop.framing"):
+                self.model = self.map_path = None
+            if key == "desktop.framing" and was_on:
+                self.devices.reframe(value)
+                self.proposal = self.images.preview = None
+                self.report.clear()
+                self.frame_times.clear()
+                self.reason = ""
+                self.enable_keys()
             if key in ("desktop.microphone", "desktop.whistle", "controls.triggers"):
                 self.devices.stop("mic")
-            previous = self.session.enabled
             self.session = self.new_session()
             if key in (
                 "desktop.show_marker",
@@ -817,12 +832,13 @@ class Bridge(QObject):
             if key in ("desktop.shortcuts", "desktop.modifiers"):
                 self.enable_keys()
             self.use_map()
-            if was_on and not self.devices.camera:
+            if was_on and "camera" not in self.devices.active:
                 self.show(Result("Saved. Start the camera to apply your changes."))
             elif previous and not self.session.enabled:
                 self.show(Result("Saved. Control switched back to Preview."))
         except ERRORS as exc:
             self.error(exc)
+        self.refresh_live()
         self.stateChanged.emit()
 
     @Slot(str, str, str, result=bool)

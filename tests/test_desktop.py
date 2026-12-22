@@ -112,3 +112,57 @@ def test_sensitive_commands_reject_gestures_and_changed_windows(tmp_path, monkey
     monkeypatch.setattr(actuation, "current_window", lambda p: replace(window, xid=2))
     assert session.confirm(1200).kind == "cancel"
     assert not session.pending
+
+
+def test_framing_keeps_native_eye_pixels_and_separate_calibrations(tmp_path):
+    import numpy as np
+
+    from ambient.desktop.preferences import calibration_path
+
+    frame = np.empty((1080, 1920, 3), dtype=np.uint8)
+    paths = set()
+    for name, width in (("wide", 1920), ("center", 1080), ("close", 756)):
+        view = workers.camera_view(frame, name)
+        assert view.shape == (min(width, 1080), width, 3)
+        assert np.shares_memory(view, frame)
+        view[view.shape[0] // 2, width // 2] = width // 10
+        assert np.all(frame[540, 960] == width // 10)
+        camera = ("webcam", 1920, 1080, name)
+        paths.add(calibration_path(tmp_path / "config.toml", [SCREEN], camera))
+    assert len(paths) == 3
+
+
+def test_only_automatic_camera_falls_back_after_undecodable_stream(monkeypatch):
+    import cv2
+    import numpy as np
+
+    from ambient.settings import Desktop
+
+    devices = [dict(path=p, id=p) for p in ("metadata", "camera")]
+    attempted, released = [], []
+
+    class Capture:
+        def __init__(self, path, backend):
+            attempted.append(path)
+            self.path = path
+
+        def isOpened(self):
+            return True
+
+        def set(self, *_):
+            pass
+
+        def read(self):
+            return self.path == "camera", np.empty((12, 12, 3))
+
+        def release(self):
+            released.append(self.path)
+
+    monkeypatch.setattr(workers, "cameras", lambda: devices)
+    monkeypatch.setattr(cv2, "VideoCapture", Capture)
+    _, camera = workers.open_camera(Desktop())
+    assert camera["id"] == "camera"
+    assert released == ["metadata"]
+    with pytest.raises(ValueError, match="Camera unavailable"):
+        workers.open_camera(Desktop(camera="metadata"))
+    assert attempted == ["metadata", "camera", "metadata"]

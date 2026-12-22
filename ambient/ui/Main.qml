@@ -70,7 +70,7 @@ ApplicationWindow {
     }
     Timer {
         interval: 3500
-        running: root.visible && !root.activeCapture && !root.prefs.cameras.length
+        running: root.visible && !root.activeCapture
         repeat: true
         onTriggered: desk.detectCameras()
     }

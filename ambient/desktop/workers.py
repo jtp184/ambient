@@ -1,5 +1,6 @@
 """Bounded local workers. Only a single process owns each capture device."""
 
+import math
 import multiprocessing as mp
 import os
 import time
@@ -15,24 +16,33 @@ def now_ms():
 
 def cameras():
     """Read device hints without opening cameras. Prefer persistent V4L names."""
-    ids = {p.resolve(): p for p in Path("/dev/v4l/by-id").glob("*")}
+    ids = {}
+    for group in ("by-id", "by-path"):
+        for alias in sorted((Path("/dev/v4l") / group).glob("*")):
+            ids.setdefault(alias.resolve(), alias)
     devices = []
     for path in sorted(Path("/dev").glob("video[0-9]*")):
-        if not path.is_char_device():
+        if not path.name[5:].isdecimal() or not path.is_char_device():
             continue
         root = Path("/sys/class/video4linux") / path.name
         try:
             name = (root / "name").read_text().strip()
         except OSError:
             name = "USB camera"
+        try:
+            index = int((root / "index").read_text())
+        except (OSError, ValueError):
+            index = 0
         devices.append(
             {
                 "id": str(ids.get(path, path)),
                 "label": f"{name} · {path.name}",
                 "path": str(path),
+                "index": index,
             }
         )
-    return devices
+    # UVC devices often expose a second node carrying only metadata.
+    return sorted(devices, key=lambda d: (d["index"], int(Path(d["path"]).name[5:])))
 
 
 def pick_camera(preference, devices):
@@ -51,18 +61,47 @@ def require_models(root, name):
         raise ValueError(f"Check the {name} model in Settings before starting.")
 
 
+def open_camera(options):
+    import cv2
+
+    devices = cameras()
+    selected = pick_camera(options.camera, devices)
+    width, height = map(int, options.resolution.split("x"))
+    for device in devices if options.camera == "auto" else [selected]:
+        cap = None
+        try:
+            cap = cv2.VideoCapture(device["path"], cv2.CAP_V4L2)
+            if cap.isOpened():
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                if width >= 1280:
+                    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+                cap.set(cv2.CAP_PROP_FPS, options.frame_rate)
+                # A metadata-only or unsupported video node may open and
+                # even allow a grab. Require an actual color image.
+                ok, frame = cap.read()
+                if ok and frame is not None and frame.ndim == 3 and frame.shape[2] == 3:
+                    return cap, device
+        except cv2.error:
+            pass
+        if cap is not None:
+            cap.release()
+    raise ValueError(
+        "Camera unavailable. Close other camera apps or choose another input in Settings."
+    )
+
+
 def camera(pipe, root, settings, hands):
     from .eyes import face_reader
 
     options = settings.desktop
-    device = pick_camera(options.camera, cameras())
     require_models(root, "gaze")
     if hands:
         require_models(root, "hands")
     import cv2
 
     cv2.setNumThreads(1)
-    width, height = map(int, options.resolution.split("x"))
     with ExitStack() as stack:
         read_face = stack.enter_context(face_reader(root / "face.task"))
         if hands:
@@ -78,18 +117,8 @@ def camera(pipe, root, settings, hands):
             recognizer = stack.enter_context(
                 vision.GestureRecognizer.create_from_options(opts)
             )
-        cap = cv2.VideoCapture(device["path"], cv2.CAP_V4L2)
+        cap, device = open_camera(options)
         stack.callback(cap.release)
-        if not cap.isOpened():
-            raise ValueError(
-                "Camera unavailable. Close other camera apps or select another input in Settings."
-            )
-        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        if width >= 1280:
-            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-        cap.set(cv2.CAP_PROP_FPS, options.frame_rate)
         stream_camera(
             pipe,
             cap,
@@ -97,22 +126,75 @@ def camera(pipe, root, settings, hands):
             options.frame_rate,
             read_face,
             recognizer if hands else None,
+            options.framing,
         )
 
 
-def stream_camera(pipe, cap, device, rate, read_face, recognizer=None):
+def camera_view(frame, framing):
+    """Crop before face detection so a distant face fills more of its input.
+
+    Preserve native pixels for eye measurements and show the exact same
+    field of view in the mirror. Never interpolate a digitally enlarged eye.
+    """
+    if framing == "wide":
+        return frame
+    h, w = frame.shape[:2]
+    side = min(w, h)
+    if framing == "close":
+        side = round(side * 0.70)
+    left, top = (w - side) // 2, (h - side) // 2
+    return frame[top : top + side, left : left + side]
+
+
+def mirror_frame(rgb, features):
+    """Mark only the two detected eye locations on the alignment thumbnail."""
+    import cv2
+
+    scale = 416 / max(rgb.shape[:2])
+    thumb = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    height, width = thumb.shape[:2]
+    if features:
+        u, v, distance, roll = features[4:8]
+        span = distance * width
+        angle = math.radians(roll)
+        for side in (-0.5, 0.5):
+            x = round(width * u + math.cos(angle) * span * side)
+            y = round(height * v + math.sin(angle) * span * side)
+            axes = (max(10, round(0.38 * span)), max(8, round(0.26 * span)))
+            for start in (-50, 130):
+                for color, stroke in (((12, 28, 24), 4), ((155, 241, 207), 2)):
+                    cv2.ellipse(
+                        thumb,
+                        (x, y),
+                        axes,
+                        roll,
+                        start,
+                        start + 100,
+                        color,
+                        stroke,
+                        cv2.LINE_AA,
+                    )
+    return width, height, cv2.flip(thumb, 1).tobytes()
+
+
+def stream_camera(pipe, cap, device, rate, read_face, recognizer=None, framing="wide"):
     """Drop surplus frames before decoding. Send a mirror only during alignment."""
     import cv2
 
     preview = False
     next_frame = next_hand = next_image = 0
     shape = None
+    announce = True
     while True:
         while pipe.poll():
             cmd = pipe.recv()
             if cmd == "stop":
                 return
-            preview = cmd == "preview"
+            if isinstance(cmd, tuple) and cmd[0] == "framing":
+                framing = cmd[1]
+                announce = True
+            else:
+                preview = cmd == "preview"
         if not cap.grab():
             raise ValueError(
                 "Camera stopped sending frames. Reconnect it and start again."
@@ -120,30 +202,24 @@ def stream_camera(pipe, cap, device, rate, read_face, recognizer=None):
         ms = now_ms()
         if ms < next_frame:
             continue
-        next_frame = (
-            max(ms, next_frame) + 1000 / rate
-            if not next_frame
-            else max(ms, next_frame + 1000 / rate)
-        )
+        next_frame = max(ms, (next_frame or ms) + 1000 / rate)
         ok, frame = cap.retrieve()
         if not ok:
             raise ValueError("Camera frame could not be read. Try a lower resolution.")
         if shape is None:
             shape = frame.shape
-            pipe.send(("camera", device["id"], shape[1], shape[0]))
         if frame.shape != shape:
             raise ValueError("Camera resolution changed. Start the camera again.")
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        view = camera_view(frame, framing)
+        if announce:
+            pipe.send(("camera", device["id"], shape[1], shape[0], framing))
+            announce = False
+        rgb = cv2.cvtColor(view, cv2.COLOR_BGR2RGB)
         features, reason = read_face(rgb)
         picture = None
         if preview and ms >= next_image:
             next_image = ms + 100
-            thumb = cv2.resize(
-                rgb,
-                (416, round(416 * shape[0] / shape[1])),
-                interpolation=cv2.INTER_AREA,
-            )
-            picture = (thumb.shape[1], thumb.shape[0], cv2.flip(thumb, 1).tobytes())
+            picture = mirror_frame(rgb, features)
         pipe.send(("frame", ms, features, reason, picture))
         if recognizer and ms >= next_hand:
             import mediapipe as mp

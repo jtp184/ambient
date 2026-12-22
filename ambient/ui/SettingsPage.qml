@@ -30,14 +30,19 @@ ColumnLayout {
             gap: 18
             OptionRow {
                 title: "Camera"
-                detail: root.prefs.cameras.length ? "Choose the camera facing your desk." : "Connect a camera and refresh."
+                detail: root.prefs.cameraName || (root.prefs.cameras.length ? "Choose the camera facing your desk." : "Connect a camera and refresh.")
                 glyph: "camera"
                 Picker {
                     objectName: "cameraInput"
                     Accessible.name: "Camera"
                     Layout.preferredWidth: Math.min(285, root.width * 0.39)
                     model: ["Automatic"].concat(root.prefs.cameras.map(d => d.label))
-                    currentIndex: root.camIds.indexOf(root.opts.camera)
+                    currentIndex: {
+                        const i = root.camIds.indexOf(root.opts.camera)
+                        if (i >= 0) return i
+                        const path = root.prefs.cameras.findIndex(c => c.path === root.opts.camera)
+                        return path < 0 ? -1 : path + 1
+                    }
                     displayText: currentIndex < 0 ? "Disconnected camera" : currentText
                     onActivated: i => desk.edit("desktop.camera", root.camIds[i])
                 }

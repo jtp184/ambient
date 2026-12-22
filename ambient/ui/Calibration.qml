@@ -146,7 +146,7 @@ PageScroll {
                     Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap
                     visible: root.on || root.downloading
                     color: S.accent
-                    text: root.downloading ? root.prefs.progress : root.results ? root.prefs.resolution + "   ·   " + root.shell.live.fps + " fps" : root.shell.live.status
+                    text: root.downloading ? root.prefs.progress : root.prefs.mirror ? root.shell.live.alignment : root.prefs.resolution + "   ·   " + root.shell.live.fps + " fps"
                 }
                 ActionButton {
                     objectName: "align"
@@ -162,6 +162,21 @@ PageScroll {
                         else if (root.downloading) desk.action("cancel-download")
                         else root.shell.cameraAction()
                     }
+                }
+            }
+        }
+        OptionRow {
+            title: "Camera framing"
+            detail: "Choose Close for a distant face or Wide for more room to move. Each framing has its own calibration."
+            Picker {
+                objectName: "framing"
+                Accessible.name: "Camera framing"
+                enabled: !root.shell.busy
+                model: ["Wide", "Center", "Close"]
+                currentIndex: root.prefs.framings.indexOf(root.prefs.options.framing)
+                onActivated: i => {
+                    if (root.prefs.options.framing !== root.prefs.framings[i])
+                        desk.edit("desktop.framing", root.prefs.framings[i])
                 }
             }
         }
