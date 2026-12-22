@@ -37,8 +37,13 @@ changed after speech began. The macOS stub always produces an empty plan.
 Doctor lists device nodes and environment hints without opening hardware.
 An absent I3SOCK variable does not establish that i3 is unavailable.
 
-For the model demo, install the linked [benchmark inputs](docs/research/benchmarks.md)
-including Moonshine Base, Piper, Silero and the portrait and face task.
+For the model demo, run `python -m bench.assets integrated` to check the
+required files locally. Add `--fetch` to download missing inputs into
+`.lab/`. Files with different sizes or SHA-256 hashes are reported and
+left untouched. The [manifest](bench/assets.json) pins the files used
+for the [offline checks](docs/offline.md), excluding older exploratory
+models. These hashes record local versions and do not certify upstream
+authenticity. Run `python -m bench.assets --help` for other trials.
 Run `python -m bench.integrated "$LAB"`. The other audio microbenchmarks
 also use espeak and ffmpeg. Keep downloaded assets in `.lab/`.
 Review their individual licenses before redistribution.
@@ -111,6 +116,13 @@ python -m bench.endpoints .lab
 python -m bench.endpoints .lab --espeak
 python -m bench.load .lab --seconds 10 > .lab/load.jsonl
 ```
+
+## Compare trigger policies
+
+New starter files include a `cautious` profile. Wake-triggered and open
+listening OS commands request confirmation. Spoken agent decisions need
+hotkey arming and thumb decisions are disabled. Existing files retain
+their preferences. See [how to add it](docs/configuration.md#confirmation-by-trigger).
 
 ## Review status and score regressions
 
