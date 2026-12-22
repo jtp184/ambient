@@ -156,3 +156,12 @@ the replay at 100 ms. Each snapshot replaces all selections. The parser
 follows each output's local focus order including floating children, clears
 missing targets and rejects duplicate container IDs. Use synthetic trees
 or protect these files and emitted lines, which can contain window titles.
+
+### Score a directory of recordings
+
+Run `ambient evaluate --config example.toml --strict --issues recordings/*.jsonl`.
+Each file starts a fresh session and produces one JSON summary with a
+`file` field. Strict mode finishes scoring all files before exiting 1 if
+any failed. Invalid input stops the run with exit 2. Use anonymous file
+names if you share reports. With no file arguments, evaluation reads stdin
+and omits the file field.

@@ -61,3 +61,42 @@ def test_issues_are_opt_in_and_redacted():
         )
         assert result.stderr == ("line 2: unlabeled\nline 3: missed\n" if flags else "")
         assert json.loads(result.stdout)["first_mismatch"] == 3
+
+
+def test_score_files_independently_and_keep_going_after_mismatch(tmp_path):
+    first = tmp_path / "first.jsonl"
+    first.write_text('{"ms":100,"kind":"hotkey","expect":{"action":"focus"}}\n')
+    second = Path("example-scored.jsonl")
+    result = subprocess.run(
+        [
+            "ambient",
+            "evaluate",
+            "--config",
+            "example.toml",
+            "--strict",
+            "--issues",
+            first,
+            second,
+        ],
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 1
+    assert result.stderr == f"{first}: line 1: missed\n"
+    summaries = list(map(json.loads, result.stdout.splitlines()))
+    assert [row["file"] for row in summaries] == [str(first), str(second)]
+    assert [row["first_mismatch"] for row in summaries] == [1, None]
+
+
+def test_bad_label_reports_file_and_line(tmp_path):
+    source = tmp_path / "bad.jsonl"
+    source.write_text('{"ms":0,"kind":"input","expect":false}\n')
+    result = subprocess.run(
+        ["ambient", "evaluate", "--config", "example.toml", source],
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 2
+    assert f"{source}: line 1: expect must be" in result.stderr

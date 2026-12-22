@@ -81,6 +81,13 @@ def main():
             )
         if name == "evaluate":
             cmd.add_argument(
+                "files",
+                nargs="*",
+                type=Path,
+                metavar="FILE",
+                help="score each JSONL file independently (default: stdin)",
+            )
+            cmd.add_argument(
                 "--issues",
                 action="store_true",
                 help="report each mismatch or missing label by line on stderr",
@@ -160,12 +167,29 @@ def main():
                 f"Valid {path} (profile {a.profile or config.default}, {len(config.profiles)} named profiles)"
             )
             return
-        with supervise(text, a.platform, profile=a.profile, overrides=a.set) as worker:
+        if a.command == "evaluate" and a.files:
+            failed = False
+            for source in a.files:
+                where = str(source)
+                with source.open(encoding="utf-8") as stream:
+                    failed |= run_stream(a, text, stream, str(source))
+            if failed:
+                raise SystemExit(1)
+        elif run_stream(a, text, sys.stdin):
+            raise SystemExit(1)
+    except (ValueError, TypeError, OSError, RuntimeError) as exc:
+        p.error(f"{where}: {exc}")
 
-            def rows():
-                nonlocal where
-                for number, line in enumerate(sys.stdin, 1):
-                    where = f"line {number}"
+
+def run_stream(args, text, stream, source=None):
+    """Run one independent recording and return whether strict scoring failed."""
+    with supervise(
+        text, args.platform, profile=args.profile, overrides=args.set
+    ) as worker:
+
+        def rows():
+            for number, line in enumerate(stream, 1):
+                try:
                     record = json.loads(line)
                     if not isinstance(record, dict):
                         raise ValueError("Expected JSON object")
@@ -173,22 +197,28 @@ def main():
                         {"expect": record.pop("expect")} if "expect" in record else {}
                     )
                     row = worker.process(Event(**record))
-                    yield row, labels
+                    yield number, row, labels
+                except (ValueError, TypeError, RuntimeError, OSError) as exc:
+                    raise ValueError(f"line {number}: {exc}") from exc
 
-            if a.command == "evaluate":
-                score = Evaluation()
-                for row, labels in rows():
-                    outcome = score.add(row, labels)
-                    if a.issues and outcome not in ("quiet", "correct"):
-                        print(f"{where}: {outcome}", file=sys.stderr)
-                summary = score.summary()
-                print(json.dumps(summary))
-                if a.strict and (summary["first_mismatch"] or summary["unlabeled"]):
-                    raise SystemExit(1)
-            else:
-                render((row for row, _ in rows()), a.format, sys.stdout)
-    except (ValueError, TypeError, OSError, RuntimeError) as exc:
-        p.error(f"{where}: {exc}")
+        if args.command == "replay":
+            render((row for _, row, _ in rows()), args.format, sys.stdout)
+            return False
+
+        score = Evaluation()
+        for number, row, labels in rows():
+            try:
+                outcome = score.add(row, labels)
+            except ValueError as exc:
+                raise ValueError(f"line {number}: {exc}") from exc
+            if args.issues and outcome not in ("quiet", "correct"):
+                prefix = f"{source}: " if source else ""
+                print(f"{prefix}line {number}: {outcome}", file=sys.stderr)
+        summary = score.summary()
+        if source:
+            summary["file"] = source
+        print(json.dumps(summary), flush=True)
+        return args.strict and bool(summary["first_mismatch"] or summary["unlabeled"])
 
 
 def emit():
