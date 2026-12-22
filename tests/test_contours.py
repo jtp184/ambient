@@ -105,3 +105,39 @@ def test_bounded_and_waits_for_release_even_after_a_long_note():
     d.push(np.zeros(512))
     d.push(np.zeros(512))
     assert list(filter(None, (d.push(f) for f in tone(-500)))) == ["fall"]
+
+
+def test_single_detuned_frame_does_not_reverse_a_smooth_glide():
+    d = Contours()
+    peaks = [
+        3195,
+        3187,
+        3154,
+        3182,
+        3177,
+        3166,
+        3158,
+        3139,
+        3134,
+        3128,
+        3123,
+        3109,
+        3111,
+        3092,
+    ]
+    assert list(filter(None, (d.observe(hz) for hz in peaks))) == ["fall"]
+    d.reset()
+    peaks = [2200, 2220, 2240, 2240, 2220, 2200, 2180, 2160, 2140, 2120, 2100]
+    assert not any(d.observe(hz) for hz in peaks)
+    assert d.reason == "reverse"
+
+
+def test_brief_masking_after_a_command_needs_a_full_release():
+    d = Contours()
+    assert any(d.push(frame) for frame in tone(500))
+    for _ in range(3):
+        d.push(np.zeros(512))
+    assert not any(d.push(frame) for frame in tone(-500))
+    for _ in range(4):
+        d.push(np.zeros(512))
+    assert any(d.push(frame) for frame in tone(-500))

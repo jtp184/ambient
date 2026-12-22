@@ -74,7 +74,10 @@ class Contours:
         self.hz = hz
         if hz is None or not self.low <= hz <= self.high:
             self.gaps += 1
-            if self.gaps >= 2 or not self.locked:
+            # Brief masking in a sustained whistle can hide several peaks.
+            # Require a longer release after issuing a command.
+            release = 4 if self.reason in ("rise", "fall") else 2
+            if self.gaps >= release or not self.locked:
                 self.locked = False
                 self.peaks.clear()
             return None
@@ -88,9 +91,14 @@ class Contours:
 
         steps = [b - a for a, b in pairwise(self.peaks)]
         delta = self.peaks[-1] - self.peaks[0]
-        directed = steps if delta > 0 else [-s for s in steps]
-        # Allow a little vibrato. Two large steps with a plateau between
-        # them must not count as a continuous glide.
+        # Keep the raw jump veto. A single noisy peak inside a smooth
+        # whistle should not by itself establish a reversal.
+        smoothed = [self.peaks[0]]
+        for i in range(1, len(self.peaks) - 1):
+            smoothed.append(sorted(self.peaks[i - 1 : i + 2])[1])
+        smoothed.append(self.peaks[-1])
+        directed = [(b - a) if delta > 0 else (a - b) for a, b in pairwise(smoothed)]
+        # Two steps separated by a plateau must not count as a glide.
         if max(map(abs, steps)) > 88:
             self.reason = "jump"
         elif sum(max(0, -s - 3) for s in directed) > 18:
