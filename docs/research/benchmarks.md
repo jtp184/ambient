@@ -382,3 +382,26 @@ confuser but rendered immediate “hey jarvis” as “Hagearvis” twice. Its
 onset for already buffered speech uses the trigger timestamp. This tiny
 single-voice trial does not select a production strategy. Prefer explicit
 arming until a held-out test addresses both timing and near-miss errors.
+
+## Desktop gaze signals · 2026-12-22
+
+Used the centered head position from [Schmitz, Sloan and Einhäuser, *Database of Webcam Photos Recorded in Videoconference-like Settings*](https://doi.org/10.5281/zenodo.6045494) (2022, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Extracted numeric eye and pose measurements locally from 168 full images. No source photos are included. The targets form three rows of seven positions. Count each step between neighbors as one unit on either axis. These are nominal grid distances. Physical monitor size and the app’s pixel thresholds do not enter this comparison.
+
+Fit each person separately with the nine locations in columns 0, 3 and 6. Score the other twelve positions, including out-of-range estimates. The baseline selected among head angles, iris offsets, both or both with position, apparent eye separation and roll. The extension offered one more choice with lid coordinates, aperture and a contrast centroid from each aligned eye patch, averaged across eyes. Selection used leave-one-fixation-out errors on the nine training points with the same two ridge penalties. Participants 1–4 on day 1 informed feature choice. Participants 5–8 on day 2 were set aside for the comparison.
+
+| Subset | Candidate set | Median distance | Mean | 90th percentile |
+| --- | --- | ---: | ---: | ---: |
+| Development, 48 checks | Baseline | 0.510 | 0.573 | 1.078 |
+| Development, 48 checks | Extended | 0.433 | 0.463 | 0.849 |
+| Held out, 48 checks | Baseline | 0.592 | 0.751 | 1.202 |
+| Held out, 48 checks | Extended | 0.457 | 0.535 | 0.964 |
+
+The extended candidate improved the median for two held-out participants, was unchanged for one and worse for one. Two estimates for participant 8 exceeded the live feature range. Keep per-person selection and a separate accuracy check. This small still-photo comparison cannot measure live jitter, behavior after a posture change or pointer accuracy at a specific desk.
+
+### Camera framing
+
+Placed the [MediaPipe portrait fixture](https://storage.googleapis.com/mediapipe-assets/portrait.jpg) at seven horizontal positions on a synthetic 1920 × 1080 background. With about 52 source pixels between eyes, the face reader returned usable observations at zero positions over the full frame and seven with a center crop near 1080 × 1080. With about 43 pixels between eyes, the center crop yielded zero, and a crop near 768 × 768 yielded five. This supports starting with Center and offering Wide and Close during alignment. The tighter view can lose faces near the sides. All counts are for one resized image and measure detection only.
+
+### Spoken phrases
+
+Ran generated English speech through the desktop Silero and Moonshine Base pipeline. With 600 ms of leading silence, one Piper rendering of “scroll down” was recognized as “pro down” across 16, 44.1 and 48 kHz inputs. In follow-up probes at 16 kHz (four Piper clips with 300/450/600/720 ms of leading silence and one eSpeak clip with 600 ms), “scroll down here” and “focus on this window” matched five times each. “Move the page up” matched four times. The desktop suggests these longer exact phrases and rejects unrelated near-matches. A phrase starting with “type” can still be interpreted as dictation. Keep typing disabled by default and review text before sending it.

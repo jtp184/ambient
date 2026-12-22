@@ -1,7 +1,7 @@
 # Offline milestone coverage
 
-The roadmap exit criteria remain open. All experiments are local and CPU-only.
-[Measurements](research/benchmarks.md) distinguish timings from functional tests.
+This is the historical feasibility checklist for the standalone lab. See the [current desktop roadmap](../docs/roadmap.md) for the product.
+[Measurements](../docs/research/benchmarks.md) distinguish timings from functional tests.
 
 |Stage|Working offline|Remaining engineering and evidence|
 |---|---|---|
@@ -16,7 +16,7 @@ The roadmap exit criteria remain open. All experiments are local and CPU-only.
 ## Reproducible offline checks
 
 From the repository root with the bench environment activated, run
-`ambient evaluate --strict --config example.toml example-scored.jsonl example-confirmation.jsonl`.
+`python -m bench evaluate --strict bench/examples/example-scored.jsonl bench/examples/example-confirmation.jsonl`.
 The fixtures cover unarmed speech, gaze movement, duplicate transcripts and a close command that requires confirmation and ignores repeated confirmation.
 For more model trials use the inputs linked in the measurement notes.
 

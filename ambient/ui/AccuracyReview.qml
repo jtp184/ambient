@@ -6,16 +6,20 @@ import "Style.js" as S
 ColumnLayout {
     id: root
     required property var results
-    property int selected: 0
+    property string preferredDisplay: ""
+    readonly property int selected: {
+        const chosen = results.findIndex(r => r.name === preferredDisplay)
+        if (chosen >= 0) return chosen
+        const failed = results.findIndex(r => r.regression || r.grade === "Preview")
+        if (failed >= 0) return failed
+        return results.reduce((best,r,i) => r.width * r.height > results[best].width * results[best].height ? i : best, 0)
+    }
     readonly property var item: results[selected] || results[0]
     readonly property bool pointer: !!item && item.grade === "Pointer"
     readonly property bool preview: !!item && item.grade === "Preview"
     Layout.fillWidth: true
     spacing: 15
-    onResultsChanged: {
-        const failed = results.findIndex(r => r.regression || r.grade === "Preview")
-        selected = failed < 0 ? 0 : failed
-    }
+    onResultsChanged: if (!results.length) preferredDisplay = ""
 
     RowLayout {
         Layout.fillWidth: true
@@ -82,7 +86,7 @@ ColumnLayout {
                 visible: root.results.length > 1
                 model: root.results.map(r => r.name)
                 currentIndex: root.selected
-                onActivated: i => root.selected = i
+                onActivated: i => root.preferredDisplay = root.results[i].name
                 Accessible.name: "Inspect display"
             }
             Copy {

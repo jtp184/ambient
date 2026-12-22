@@ -1,0 +1,80 @@
+# Ambient research lab
+
+The [desktop](../README.md) runs independently of this directory. This source-only workspace holds candidate models, offline replay, fictional layouts and measurements. It never sends actions to the desktop. Keep downloaded assets, private labels and recordings in the ignored `.lab/` directory.
+
+## Environment
+
+Run from the repository root with Python 3.12 and uv.
+
+```bash
+export LAB="$PWD/.lab"
+export UV_CACHE_DIR="$LAB/cache"
+test -x "$LAB/env/bin/python" || uv venv --python 3.12 "$LAB/env"
+source "$LAB/env/bin/activate"
+uv pip install -e '.[test]'
+python -m bench replay < bench/examples/example.jsonl
+python -m bench evaluate --strict bench/examples/example-{scored,confirmation}.jsonl
+python -m pytest -q
+```
+
+Replay and scoring need no hardware or downloaded models. The Linux example proposes moving a window from center to left using the gaze at speech onset, even though gaze changes mid-command. Try `--platform mac` for the empty platform plan, `--format hud` for a text view or `--format i3bar` for a finite status stream. The HUD and bar omit payloads. Default JSON can contain transcripts and other private data.
+
+`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests.
+
+## Fixture and configuration tools
+
+```bash
+python -m bench emit 100 target agent
+python -m bench emit 120 onset --utterance 7
+python -m bench emit 750 final pause --utterance 7
+python -m bench calibrate < bench/examples/example-calibration.jsonl
+python -m bench replay --config bench/examples/profiles.toml --profile bench --set gaze.samples=2 < bench/examples/example.jsonl
+python -m bench chime approval > .lab/approval.wav
+```
+
+The default configuration is [example.toml](examples/example.toml). Pass `--config` to try [profiles.toml](examples/profiles.toml) or your own lab file. The lab ignores the desktop’s default path. To inspect changes, run `ambient config diff --config bench/examples/profiles.toml --profile cautious`.
+
+`calibrate` estimates yaw centers from at least five samples per output and rejects overlapping fixations. It prints a TOML proposal. Keep the candidate in its own file. This classifier has no effect on the desktop’s two-dimensional gaze calibration. `chime` writes a WAV for `armed`, `cancel`, `confirm` or `approval`.
+
+### Replay events
+
+Pipe JSON lines into a single replay process in timestamp order. Times are milliseconds. The supervisor owns a private socket and starts a fresh router for each recording. An utterance ID must match between onset and final. After numbering begins, use strictly increasing IDs.
+
+| Events | Effect in replay |
+| --- | --- |
+| `level 0–4`, `profile NAME` | Reset state. Levels 0 and 1 suppress previews. Switching profiles retains command-line overrides and speech numbering. |
+| `yaw`, `focus` | Supply yaw in degrees as a string. By default three stable samples enable explicit focus. |
+| `whistle`, `wake`, `hotkey` | Arm the next onset for two seconds. Level 4 permits open listening by default in replay. |
+| `onset`, `final` | Snapshot gaze and supply a transcript within five seconds. |
+| `confirm`, `cancel` | Resolve a proposal such as typing or closing within three seconds, requiring fresh gaze at confirmation. |
+| `target agent`, `approval ID` | Preview prompts or pending decisions. Use approve or deny as the armed transcript. No decision reaches an agent. |
+| `gesture`, `code` | At level 3 or higher try `Thumb_Down` or `ambient://context/bench`. Use `None` or an empty code to release. |
+| `input`, `notice`, `voice`, `playback` | Model notification suppression, verbal feedback and playback gating. |
+
+For raw observations, `contour` takes `rise` or `fall`. Configure `controls.rising` and `controls.falling` with `arm`, `cancel` or `ignore`. Removing whistle from `triggers` disables both. `hand` accepts classifier labels. After an approval, supply two `None` samples followed by three `Thumb_Up` or `Thumb_Down` samples. An open palm cancels. Missing or uncertain classifications use `Unknown`. Long gaps require a new release. Decisions expire after ten seconds. The `cautious` example requires hotkey arming for voice decisions, disables gestures and confirms wake-triggered or open speech.
+
+Set top-level `require_window = true` to require observed windows for moves, closes, scrolling and typing. Send `window` with `center=123` before speech and `center=` when empty. Changing the target invalidates the utterance or confirmation. Clear the old output before moving a container. Alternatively, `python -m bench emit 100 tree --stdin < snapshot.json` converts a saved i3 tree to one event. Each tree replaces all selections and uses local focus order, including floating children. Protect snapshots and emitted lines, which may include window titles.
+
+### Scoring
+
+```bash
+python -m bench evaluate --strict --issues bench/examples/example-scored.jsonl
+```
+
+Label every event with `"expect": null` for silence or its exact expected preview object. With no files, the evaluator reads stdin. With several files or a shell glob, each receives a fresh router and one JSON summary. `--issues` writes line numbers and categories on stderr. Unlabeled lines affect state. Strict mode finishes all valid recordings and exits 1 for any mismatch or missing label. Invalid input or a wholly unlabeled recording exits 2. Unexpected previews include information messages and do not measure false activations per hour.
+
+## Comparing candidate stacks
+
+```bash
+uv pip install -e '.[bench]'
+python -m bench.assets integrated
+# Explicitly download missing inputs if needed.
+python -m bench.assets integrated --fetch
+python -m bench.integrated "$LAB"
+python -m bench.whistle .35 --rising
+python -m bench.calibration
+```
+
+`python -m bench.assets --help` lists trial groups. The [lab manifest](assets.json) and [desktop manifest](../ambient/assets.json) pin sizes and SHA-256 digests. Checks leave different files untouched. Review model licenses before redistribution. Additional audio trials may require eSpeak and FFmpeg.
+
+See [offline coverage](coverage.md), [optional recordings](recordings.md) and [measurement notes](../docs/research/benchmarks.md) for endpoint comparisons, sustained load, alternate gaze methods and the original feasibility work.

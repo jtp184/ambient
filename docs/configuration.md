@@ -1,174 +1,98 @@
 # Personalizing Ambient
 
-Run `ambient config init` once to create a commented personal file. It
-refuses to overwrite an existing file. Use `ambient config path` to find
-the file being read and `ambient config check` to validate every profile.
-All commands here are local. Replay only produces previews.
+Open **Settings** in the desktop app. Changes save to the profile selected in the sidebar. On narrow windows, use **Settings → Profiles**. A fresh installation can start without a configuration file. The first saved edit creates it. Calibration has its own storage.
 
-## Try a change before saving
+## Devices and tracking
 
-The starter includes a shared base, a quiet profile with hotkey arming,
-and a bench profile that requests confirmation for moves.
+- **Devices** selects the camera, capture size, rate and microphone. Automatic looks for the first camera that returns a color frame. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
+- **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
+- **Tracking** adjusts the marker, hold time and smoothing. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. Start with 180 ms and 80 ms respectively.
+- **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Speech always needs arming.
+- **Actions** controls confirmation, whistle activation, tones, timeouts and permissions. A whistle always requests confirmation. Typing and closing require both permission and explicit confirmation. A thumbs-up can only confirm ordinary actions.
 
-```bash
+See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
+
+## Profiles
+
+**Base** supplies shared settings. **Quiet** limits arming to the hotkey and disables gestures, whistles and tones. **Careful** adds confirmation to routine actions, including direct pointing and focusing. Create a profile to inherit Base and customize only what differs. Lists replace inherited lists. Choose **Make default** to start with that profile. Switching stops the camera and microphone. Enabling Control is always a separate choice.
+
+The desktop and configuration commands look for `--config FILE` first, then `AMBIENT_CONFIG`, then `$XDG_CONFIG_HOME/ambient/config.toml` (usually `~/.config/ambient/config.toml`). Use different files for different people. A named profile inherits the physical layout and shares a gaze map when the camera setup matches.
+
+```sh
+ambient config path
+# Optional on a fresh installation. Refuses to overwrite an existing file.
+ambient config init
 ambient config list
-ambient config diff --profile bench --set gaze.samples=2
-ambient replay --profile bench --set gaze.samples=2 < example.jsonl
-ambient config save --profile bench --set gaze.samples=2
-ambient config show --profile bench
-ambient config save --profile bench --unset gaze.samples
+ambient config diff --profile quiet --set desktop.dwell_ms=260
+ambient config save --profile quiet --set desktop.dwell_ms=260
+ambient config show --profile quiet
+ambient config save --profile quiet --unset desktop.dwell_ms
+ambient config check
+ambient desktop --profile careful
 ```
 
-The bench example ends with a proposed move. A confirmation requires
-fresh gaze on the original monitor. To try the original example without
-your personal settings use `ambient replay --config example.toml < example.jsonl`.
+`show`, `diff` and `check` accept temporary TOML overrides. `save` edits Base unless a profile is named, validates the entire file, preserves unrelated comments and replaces an unchanged file atomically. Use `--unset` to inherit a setting again. Select **Reload from disk** in Profiles after editing outside the app. A second launch brings the running instance forward.
 
-- `defaults` prints the built-in preferences, allowed values and ranges.
-- `show` prints the resolved TOML for one session, including the layout.
-- `diff` compares that session with the base before overrides.
-- `save` edits the **base** unless you name a profile. It validates the
-  entire batch before replacing the file. Comments on untouched settings
-  survive. Use `--unset` to remove an explicit value and resume inheritance.
-  Create new profiles in the file, then edit them by name from the CLI.
-
-Values use TOML syntax. Keep the inner double quotes on strings and use
-shell single quotes around the assignment. To change your default, run
-`ambient config save --set 'default_profile="quiet"'`. To restore the
-base, run `ambient config save --unset default_profile`.
-
-## How files and profiles work
-
-Ambient checks the following paths in order. Explicit paths must exist
-for reads.
-
-1. The file named by `--config`.
-2. The path in `AMBIENT_CONFIG`.
-3. `$XDG_CONFIG_HOME/ambient/config.toml`, normally `~/.config/ambient/config.toml`.
-4. The current directory's `example.toml` for reads only.
-
-For a private file inside the checkout, set
-`export AMBIENT_CONFIG="$PWD/.lab/preferences.toml"` before initializing.
-A save never implicitly writes the repository example. To keep a separate
-calibration proposal, redirect `ambient calibrate` to a **different** file.
-
-The base supplies the physical layout and shared preferences. A named
-profile changes only the keys it specifies. Lists replace the whole
-inherited list. The final layer consists of repeatable `--set` arguments.
-Use `--profile base` to bypass a named default. Output mappings and
-calibrated angles are shared across profiles. Use separate files for
-different machines.
-
-Append a profile like this to the starter file.
+For example, append this to the initial file to add a Reading profile. Set the top-level `default_profile` with `ambient config save --set 'default_profile="reading"'`.
 
 ```toml
-[profiles.reading]
-level = 3
-require_window = true
+[profiles.reading.desktop]
+dwell_ms = 260
+smoothing_ms = 110
+show_marker = true
 
 [profiles.reading.controls]
-triggers = ["hotkey", "whistle"]
+triggers = ["hotkey"]
 disabled_actions = ["close", "type"]
 confirm_actions = ["move"]
-open_listening = false
 
 [profiles.reading.timing]
-quiet_ms = 4000
-
-[profiles.reading.feedback]
-voice = "silent"
-target = "os"
+confirm_ms = 5000
 ```
 
-To switch during a replay, insert the JSON line emitted by
-`ambient-emit 500 profile reading` in timestamp order. Profile changes
-reset gaze, pending approvals, speech, temporary target and voice choices.
-Refresh window observations before the next command. CLI overrides,
-playback protection and speech numbering survive. A context QR changes
-the context and attention level within the profile. It cannot select
-a different profile.
+## Personal commands
 
-## Speak familiar names
-
-Add these tables at the top level. For profile-specific names use, for
-example, `[profiles.reading.vocabulary.phrases]`.
+In **Commands → Custom phrases**, add a short command, a display nickname or a workspace name. Choose an existing built-in action or a destination in your layout. For example, these settings allow “take five” and “workspace research”. On a layout with a `center` output you can also say “focus the big screen”.
 
 ```toml
-[vocabulary.outputs]
-"big screen" = "center"
+[vocabulary.phrases]
+"take five" = "pause"
 
 [vocabulary.workspaces]
 research = 3
 
-[vocabulary.phrases]
-"take five" = "pause"
-"send it over" = "move this to the left"
+[vocabulary.outputs]
+"big screen" = "center"
 ```
 
-Try “focus the big screen”, “workspace research” or “take five”.
-You can also run `ambient config save --set 'vocabulary.phrases."take five"="pause"'`.
-Recognition ignores capitalization, repeated spaces and sentence endings.
-Phrase targets must be built-in commands. Aliases cannot shadow commands,
-chain to other aliases, create dictation payloads or bypass confirmation.
-Agent dictation and the contents of a “type” command retain their wording.
+For profile-specific phrases use `[profiles.reading.vocabulary.phrases]`. Matching ignores capitalization, repeated spaces and trailing sentence punctuation. Shortcuts cannot redefine built-ins, chain commands, dictate text or bypass action permissions. Typing uses the text after “type” as recognized. Check the proposed text carefully.
 
-## Tuning guide
+## Keyboard and i3
 
-|Setting|Effect|
-|---|---|
-|`level`|0 and 1 suppress previews. 2 enables gaze and armed actions. 3 adds gesture, QR and attention signals. 4 permits open listening if enabled.|
-|`require_window`|Require a container observation for move, close, scroll and type.|
-|`gaze.samples`, `gap_ms`|Consecutive samples required for a monitor choice and maximum spacing between them.|
-|`gaze.radius_deg`, `margin_deg`|Maximum distance from the nearest center and minimum advantage over the runner-up.|
-|`gaze.stale_ms`|How long the last reliable gaze remains usable.|
-|`timing.arm_ms`, `speech_ms`|Maximum wait for speech onset and then a final transcript.|
-|`timing.confirm_ms`, `approval_ms`|Separate deadlines for action confirmation and agent approval.|
-|`timing.quiet_ms`|Suppress ordinary notices after input at levels 3–4. Zero disables suppression.|
-|`controls.triggers`|Allowed arming events. An empty list disables all three.|
-|`controls.open_listening`|Allow unarmed speech at level 4. Voice approval always needs arming.|
-|`controls.gestures`, `codes`|Enable thumb decisions and QR handling. Open palm remains available for cancellation.|
-|`controls.disabled_actions`, `confirm_actions`|Block OS actions or require extra confirmations. Typing and closing always require confirmation when enabled.|
-|`feedback.voice`, `target`|Initial voice and destination after a reset. Verbal mode previews speech without playback.|
+The default modifier pair is Ctrl+Alt. Choose Super+Alt or Super+Shift in **Commands → Keyboard** if a shortcut conflicts. To supply your own i3 bindings, disable Ambient’s shortcuts there and bind the same actions through the local socket. Use absolute paths if i3 does not inherit your shell’s PATH.
 
-For asynchronous transcripts, emit matching numbered events such as
-`ambient-emit 100 onset --utterance 7` and
-`ambient-emit 750 final pause --utterance 7`. Once numbering starts, use
-increasing onset numbers for the rest of the session. A late final with
-a different number cannot consume the current utterance.
-
-## Raw observation replay
-
-Use `contour` with value `rise` or `fall` for classified whistle observations.
-In `[controls]`, set `rising` and `falling` to `"arm"`, `"cancel"` or
-`"ignore"`. Defaults are arm and cancel respectively. Removing whistle
-from `triggers` disables both. A plain `whistle` event is already an
-activation, so it bypasses contour classification.
-
-The `hand` event takes one classifier label per timestamp. After an
-approval request, supply two consecutive `None` labels, then three
-`Thumb_Up` or three `Thumb_Down` labels to preview a decision. Unknown
-observations use `Unknown`. `Open_Palm` cancels immediately. Configure
-`controls.release_samples`, `controls.hand_samples` and
-`controls.hand_gap_ms` (default 200 ms). A long gap requires a new
-release. The older `gesture` event represents an already filtered edge.
-These previews cannot grant permissions.
-
-## Confirmation by trigger
-
-New starter files include a `cautious` profile. To add it to an existing
-file, append the following table.
-
-```toml
-[profiles.cautious.controls]
-confirm_sources = ["wake", "open"]
-approval_triggers = ["hotkey"]
-gestures = false
+```i3
+bindsym $mod+g exec --no-startup-id ambient control point
+bindsym $mod+z exec --no-startup-id ambient control lens
+bindsym $mod+f exec --no-startup-id ambient control focus
+bindsym $mod+space exec --no-startup-id ambient control arm
+bindsym --release $mod+Return exec --no-startup-id ambient control confirm
+bindsym $mod+Escape exec --no-startup-id ambient control cancel
+bindsym $mod+p exec --no-startup-id ambient control stop
 ```
 
-`confirm_sources` adds a confirmation step for OS speech commands that
-started via hotkey, wake, whistle or unarmed level-4 listening (`open`).
-It combines with `confirm_actions`. Explicit focus events are separate.
-`approval_triggers` limits which enabled triggers can arm a spoken agent
-decision. Gesture decisions are controlled separately. The base defaults
-preserve the previous behavior. These settings only affect previews.
+`ambient control display` focuses the gazed output. `show` brings Ambient forward. `status` prints JSON without gaze coordinates, titles or transcripts. Commands require a running instance. Other processes running as your user can issue these shortcuts. The socket has no operation to start sensors, grant control, supply text or inject arbitrary input.
 
-Try `ambient config diff --profile cautious` to review the differences.
+## Storage and advanced settings
+
+| What | Usual location |
+| --- | --- |
+| Preferences | `~/.config/ambient/config.toml` |
+| Fitted gaze maps and numeric accuracy | `~/.local/share/ambient/calibration/` |
+| Downloaded models | `~/.cache/ambient/models/` |
+| Application menu entry | `~/.local/share/applications/ambient.desktop` |
+| Local command socket | `$XDG_RUNTIME_DIR/ambient-<uid>/desktop.sock` |
+
+XDG configuration, data and cache locations are respected. `AMBIENT_MODELS` overrides the model directory. The socket uses a private user directory in the temporary directory if the runtime variable is absent. Files for separate camera identifiers, delivered resolutions, framing choices, display geometries and config paths coexist. **Remove map** deletes the selected calibration. Changing the desk position does not automatically invalidate it.
+
+`ambient config defaults` prints the shared schema and ranges. Some entries are for the [offline lab](../bench/README.md) alone. The desktop uses fitted coordinates regardless of `centers`, `radius_deg` or `margin_deg`. It always verifies window identity for window-specific actions. Open listening, wake words, QR context changes and agent approvals remain lab features. Leave `feedback.target` at `"os"` for desktop commands.

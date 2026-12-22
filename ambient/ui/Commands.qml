@@ -134,7 +134,7 @@ ColumnLayout {
                 glyph: "voice"
                 ActionButton {
                     small: true
-                    text: root.shell.voice ? "Mic off" : "Set up voice"
+                    text: root.shell.voice ? "Turn off mic" : "Set up voice"
                     onClicked: if (root.shell.voice) desk.action("mic"); else root.shell.settings(0)
                 }
             }
@@ -216,9 +216,13 @@ ColumnLayout {
                 RowLayout {
                     required property var modelData
                     Layout.fillWidth: true; spacing: 14
-                    Copy { Layout.fillWidth: true; wrapMode: Text.Wrap; text: modelData.key; color: S.accent }
+                    Copy { Layout.fillWidth: true; Layout.preferredWidth: 220; wrapMode: Text.Wrap; text: modelData.key; color: S.accent }
                     Glyph { name: "arrow"; width: 17 }
-                    Copy { Layout.fillWidth: true; wrapMode: Text.Wrap; text: (modelData.group === "workspaces" ? "Workspace " : "") + modelData.target }
+                    Copy {
+                        Layout.fillWidth: true; Layout.preferredWidth: 240; wrapMode: Text.Wrap
+                        text: modelData.group === "workspaces" ? "Workspace " + modelData.target :
+                              modelData.group === "outputs" ? S.label(modelData.target) + " display" : modelData.target
+                    }
                     ActionButton {
                         visible: modelData.explicit; glyph: "close"; help: "Remove shortcut"; small: true; quiet: true
                         onClicked: desk.alias(modelData.group, modelData.key, "")

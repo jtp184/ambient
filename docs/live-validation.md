@@ -1,176 +1,44 @@
-# Live validation runbook
+# Getting accurate gaze
 
-Start with the desktop, then repeat on the laptop. Today you can check
-the router, collect consented samples and measure real whistles. Full
-glance-and-speak validation still needs timestamped camera and microphone
-capture connected to the workers. The CLI previews actions only.
-Use the [coverage table](offline.md) to track missing integrations and
-the [roadmap](roadmap.md) to decide when a milestone closes.
+The first calibration takes about 16 seconds per display if your eyes stay visible. Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
 
-## 1. Establish a baseline
+## Align once
 
-Follow the [environment setup](../README.md#try-the-replay) on each host.
-From the repository root in Bash, run
+1. Start the camera and open **Calibration**. In the mirror, look for two green eye markers and **Both eyes in view**. Turn toward the furthest corners of your workspace. Check that your eyes remain in view.
+2. Use **Center** for a typical widescreen webcam. Choose **Close** if the face is distant or **Wide** for more room to turn. These change the crop before detection. They cannot restore detail that the camera missed. If your eyes look blurred, improve the light or try a higher capture size in Settings.
+3. Begin calibration. Look at the center of each dot. The ring fills after your gaze settles. You can blink. Backspace repeats the previous target, and Esc leaves the saved calibration untouched. On multiple displays, follow the arrows.
+4. Keep looking through the **Checking accuracy** step. The last five dots on each display are separate from the points used to learn your map. Review the plot. Long connecting lines show which areas were difficult. **Keep previous** leaves your stored map alone.
 
-```bash
-source .lab/env/bin/activate
-git rev-parse HEAD
-ambient doctor
-ambient evaluate --strict --config example.toml example-scored.jsonl example-confirmation.jsonl
-ambient calibrate --config example.toml < example-calibration.jsonl
-```
+## Interpret your result
 
-Expect one correct preview in the first file and two in the second, with
-zero misses, errors or unlabeled events. Calibration should print centers
-of -25, 0 and 25 degrees. Resolve discrepancies before collecting data.
-These are fictional inputs. Doctor only lists hints. On Linux, use
-`arecord -l` and `v4l2-ctl --list-devices` (alsa-utils and v4l-utils)
-to identify the mic and camera. Check framing and lighting in a local
-camera preview, then close it to release the device.
+Errors are distances in logical display pixels. The median is the middle of five distances. The 90th percentile is a high-end estimate from that small sample. A check counts as a hit only when the estimate is on the intended display and the measured features are in range.
 
-## 2. Prepare two sessions
+| Result | Required checks for that display | Available in Control |
+| --- | --- | --- |
+| Pointer | All five hits, median up to 10% and 90th percentile up to 18% of the shorter display dimension | Direct pointing, precision lens and window actions |
+| Window | All five hits and 90th percentile up to 25% of the shorter dimension | Window actions and pointing through the lens |
+| Preview | Below the Window threshold | Tracking and accuracy feedback only |
 
-Get explicit consent from everyone in range before debug capture. Keep
-a visible recording indicator on throughout. Stop if anyone withdraws
-consent or enters unexpectedly. Keep private material out of frame and
-use dummy commands. Agree on deletion time before recording. Store raw
-media, transcripts and previews locally under the ignored `.lab/` directory.
-Delete them at the agreed time and commit only anonymous aggregates.
+A passing result cannot guarantee accuracy at a particular pixel. A control target also needs a fresh, stable gaze and space for the estimated error around the point. If that area crosses a display or window boundary, Ambient waits. Try looking further inside the target.
 
-Use one session to tune and calibrate. Freeze settings and model versions,
-then start a fresh held-out session after leaving and returning to the desk.
-If you change settings after reviewing results, collect another held-out
-session. The counts below are suggested starting points. Set limits for
-misses, false triggers/hour, p95 latency and CPU by level before testing.
-Leave a criterion open if it has no agreed limit.
+## Point precisely
 
-For each session record the commit, host, power mode, device IDs, camera
-resolution and frame rate, mic gain, room noise, lighting, seating distance,
-monitor layout, profile and model versions. Create a fresh private directory
-in the same shell for each run.
+In **Preview**, look near a small target until the ring turns green. Press **Ctrl+Alt+Z**. Ambient freezes the surrounding area and enlarges it 4×, or 2× for wider uncertainty. Let your gaze settle again on the enlarged detail. Press **Z** once more for 16× or 8× total magnification. **G** proposes the pointer position. In Control it moves there without clicking. **F** focuses the underlying window. **Esc** drops the crop.
 
-```bash
-umask 077
-RUN=$(mktemp -d .lab/session-XXXXXXXX)
-echo "$RUN"
-```
+The lens shows a frozen image. Leave it and start again if the content changes. If you are trying to reach the very edge of the screen, start a little further inside it and refine your aim in the lens. [Desktop controls](../README.md#everyday-controls) also work when the main window is in the background.
 
-Keep a trial sheet with one row per attempt, including failures. Use times
-relative to the recording start. Label intent independently of detector
-output. For multiple streams use a shared monotonic clock or a visible and
-audible sync cue and check drift at the end.
+## When something feels off
 
-```csv
-trial,start_ms,end_ms,target_at_onset,expected_action,expected_destination,observed_action,observed_target,preview_ms,notes
-```
+| Symptom | What to try |
+| --- | --- |
+| The marker consistently lands to one side | Choose **Recenter**. Look at each display center and complete five new checks per display. Save if the offsets improve. |
+| Accuracy varies across a display | Run a **Detailed pass**. It adds eight targets per display and can fit a curved response. Check how the new errors compare before saving. |
+| Accuracy falls after returning to your seat | Use **Check again**. This measures the existing map without refitting it. Recenter for a small shift. Recalibrate after moving the camera. |
+| The marker shakes or trails | Increase smoothing for jitter, decrease it for lag. If the reported frame rate is low, improve lighting, lower capture size or turn off hand tracking. |
+| No camera or a busy camera | Run `ambient doctor`. Check camera permissions, close other camera apps and choose the video input in Devices. A disconnected pinned camera stays selected until changed. |
+| Keyboard controls do nothing | Start the camera, review **Commands → Keyboard** and change the modifiers if needed. Look inside a checked display and wait for the ring. Desktop control requires X11. |
+| Focus or scroll fails | Use i3 with `i3-msg` and aim well inside one visible application window. Ambiguous floating windows, screen edges and Ambient’s own windows are excluded. |
+| Words are missed | Turn the mic on, check the meter, arm and wait for **Speak now**. Use the phrases shown in Commands. Try a longer time to start speaking or to confirm. |
+| Typing fails | Enable it explicitly. The editor must own keyboard focus at proposal and confirmation. Use up to 160 printable ASCII characters available on your keyboard. Some applications reject synthetic keys. |
 
-## 3. Test a real microphone now
-
-With the indicator active, record 30 seconds. Whistle three rising sweeps
-then three falling sweeps, each about half a second long with quiet gaps.
-Note their times. If the default mic is wrong, add `-D plughw:CARD,DEV`
-using the card and device numbers from `arecord -l`.
-
-```bash
-arecord -t wav -f S16_LE -r 16000 -c 1 -d 30 "$RUN/whistles.wav"
-```
-
-Run the same contour detector used by the integrated demo.
-
-```bash
-python - "$RUN/whistles.wav" <<'PY'
-import sys, wave
-import numpy as np
-from ambient.whistle import Contours
-
-with wave.open(sys.argv[1], "rb") as audio:
-    assert audio.getparams()[:3] == (1, 2, 16000)
-    detector = Contours()
-    frames = 0
-    while len(data := audio.readframes(512)) == 1024:
-        frames += 1
-        contour = detector.push(np.frombuffer(data, dtype="<i2") / 32768.0)
-        if contour:
-            print(frames * 32, "ms", contour)
-    print(frames * 0.032, "seconds analyzed")
-PY
-```
-
-Match each detection to one labeled sweep by time and direction. Count
-misses, reversals and extra hits separately. Timestamps mark frame ends.
-If silent, verify the recorded signal and mic selection before tuning.
-Repeat with a new filename in both commands for a negative run. Set
-`-d 3600` for an hour of ordinary typing, conversation and music without
-intentional triggers. Divide extra detections by analyzed negative hours.
-Report exposure even for zero hits. This measures contours only. Count
-wake detections, router arms and unwanted previews separately once wired.
-
-## 4. Collect and score desk trials
-
-A local recorder can collect these trials now. Scoring sensor performance
-requires a worker or adapter that consumes the recordings and exports
-timestamped observations. Keep actuation disabled.
-
-|Trial|Procedure|What to record|
-|---|---|---|
-|Monitor selection|During tuning, look at each monitor center and collect at least five measured yaw samples per output. During evaluation, visit each output ten times in shuffled order, holding for two seconds. Repeat in dim light and after shifting posture.|Intended versus selected monitor, no selection, time to stable switch and spurious switches while holding.|
-|Speech|Try the same 50 labeled actions across candidate models. Include wake phrase and rising whistle, speaking immediately and after a half-second pause. Include unrelated speech and interrupted commands.|Missed arms, clipped first words, transcript errors, intent accuracy and end-of-speech to preview p50/p95 including endpoint delay.|
-|Glance and speak|Look at center, whistle, say “move this to the left” and look right after speech begins. Repeat without arming at level 2.|Expect one move from center to left when armed and silence when unarmed. Count wrong sources separately from misses.|
-|Confirmation|Use dummy close and type requests. Try fresh confirmation, cancellation, a delay over three seconds, changed gaze and repeated confirmation.|Only a valid fresh confirmation may release an action, once. Stop before enabling actuation on any unintended release.|
-
-For calibration, copy the structure of [the sample](../example-calibration.jsonl)
-into `$RUN/yaw.jsonl`. Use output names from your config and yaw in degrees
-from the pose worker. Review the candidate centers and physical output
-mapping before using them. Keep the full reviewed config as `$RUN/test.toml`.
-
-```bash
-ambient calibrate --config example.toml < "$RUN/yaw.jsonl" > "$RUN/candidate.toml"
-```
-
-For router checks, format observed events like [the scored fixture](../example-scored.jsonl)
-and [confirmation fixture](../example-confirmation.jsonl). Order by elapsed
-milliseconds, preserve utterance IDs and label every event with the expected
-preview or `"expect":null` for silence. Use one file per independent session.
-Keep missing sensor events in the trial sheet since replay cannot score an
-event absent from the file. Hand-entered transcripts test routing only.
-
-```bash
-ambient evaluate --strict --config "$RUN/test.toml" "$RUN/events.jsonl"
-```
-
-## 5. Verify live integrations as they become available
-
-- **M1–M2** — With live capture, repeat section 4 in preview mode. Then
-  use a disposable i3 workspace with identifiable dummy windows and a
-  manual disable control. Check hotkey focus on every output, then one
-  armed move. Verify actual window identity and destination. Disable
-  immediately on an unsolicited action or wrong target.
-- **M3** — With speaker output and a test agent, play replies near the
-  mic, interrupt playback and disconnect during approval. Check for
-  self-triggering, stale decisions and duplicate delivery on reconnect.
-- **M4** — At desk and bench distances, hold, remove and repeat gestures
-  and QR codes against clear and cluttered backgrounds. Count misses,
-  duplicate events and false matches. Repeat both whistle directions.
-- **M5–M6** — Compare notification suppression during typing and rest.
-  Measure region error before and after gradual drift and abrupt movement
-  with adaptation disabled. Test pointing and grasping with adjacent
-  objects and empty hands. Record wrong selections and abstentions.
-- **Both hosts** — Run each level 0–4 for a suggested 15 minutes under
-  comparable activity. Separate startup from steady state. Sample the
-  entire worker tree, reporting CPU (100% per core), RSS, delivered fps,
-  dropped frames, temperatures and latency early and late. Check levels
-  0–1 produce no previews. Repeat longer if temperatures are still rising.
-
-## 6. Record the decision
-
-Add a row per host, level and condition to [benchmark results](research/benchmarks.md).
-Separate replay, recorded sensor input, live previews and actual effects.
-Include the agreed limits and link failures to anonymous trial IDs.
-
-|Commit / host / level|Mode and condition|Trials / negative hours|Correct / missed / wrong / extra|False triggers/h|p50 / p95 ms|CPU / RSS / fps / temperature|Limits and verdict|
-|---|---|---|---|---|---|---|---|
-| | | | | | | | |
-
-Mark passed only when the stated limits and corresponding roadmap exit
-are met. Mark failed for measured violations and blocked for missing
-adapters or evidence. Keep untested conditions visible.
+Try this in Preview after changing lighting, camera position or screens. Visit the center and each corner area of every display, then use the lens on a small target. If the observed positions are wrong, stay in Preview and revisit alignment. Use **Stop all** at any time. No recording or exported test session is required.
