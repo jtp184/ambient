@@ -2,6 +2,8 @@
 
 Ambient is a camera-first, local desktop application for Linux. The i3 desk with two portrait displays and an ultrawide center is the reference layout. The same calibration and control paths handle a single laptop display. Webcam pointing depends on the individual setup. The app measures error on each display before enabling any action there.
 
+See the [interaction design review](research/interaction-design.md) for how Ambient communicates readiness, intent and consent, and how to test that understanding at a desk.
+
 ## A session
 
 ```text
