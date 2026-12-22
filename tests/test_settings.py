@@ -74,3 +74,45 @@ def test_calibrate_preserves_comments_and_preferences():
 def test_invalid_setting(setting):
     with pytest.raises(ValueError, match=setting.split("=")[0]):
         Session(setting + "\n" + BASE, "linux")
+
+
+def test_profile_isolation_and_precedence():
+    from ambient.config import STARTER, Config
+
+    cfg = Config('default_profile="quiet"\n' + STARTER)
+    r, _ = cfg.select(overrides=["gaze.samples=1", 'controls.triggers=["wake"]'])
+    assert r.settings.gaze.samples == 1 and r.settings.controls.triggers == ("wake",)
+    assert cfg.select()[0].settings.controls.triggers == ("hotkey",)
+    assert cfg.select("bench")[0].level == 3
+    assert cfg.select("base")[0].settings.controls.codes
+    assert Session(cfg.render(), "linux").router.settings == cfg.select()[0].settings
+    with pytest.raises(ValueError, match="profiles.quiet"):
+        Config(STARTER.replace("gestures", "gesture"))
+    with pytest.raises(ValueError, match="Unknown profile"):
+        cfg.select("typo")
+
+
+def test_personal_config(tmp_path, monkeypatch):
+    import subprocess
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("AMBIENT_CONFIG", raising=False)
+
+    def cli(*args):
+        return subprocess.run(
+            ["ambient", "config", *args], capture_output=True, text=True, timeout=5
+        )
+
+    path = tmp_path / "ambient" / "config.toml"
+    assert cli("init").returncode == 0
+    original = path.read_bytes()
+    assert cli("init").returncode == 2
+    assert cli("path").stdout.strip() == str(path)
+    assert cli("check").returncode == 0
+    assert "quiet" in cli("list").stdout
+    assert (
+        "samples = 4"
+        in cli("show", "--profile", "quiet", "--set", "gaze.samples=4").stdout
+    )
+    assert cli("show", "--set", "gaze.samples=0").returncode == 2
+    assert path.read_bytes() == original

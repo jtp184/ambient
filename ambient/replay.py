@@ -2,37 +2,20 @@
 
 import multiprocessing as mp
 import tempfile
-import tomllib
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
 import zmq
 
-from .core import Event, Router
+from .config import Config
+from .core import Event
 from .platforms import LinuxPreview, MacStub
-from .settings import Settings
 
 
 class Session:
     def __init__(self, config, platform):
-        data = tomllib.loads(config)
-        outputs = data.pop("outputs", None)
-        if "centers" not in data:
-            raise ValueError("Missing [centers] table")
-        base = {
-            k: data.pop(k) for k in ("centers", "level", "require_window") if k in data
-        }
-        self.router = Router(**base, settings=Settings.read(data))
-        centers = self.router.centers
-        if outputs is None:
-            outputs = {name: name for name in centers}
-        if (
-            not isinstance(outputs, dict)
-            or outputs.keys() != centers.keys()
-            or len(set(outputs.values())) != len(centers)
-        ):
-            raise ValueError("Map each calibrated center to one distinct output")
+        self.router, outputs = Config(config).select()
         self.platform = LinuxPreview(outputs) if platform == "linux" else MacStub()
 
     def process(self, event):

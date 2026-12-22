@@ -6,6 +6,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from .config import STARTER, Config, locate
 from .core import Event
 from .replay import supervise
 
@@ -27,22 +28,78 @@ def doctor():
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["doctor", "replay", "calibrate"])
-    p.add_argument("--config", default="example.toml")
-    p.add_argument("--platform", choices=["linux", "mac"], default="linux")
+    p = argparse.ArgumentParser(
+        description="Inspect preferences and preview Ambient events offline"
+    )
+    commands = p.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="list available device hints")
+    for name, help_text in [
+        ("config", "initialize, validate or inspect preferences"),
+        ("calibrate", "propose monitor centers from stdin"),
+        ("replay", "preview JSON events from stdin"),
+    ]:
+        cmd = commands.add_parser(name, help=help_text)
+        cmd.add_argument(
+            "--config", metavar="FILE", help="TOML path (overrides AMBIENT_CONFIG)"
+        )
+        if name == "config":
+            cmd.add_argument(
+                "operation",
+                choices=("init", "check", "show", "list", "path"),
+                nargs="?",
+                default="show",
+            )
+        if name != "calibrate":
+            cmd.add_argument("--profile", help="named profile or base")
+            cmd.add_argument(
+                "--set",
+                action="append",
+                default=[],
+                metavar="KEY=VALUE",
+                help="temporary TOML override, repeatable",
+            )
+        if name == "replay":
+            cmd.add_argument("--platform", choices=["linux", "mac"], default="linux")
     a = p.parse_args()
     if a.command == "doctor":
         print(json.dumps(doctor()))
         return
-    where = "configuration"
+    op = getattr(a, "operation", None)
+    path = locate(a.config, creating=op == "init")
+    where = str(path)
     try:
+        if op in ("path", "init", "list") and (a.profile or a.set):
+            p.error("Use --profile and --set with show, check or replay")
+        if op == "path":
+            print(path.resolve())
+            return
+        if op == "init":
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8") as f:
+                f.write(STARTER)
+            print(path)
+            return
+        text = path.read_text(encoding="utf-8")
         if a.command == "calibrate":
             from .calibration import calibrate
 
-            print(calibrate(Path(a.config).read_text(), sys.stdin))
+            sys.stdout.write(calibrate(text, sys.stdin))
             return
-        with supervise(Path(a.config).read_text(), a.platform) as worker:
+        config = Config(text)
+        if op == "list":
+            for name in ["base", *config.profiles]:
+                print(name + (" (default)" if name == config.default else ""))
+            return
+        effective = config.render(a.profile, a.set)
+        if op == "show":
+            sys.stdout.write(effective)
+            return
+        if op == "check":
+            print(
+                f"Valid {path} (profile {a.profile or config.default}, {len(config.profiles)} named profiles)"
+            )
+            return
+        with supervise(effective, a.platform) as worker:
             for number, line in enumerate(sys.stdin, 1):
                 where = f"line {number}"
                 event = Event(**json.loads(line))
