@@ -111,3 +111,32 @@ python -m bench.endpoints .lab
 python -m bench.endpoints .lab --espeak
 python -m bench.load .lab --seconds 10 > .lab/load.jsonl
 ```
+
+## Review status and score regressions
+
+```bash
+ambient replay --config example.toml --format hud < example.jsonl
+ambient replay --config example.toml --format i3bar < example.jsonl
+ambient evaluate --config example.toml --strict < example-scored.jsonl
+ambient chime approval > .lab/approval.wav
+```
+
+The terminal and i3bar formats show status changes without transcript,
+request or window title text. The default JSON format includes payloads.
+The i3bar stream ends with replay input. Chimes write synthetic WAV data
+to a pipe or file. Available cues are armed, cancel, confirm and approval.
+
+Add `"expect": null` to a replay row when no preview should appear, or
+supply the exact expected preview object. Evaluation reports aggregate
+counts and the first mismatch line. Unexpected confirmations are counted
+separately. Unexpected previews can also be informational, so these totals
+are not a false activation rate. Unlabeled lines still affect state.
+Strict mode exits 1 for a mismatch or missing label. A completely unlabeled
+file is an input error. Replay ignores labels.
+
+To simulate window observations from a saved i3 GET_TREE reply, use
+`ambient-emit 100 tree --stdin < snapshot.json` and insert that line into
+the replay at 100 ms. Each snapshot replaces all selections. The parser
+follows each output's local focus order including floating children, clears
+missing targets and rejects duplicate container IDs. Use synthetic trees
+or protect these files and emitted lines, which can contain window titles.

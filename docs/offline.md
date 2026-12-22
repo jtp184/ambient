@@ -5,13 +5,33 @@ The roadmap exit criteria remain open. All experiments are local and CPU-only.
 
 |Stage|Working offline|Remaining engineering and evidence|
 |---|---|---|
-|M0|CPU harness, audio and vision trials, two-voice endpoint comparison, paced joint CPU runs|Compare LiveKit wake, L2CS, EyeTrax and larger intent models. Measure sustained load, laptop and room performance.|
-|M1|Device hints, TOML, supervised ZeroMQ replay process, shared-memory portrait worker, calibration proposals and yaw hysteresis|Multi-worker scheduling, camera owner, live calibration guidance, persistent level indicator and i3 integration.|
-|M2|Whistle, bounded speech segmentation, ASR, gaze and optional container tracking|Capture integration, i3 window observations, endpoint validation and uinput. Validate with held-out speakers before enabling actions.|
-|M3|Event emitter, agent target and single pending decision, playback gating, separate TTS benchmarks|Authenticated agent hooks, request correlation across reconnects, chimes, HUD and playback. Gesture previews must never grant real permissions.|
-|M4|Latched gesture and QR events, context and part allowlist, rising whistle|Test recognition jitter, expand gestures and pitch contours, test clutter and working distance.|
+|M0|Two-voice endpoint trials, 120 s concurrent CPU run, labeled replay scoring|Compare LiveKit wake, L2CS, EyeTrax and larger intent models. Measure laptop and room performance.|
+|M1|Supervised ZeroMQ replay, level-controlled shared RGB workers, calibration, i3 tree snapshots, i3bar output|Device capture, guided setup, persistent status service and i3 event subscription.|
+|M2|Pitch triggers, bounded speech segmentation, ASR, gaze, window previews, synthetic chimes and text HUD|Capture integration, real endpoint validation, false triggers per hour and uinput.|
+|M3|Agent prompt and decision previews, sentence-level Piper loopback with playback gating|Authenticated agent hooks, reconnect handling, speaker playback and acoustic echo tests.|
+|M4|Stable raw hand labels, latched QR events, context and part allowlist, rising and falling whistles|Test real recognition jitter, working distance and clutter. Expand vocabulary where useful.|
 |M5|Input suppression, blink counts, stable gaze duration and simulated calibration updates|Validate attention signals, region accuracy and pointer studies. Keep adaptive updates disabled until drift and abrupt shifts are evaluated.|
-|M6|Isolated wheel test, Linux plan and macOS stub, object inference timing|Distribution and license review, real adapters and pointing or hand-object association.|
+|M6|Wheel test, Linux plans, macOS stub and object selection by point|Distribution and license review, real adapters, hand localization and grasp association.|
+
+## Reproducible offline checks
+
+From the repository root with the bench environment activated, run
+`ambient evaluate --strict --config example.toml < example-scored.jsonl`.
+The fixture covers unarmed speech, gaze movement and duplicate transcripts.
+For more model trials use the inputs linked in the measurement notes.
+
+```bash
+python -m bench.contours
+python -m bench.vision .lab
+python -m bench.objects .lab
+python -m bench.feedback .lab
+python -m bench.integrated .lab
+```
+
+The demos exercise separate paths. The integrated replay uses the face
+worker, rising whistle, endpoint detector, recognizer and router. The
+multi-worker vision trial and sentence loopback run independently. No
+experiment forwards real decisions to an agent or operates the desktop.
 
 ## Next evaluation
 

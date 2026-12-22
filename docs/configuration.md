@@ -134,3 +134,20 @@ For asynchronous transcripts, emit matching numbered events such as
 `ambient-emit 750 final pause --utterance 7`. Once numbering starts, use
 increasing onset numbers for the rest of the session. A late final with
 a different number cannot consume the current utterance.
+
+## Raw observation replay
+
+Use `contour` with value `rise` or `fall` for classified whistle observations.
+In `[controls]`, set `rising` and `falling` to `"arm"`, `"cancel"` or
+`"ignore"`. Defaults are arm and cancel respectively. Removing whistle
+from `triggers` disables both. A plain `whistle` event is already an
+activation, so it bypasses contour classification.
+
+The `hand` event takes one classifier label per timestamp. After an
+approval request, supply two consecutive `None` labels, then three
+`Thumb_Up` or three `Thumb_Down` labels to preview a decision. Unknown
+observations use `Unknown`. `Open_Palm` cancels immediately. Configure
+`controls.release_samples`, `controls.hand_samples` and
+`controls.hand_gap_ms` (default 200 ms). A long gap requires a new
+release. The older `gesture` event represents an already filtered edge.
+These previews cannot grant permissions.
