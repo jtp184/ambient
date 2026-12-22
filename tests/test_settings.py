@@ -138,3 +138,55 @@ def test_save_validates_whole_batch_and_preserves_comments(tmp_path):
     assert r.settings.gaze.samples == 2 and r.settings.timing.quiet_ms == 800
     with pytest.raises(ValueError, match="changed during edit"):
         save(path, initial, None, ["level=1"], [])
+
+
+NAMES = (
+    CUSTOM
+    + """
+[vocabulary.outputs]
+"big screen"="left"
+[vocabulary.workspaces]
+research=3
+[vocabulary.phrases]
+"finish up"="close"
+"take five"="pause"
+"""
+)
+
+
+def test_names_follow_controls():
+    from ambient.config import Config
+
+    r = Session(Config(NAMES).render(), "linux").router
+
+    def say(text):
+        return run(r, (0, "yaw", "0"), (1, "hotkey"), (2, "onset"), (3, "final", text))
+
+    assert say("Focus the BIG screen.")["destination"] == "left"
+    assert (
+        run(r, (4, "hotkey"), (5, "onset"), (6, "final", "workspace research"))[
+            "argument"
+        ]
+        == "3"
+    )
+    assert not run(r, (7, "hotkey"), (8, "onset"), (9, "final", "take five"))
+    assert (
+        run(r, (10, "hotkey"), (11, "onset"), (12, "final", "finish up"))["action"]
+        == "confirm_required"
+    )
+    assert r.vocabulary.resolve("type Finish up!")["text"] == "Finish up!"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'play="close"',
+        'danger="run this"',
+        'go="finish up"',
+        'send="type text"',
+        '"finish UP."="pause"',
+    ],
+)
+def test_alias_conflicts(line):
+    with pytest.raises(ValueError):
+        Session(NAMES + line + "\n", "linux")

@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from .intent import parse
+from .intent import Vocabulary
 from .interaction import Interaction
 from .settings import Settings
 
@@ -49,7 +49,15 @@ class Event:
 
 
 class Router:
-    def __init__(self, centers, level=2, require_window=False, *, settings=Settings()):
+    def __init__(
+        self,
+        centers,
+        level=2,
+        require_window=False,
+        *,
+        settings=Settings(),
+        vocabulary=None,
+    ):
         self.settings = settings
         if not isinstance(require_window, bool):
             raise ValueError("require_window must be a boolean")
@@ -66,6 +74,7 @@ class Router:
         ):
             raise ValueError("Need distinct finite calibrated yaw centers")
         self.centers = centers
+        self.vocabulary = Vocabulary(centers, {} if vocabulary is None else vocabulary)
         self.now = -1
         self.held_gesture = ""
         self.last_code = ""
@@ -220,7 +229,7 @@ class Router:
             self.speech = None
             if self.ui.target == "agent":
                 return self.ui.dictate(e.value, self.now)
-            command = parse(e.value)
+            command = self.vocabulary.resolve(e.value)
             if command and command.get("destination", output) in self.centers:
                 action = dict(output=output, **command)
                 if command["action"] in {"move", "close", "type", "scroll"}:

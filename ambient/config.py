@@ -27,6 +27,14 @@ left = "DP-1"
 center = "DP-2"
 right = "HDMI-1"
 
+# Optional speech shortcuts. Use any exact phrase with a built-in action.
+# [vocabulary.outputs]
+# main = "center"
+# [vocabulary.workspaces]
+# research = 3
+# [vocabulary.phrases]
+# "take a break" = "pause"
+
 # Profiles inherit the shared settings above. Lists replace inherited lists.
 [profiles.quiet.controls]
 triggers = ["hotkey"]
@@ -77,7 +85,7 @@ def validate(data):
         raise ValueError("Missing [centers] table")
     base = {
         k: options.pop(k)
-        for k in ("centers", "level", "require_window")
+        for k in ("centers", "level", "require_window", "vocabulary")
         if k in options
     }
     router = Router(**base, settings=Settings.read(options))
@@ -114,6 +122,7 @@ class Config:
                         "require_window",
                         "gaze",
                         "feedback",
+                        "vocabulary",
                         "timing",
                         "controls",
                     ),
@@ -146,6 +155,7 @@ class Config:
                 require_window=r.require_window,
                 centers=r.centers,
                 outputs=outputs,
+                vocabulary=r.vocabulary.tables,
                 **asdict(r.settings),
             )
         )
