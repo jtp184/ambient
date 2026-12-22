@@ -240,3 +240,25 @@ Summed CPU was 38.56% of a logical core. The 60 Moonshine decodes had
 54.1 ms p95 runtime, gestures 19.5 ms and face 9.0 ms. This repeats the
 same in-memory workload and original whistle baseline as the 10 s run.
 No live devices, end-to-end deadlines or thermal measurements were involved.
+
+## Selecting an object by point
+
+Run `python -m bench.objects .lab` with the earlier pets image and int8
+model plus [efficientdet_lite0.tflite](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite)
+and [efficientdet_lite2.tflite](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float32/1/efficientdet_lite2.tflite).
+One warmup and 20 timed runs include inference, result conversion and
+five normalized point lookups. Four points are on animals and one on
+background. Filtered runs set minimum score 0.45 and at most 20 results
+in the detector. Every lookup abstains on ambiguous or empty coverage.
+
+|Model|Returned boxes|Correct animal points|p50/p95 ms|
+|---|---:|---:|---:|
+|Lite0 int8, unfiltered|1958|2/4|187.8/203.6|
+|Lite0 int8, filtered|4|2/4|29.7/31.7|
+|Lite0 float32, filtered|4|4/4|28.9/30.3|
+|Lite2 float32, filtered|2|2/4|88.5/93.6|
+
+All abstained on background. Both int8 trials called the dogs cats.
+Lite2 abstained on both dogs. Start with filtered float32 Lite0 for
+further testing. These are repeated observations of a single photo.
+A labeled point inside a bounding box does not establish a hand grasp.
