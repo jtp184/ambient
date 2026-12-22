@@ -359,3 +359,79 @@ def test_whistles_obey_mic_mode_profile_freshness_and_request_boundaries(
     desk.devices.mic_mode = "voice"
     desk.handle("whistle", (1600, "rise", None))
     assert not desk.session.armed
+
+
+def fake_mic(desk, monkeypatch):
+    from ambient.desktop import workers
+    from ambient.desktop.whistles import demonstrate
+
+    class Example:
+        def __init__(self, target, root, settings, mode, deadline):
+            assert target is workers.mic
+            self.closed = False
+            self.messages = []
+            self.events_to_send = [("microphone", "Example mic")]
+            if mode == "practice":
+                assert deadline
+                self.events_to_send.append(
+                    ("whistle_test", demonstrate("up-down", settings.whistle))
+                )
+
+        def events(self, timeout):
+            while self.events_to_send:
+                yield self.events_to_send.pop(0)
+
+        def send(self, message):
+            self.messages.append(message)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(workers, "Worker", Example)
+
+
+def test_practice_is_an_exclusive_mic_session_with_no_live_commands(
+    workspace, monkeypatch
+):
+    from ambient.desktop import bridge
+
+    desk = workspace
+    fake_mic(desk, monkeypatch)
+    mock_calibration(desk)
+    desk.session.enabled = True
+    desk.whistles.start()
+    worker = desk.devices.active["mic"]
+    desk.timer.stop()
+    desk.pump()
+    assert not desk.devices.camera and not desk.tracker and not desk.session.enabled
+    assert desk.whistles.trace["pattern"] == "up-down" and desk.devices.testing
+    assert not desk.prefs.router.settings.desktop.whistle
+    for action in (
+        "status",
+        "arm",
+        "point",
+        "confirm",
+        "focus",
+        "lens",
+        "control",
+        "camera",
+    ):
+        state = desk.control(action)
+        assert state["mic_mode"] == "practice" and state["microphone"]
+        assert not any(
+            state[k] for k in ("camera", "armed", "confirm", "listening", "control")
+        )
+        assert "up-down" not in str(state)
+    desk.handle("whistle", (bridge.now_ms(), "rise", None))
+    assert not desk.session.armed and not worker.messages
+    desk.edit("desktop.whistle", True)
+    assert not desk.prefs.router.settings.desktop.whistle
+    assert not desk.whistles.bind("point", "up-down")
+    monkeypatch.setattr(bridge, "now_ms", lambda: desk.whistles.deadline + 1)
+    desk.pump()
+    assert not desk.devices.active and worker.closed
+    assert desk.whistles.trace["lastTune"] == "up-down"
+    desk.action("stop")
+    assert not desk.whistles.trace
+    desk.handle("whistle_test", ({"pattern": "up-down"},))
+    assert not desk.whistles.trace

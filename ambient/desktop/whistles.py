@@ -1,0 +1,175 @@
+"""Whistle practice and example tones. No gaze, speech model or desktop access."""
+
+import io
+import wave
+from collections import deque
+from math import log2, sqrt
+
+import numpy as np
+
+from ..audio import FRAME_MS, SIZE
+from ..melody import check_patterns, intervals
+from ..whistle import Whistles
+
+TEST_MS = 60_000
+TIPS = {
+    "short": "Hold each note a little longer.",
+    "long": "Try shorter notes with a small gap between them.",
+    "unsteady": "Keep each note steady, then pause before changing pitch.",
+    "ambiguous": "Make the step clearer. Try moving two or three semitones.",
+    "few": "Try three separate notes. Leave a short gap after each.",
+    "repeated": "Change pitch at least once.",
+    "many": "Use up to seven notes. Pause at the end to finish.",
+    "range": "Keep the whole tune inside your pitch range.",
+    "reverse": "Glide in one direction or separate the notes.",
+    "jump": "Bend the pitch smoothly or pause between notes.",
+    "flat": "Bend the pitch a little more for a glide.",
+    "interrupted": "Audio interrupted. Pause and start again.",
+}
+
+
+def example(pattern, options):
+    """Make a quiet reference inside the chosen band, with no file on disk."""
+    low, high = options.low_hz, options.high_hz
+    key = sqrt(low * high)
+    if pattern in ("rise", "fall"):
+        depth = min(0.16 * key, 0.6 * min(key - low, high - key))
+        if pattern == "fall":
+            depth = -depth
+        pitches = np.linspace(key - depth, key + depth, 14 * SIZE)
+    else:
+        check_patterns({"point": pattern})
+        if not pattern:
+            raise ValueError("Choose a melody first.")
+        steps = [0]
+        for step in pattern.split("-"):
+            steps.append(steps[-1] + {"up": 1, "down": -1, "same": 0}[step])
+        span = max(steps) - min(steps)
+        interval = min(3, 0.9 * 12 * log2(high / low) / span)
+        if interval < 1.4:
+            raise ValueError("Widen your pitch range or use fewer consecutive steps.")
+        middle = (max(steps) + min(steps)) / 2
+        parts = []
+        for step in steps:
+            if parts:
+                parts.append(np.zeros(4 * SIZE))
+            hz = key * 2 ** ((step - middle) * interval / 12)
+            parts.append(np.full((5 if options.quick_notes else 8) * SIZE, hz))
+        pitches = np.concatenate(parts)
+    # A short fade on both sides of each note avoids clicks.
+    edges = np.flatnonzero(np.diff(np.r_[False, pitches > 0, False]))
+    samples = np.zeros(len(pitches))
+    for start, end in edges.reshape(-1, 2):
+        phase = np.cumsum(pitches[start:end]) * (2 * np.pi / 16000)
+        t = np.arange(len(phase))
+        envelope = np.clip(np.minimum(t, len(t) - 1 - t) / 256, 0, 1)
+        samples[start:end] = 0.055 * np.sin(phase) * envelope
+    return samples.astype("f")
+
+
+def example_wav(samples):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        wav.writeframes((samples * 32767).astype("<i2").tobytes())
+    return buf.getvalue()
+
+
+class Coach:
+    """Keep just the latest trace and a few recognized patterns during a mic test."""
+
+    serial = None
+
+    def __init__(self, options):
+        self.whistles = Whistles(options, practice=True)
+        self.recent = deque(maxlen=5)
+        self.last_tune = ""
+        self.trace = deque(maxlen=640)
+        self.pattern = ""
+        self.last_update = -100
+        self.hint = ""
+
+    def cancel(self, *, gap=False):
+        self.whistles.reset()
+        self.trace.clear()
+        self.pattern = ""
+        self.hint = TIPS["interrupted"] if gap else ""
+
+    def push(self, ms, frame):
+        melody = self.whistles.melody
+        previous = melody.finished
+        pattern = self.whistles.push(frame)
+        if previous and not melody.finished:
+            self.trace.clear()
+            self.pattern = ""
+            self.hint = ""
+        if not melody.finished:
+            for hz in self.whistles.pitches:
+                if hz or self.trace:
+                    self.trace.append(round(hz or 0))
+        if pattern:
+            self.pattern = pattern
+            self.recent.appendleft(pattern)
+            if pattern not in ("rise", "fall"):
+                self.last_tune = pattern
+        if not pattern and previous == melody.finished and ms - self.last_update < 80:
+            return None
+        self.last_update = ms
+        return ("whistle_test", self.summary())
+
+    def summary(self):
+        melody = self.whistles.melody
+        glide = self.whistles.glides
+        trace = list(self.trace)
+        while trace and not trace[-1]:
+            trace.pop()
+        tone = [f for f in trace if f]
+        hz = tone[-1] if tone else 0
+        reason = melody.reason
+        if (
+            not self.pattern
+            and len(melody.notes) < 2
+            and glide.reason in ("reverse", "jump", "flat")
+        ):
+            reason = glide.reason
+        tip = self.hint
+        if self.pattern:
+            tip = (
+                "Pause before the next whistle."
+                if not melody.finished
+                else "Ready for another whistle."
+            )
+        elif hz and hz < glide.low:
+            tip = "Try a higher pitch or lower the minimum below."
+        elif hz > glide.high:
+            tip = "Try a lower pitch or raise the maximum below."
+        elif reason and reason != "glide":
+            tip = TIPS[reason]
+        elif melody.quiet:
+            tip = "Add the next note or pause to finish."
+        elif tone:
+            tip = "Keep going…"
+        return {
+            "trace": trace,
+            "hz": hz,
+            "low": min(tone, default=0),
+            "high": max(tone, default=0),
+            "duration": len(trace) * melody.frame_ms,
+            "notes": [round(f) for f in melody.notes],
+            "steps": intervals(melody.notes) or "",
+            "pattern": self.pattern,
+            "tip": tip,
+            "lastTune": self.last_tune,
+            "recent": list(self.recent),
+            "finished": melody.finished,
+        }
+
+
+def demonstrate(pattern, options):
+    """Use the same recognizer and plotting data as live practice."""
+    samples = example(pattern, options)
+    coach = Coach(options)
+    frames = np.pad(samples, (0, SIZE * 30)).reshape(-1, SIZE)
+    for i, frame in enumerate(frames):
+        coach.push(i * FRAME_MS, frame)
+    return coach.summary()

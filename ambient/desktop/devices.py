@@ -47,16 +47,23 @@ class Devices:
         self.pending_framing = framing
         self.camera = None  # Wait for the first frame in the new coordinate system.
 
-    def start_mic(self, settings, mode="voice"):
+    @property
+    def testing(self):
+        return self.mic_mode == "practice"
+
+    def start_mic(self, settings, mode="voice", deadline=0):
         if "mic" in self.active:
             raise ValueError("Turn off the microphone before switching inputs.")
-        if not self.camera:
+        if mode == "practice":
+            if self.camera or "camera" in self.active or not deadline:
+                raise ValueError("Stop the camera before whistle practice.")
+        elif not self.camera:
             raise ValueError("Start your camera first.")
         if mode == "whistle" and not (
             settings.desktop.whistle and "whistle" in settings.controls.triggers
         ):
             raise ValueError("Enable whistles in Commands first.")
-        self.start("mic", workers.mic, self.root, settings, mode)
+        self.start("mic", workers.mic, self.root, settings, mode, deadline)
         self.mic_mode = mode
 
     def start(self, channel, target, *args):

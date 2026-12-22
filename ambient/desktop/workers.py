@@ -250,10 +250,16 @@ def microphones(pipe):
     )
 
 
-def mic(pipe, root, settings, mode):
+def mic(pipe, root, settings, mode, deadline=0):
     from .speech import SpeechInput, endpoint, recognizer
 
-    if mode == "voice":
+    if mode == "practice":
+        from .whistles import TEST_MS, Coach
+
+        if not 0 < deadline - now_ms() <= TEST_MS:
+            raise ValueError("Whistle practice timed out. Start again when ready.")
+        audio = Coach(settings.whistle)
+    elif mode == "voice":
         require_models(root, "voice")
         audio = SpeechInput(endpoint(root), recognizer(root), settings)
     elif mode == "whistle":
@@ -262,10 +268,10 @@ def mic(pipe, root, settings, mode):
             raise ValueError("Enable whistles in Commands first.")
     else:
         raise ValueError("Unknown microphone mode")
-    stream_microphone(pipe, settings.desktop.microphone, audio)
+    stream_microphone(pipe, settings.desktop.microphone, audio, deadline)
 
 
-def stream_microphone(pipe, chosen, audio):
+def stream_microphone(pipe, chosen, audio, deadline=0):
     import numpy as np
     import sounddevice as sd
 
@@ -297,10 +303,16 @@ def stream_microphone(pipe, chosen, audio):
             pipe.send(("microphone", info["name"]))
             last_meter = 0
             while True:
+                if deadline and now_ms() >= deadline:
+                    pipe.send(("whistle_end",))
+                    return
                 while pipe.poll():
                     cmd = pipe.recv()
                     if cmd == "stop":
                         return
+                    if deadline:
+                        # Practice is a separate input path. Never arm here.
+                        continue
                     frames.reset()
                     if cmd == "cancel":
                         audio.cancel()

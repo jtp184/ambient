@@ -1,0 +1,147 @@
+"""Qt-facing whistle settings, pitch examples and isolated microphone practice."""
+
+import shutil
+from dataclasses import asdict
+
+from PySide6.QtCore import Property, QObject, QProcess, Signal, Slot
+
+from ..melody import COMMANDS, STARTERS
+from .session import Result
+from .whistles import TEST_MS, demonstrate, example, example_wav
+from .workers import now_ms
+
+
+class WhistleControls(QObject):
+    changed = Signal()
+
+    def __init__(self, desk):
+        super().__init__(desk)
+        self.desk = desk
+        self.deadline = 0
+        self._trace = {}
+        self.player = shutil.which("paplay") or shutil.which("aplay")
+
+    def settings(self):
+        settings = self.desk.prefs.router.settings
+        return {
+            **asdict(settings.whistle),
+            "rising": settings.controls.rising,
+            "falling": settings.controls.falling,
+            "commands": [{"id": k, "name": v} for k, v in COMMANDS.items()],
+            "starters": STARTERS,
+            "player": bool(self.player),
+            "seconds": TEST_MS // 1000,
+        }
+
+    @Property("QVariantMap", notify=changed)
+    def trace(self):
+        return self._trace
+
+    def update(self, value):
+        if value != self._trace:
+            self._trace = value
+            self.changed.emit()
+
+    @Slot()
+    def clear(self):
+        self.update({})
+
+    def reset(self):
+        self.deadline = 0
+        self.clear()
+
+    def tick(self, now):
+        if self.deadline and now >= self.deadline:
+            self.finish()
+
+    @Slot()
+    def start(self):
+        d = self.desk
+        if d.settings_error or d.guide or d.practice or d.devices.testing:
+            return
+        if d.proposal:
+            d.show(Result("Save or discard your calibration first.", "error"))
+            return
+        if d.speaker.state() != QProcess.ProcessState.NotRunning:
+            d.show(Result("Let the example finish before starting the mic."))
+            return
+        d.stop()
+        d.clear_message()
+        try:
+            self.deadline = now_ms() + TEST_MS
+            d.devices.start_mic(d.prefs.router.settings, "practice", self.deadline)
+            d.timer.setInterval(32)
+            d.stateChanged.emit()
+            d.refresh_live()
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.reset()
+            d.error(exc)
+
+    @Slot()
+    def finish(self):
+        d = self.desk
+        self.deadline = 0
+        if d.devices.testing:
+            d.devices.stop("mic")
+        if not d.devices.camera:
+            d.timer.setInterval(100)
+        d.stateChanged.emit()
+        d.refresh_live()
+
+    @Slot(str, result="QVariantMap")
+    def preview(self, pattern):
+        try:
+            return demonstrate(pattern, self.desk.prefs.router.settings.whistle)
+        except ValueError as exc:
+            return {"error": str(exc)}
+
+    @Slot(str)
+    def play(self, pattern):
+        d = self.desk
+        if (
+            not self.player
+            or "mic" in d.devices.active
+            or d.devices.mic
+            or d.speaker.state() != QProcess.ProcessState.NotRunning
+        ):
+            return
+        try:
+            samples = example(pattern, d.prefs.router.settings.whistle)
+        except ValueError as exc:
+            d.show(Result(str(exc), "error"))
+            return
+        d.hush_until = now_ms() + round(len(samples) / 16) + 500
+        d.speaker.start(self.player, [])
+        d.speaker.write(example_wav(samples))
+        d.speaker.closeWriteChannel()
+
+    @Slot(str, str, result=bool)
+    def bind(self, action, pattern):
+        if action not in COMMANDS:
+            return False
+        return self.save({action: pattern})
+
+    @Slot()
+    def starters(self):
+        if not any(self.desk.prefs.router.settings.whistle.patterns.values()):
+            self.save(STARTERS)
+
+    def save(self, patterns):
+        d = self.desk
+        if d.settings_error or d.devices.testing or d.guide or d.practice:
+            return False
+        try:
+            d.prefs.edit(
+                {f"whistle.patterns.{key}": value for key, value in patterns.items()}
+            )
+            d.cancel()
+            d.devices.stop("mic")
+            d.session = d.new_session()
+            d.use_map()
+            d.refresh_live()
+            d.stateChanged.emit()
+            d.show(Result("Melodies saved. Microphone off · Preview mode"))
+            return True
+        except (OSError, RuntimeError, ValueError) as exc:
+            d.error(exc)
+            return False

@@ -209,3 +209,98 @@ def test_whistle_worker_does_not_open_models_or_expose_samples(monkeypatch, rate
         workers.mic(mic, None, Settings(), "whistle")
     with pytest.raises(ValueError, match="Turn on voice"):
         SpeechInput(None, None, ACTIVE).arm(3, 9000)
+
+
+@pytest.mark.parametrize("quick", [True, False])
+def test_practice_examples_use_the_actual_detector_and_never_save_audio(quick):
+    import io
+    import wave
+
+    from ambient.desktop.whistles import demonstrate, example, example_wav
+    from ambient.melody import STARTERS
+
+    options = Settings.read({"whistle": {"quick_notes": quick}}).whistle
+    for pattern in ("rise", "fall", *STARTERS.values(), "up-up-up-up-up-up"):
+        result = demonstrate(pattern, options)
+        assert result["pattern"] == pattern and result["finished"]
+        assert result["recent"] == [pattern]
+        assert options.low_hz < result["low"] < result["high"] < options.high_hz
+        assert result["duration"] > 0
+        if "-" in pattern:
+            assert 0 in result["trace"] and result["lastTune"] == pattern
+        samples = example(pattern, options)
+        with wave.open(io.BytesIO(example_wav(samples))) as wav:
+            assert wav.getnchannels() == 1 and wav.getframerate() == 16000
+            assert wav.getnframes() == len(samples)
+            assert np.abs(samples).max() < 0.06
+    with pytest.raises(ValueError, match="Widen"):
+        example(
+            "up-up-up-up-up-up", Settings.read({"whistle": {"low_hz": 3500}}).whistle
+        )
+    with pytest.raises(ValueError):
+        example("same-same", options)
+
+
+def test_live_coach_only_publishes_bounded_numeric_traces_and_actionable_tips():
+    from ambient.desktop.whistles import Coach, example
+
+    coach = Coach(ACTIVE.whistle)
+    run(coach, np.zeros((500, SIZE)))
+    assert not coach.summary()["trace"]
+
+    def practice(frames):
+        results = run(coach, np.vstack((frames, np.zeros((32, SIZE)))))
+        assert all(kind == "whistle_test" for kind, _ in results)
+        return coach.summary()
+
+    for _ in range(7):
+        data = practice(example("up-down", ACTIVE.whistle).reshape(-1, SIZE))
+    assert data["lastTune"] == "up-down" and len(data["recent"]) == 5
+    assert data["duration"] == 1024
+    assert "longer" in practice(glide(0, 2))["tip"]
+    assert "Bend" in practice(glide(0, 30))["tip"]
+    t = np.arange(SIZE * 12) / 16000
+    assert (
+        "higher"
+        in practice((0.1 * np.sin(2 * np.pi * 600 * t)).reshape(-1, SIZE))["tip"]
+    )
+    assert (
+        "lower"
+        in practice((0.1 * np.sin(2 * np.pi * 4700 * t)).reshape(-1, SIZE))["tip"]
+    )
+    assert len(practice(glide(0, 1000))["trace"]) <= 640
+    coach.cancel(gap=True)
+    assert not coach.summary()["trace"] and "interrupted" in coach.summary()["tip"]
+
+
+def test_practice_worker_has_an_independent_deadline_and_no_arm_path(monkeypatch):
+    from ambient.desktop.whistles import example
+
+    mic = Microphone(np.r_[example("up-down", ACTIVE.whistle), np.zeros(32000)], 16000)
+    monkeypatch.setitem(sys.modules, "sounddevice", mic)
+    monkeypatch.setattr(
+        workers, "require_models", lambda *_: pytest.fail("voice models")
+    )
+    clock = [1000]
+
+    def now():
+        clock[0] += 16
+        return clock[0]
+
+    monkeypatch.setattr(workers, "now_ms", now)
+    with pytest.raises(ValueError, match="timed out"):
+        workers.mic(mic, None, ACTIVE, "practice", 900)
+    commands = [(10, 2000)]
+    mic.poll = lambda: bool(commands) or not mic.data
+    mic.recv = lambda: commands.pop() if commands else "stop"
+    workers.mic(mic, None, ACTIVE, "practice", 3000)
+    assert mic.closed and mic.events[-1] == ("whistle_end",)
+    assert {e[0] for e in mic.events} == {
+        "microphone",
+        "level",
+        "whistle_test",
+        "whistle_end",
+    }
+    assert any(
+        e[1]["pattern"] == "up-down" for e in mic.events if e[0] == "whistle_test"
+    )

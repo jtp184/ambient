@@ -124,6 +124,7 @@ class Whistles:
         self.glides = Contours(low=options.low_hz, high=options.high_hz)
         self.use_glides = practice or options.mode != "melodies"
         self.quick = options.quick_notes
+        self.pitches = ()
         self.melody = (
             Melody(options.pause_ms, quick=self.quick)
             if practice or options.mode != "glides"
@@ -165,11 +166,15 @@ class Whistles:
         if self.quick:
             # Short attacks need twice the time resolution. Keep the original
             # 32 ms spectrum for the smoother glide estimate in both modes.
-            first = self.note(_peak(frame[: SIZE // 2], HALF_WINDOW, 0.45))
-            second = self.note(_peak(frame[SIZE // 2 :], HALF_WINDOW, 0.45))
-            pattern = first or second
+            self.pitches = (
+                _peak(frame[: SIZE // 2], HALF_WINDOW, 0.45),
+                _peak(frame[SIZE // 2 :], HALF_WINDOW, 0.45),
+            )
         else:
-            pattern = self.note(self.glides.hz)
+            self.pitches = (self.glides.hz,)
+        pattern = None
+        for hz in self.pitches:
+            pattern = self.note(hz) or pattern
         if glide:
             self.melody.block("glide")
         return glide or pattern
