@@ -81,6 +81,11 @@ def main():
             )
         if name == "evaluate":
             cmd.add_argument(
+                "--issues",
+                action="store_true",
+                help="report each mismatch or missing label by line on stderr",
+            )
+            cmd.add_argument(
                 "--strict",
                 action="store_true",
                 help="exit 1 for any mismatch or missing label",
@@ -173,7 +178,9 @@ def main():
             if a.command == "evaluate":
                 score = Evaluation()
                 for row, labels in rows():
-                    score.add(row, labels)
+                    outcome = score.add(row, labels)
+                    if a.issues and outcome not in ("quiet", "correct"):
+                        print(f"{where}: {outcome}", file=sys.stderr)
                 summary = score.summary()
                 print(json.dumps(summary))
                 if a.strict and (summary["first_mismatch"] or summary["unlabeled"]):

@@ -22,7 +22,7 @@ class Evaluation:
         self.events += 1
         if "expect" not in labels:
             self.counts["unlabeled"] += 1
-            return
+            return "unlabeled"
         expected = labels["expect"]
         actual = row["preview"]
         if expected is not None and (
@@ -43,6 +43,7 @@ class Evaluation:
         self.counts[key] += 1
         if key not in ("quiet", "correct") and self.first_failure is None:
             self.first_failure = self.events
+        return key
 
     def summary(self):
         if self.events == self.counts["unlabeled"]:

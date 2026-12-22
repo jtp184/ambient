@@ -42,3 +42,22 @@ def test_strict_cli():
         assert result.returncode == expected
         assert json.loads(result.stdout)["missed"] == expected
         assert "move this" not in result.stdout
+
+
+def test_issues_are_opt_in_and_redacted():
+    events = [
+        dict(ms=0, kind="input", expect=None),
+        dict(ms=1, kind="final", value="secret"),
+        dict(ms=2, kind="input", expect=dict(action="private")),
+    ]
+    for flags in ([], ["--issues"]):
+        result = subprocess.run(
+            ["ambient", "evaluate", "--config", "example.toml", *flags],
+            input="\n".join(map(json.dumps, events)),
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        assert result.stderr == ("line 2: unlabeled\nline 3: missed\n" if flags else "")
+        assert json.loads(result.stdout)["first_mismatch"] == 3

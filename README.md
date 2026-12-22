@@ -146,6 +146,10 @@ are not a false activation rate. Unlabeled lines still affect state.
 Strict mode exits 1 for a mismatch or missing label. A completely unlabeled
 file is an input error. Replay ignores labels.
 
+Add `--issues` to `ambient evaluate` to see every mismatch and missing
+label on stderr, such as `line 9: missed`. The report omits event and
+preview payloads and leaves the JSON summary on stdout unchanged.
+
 To simulate window observations from a saved i3 GET_TREE reply, use
 `ambient-emit 100 tree --stdin < snapshot.json` and insert that line into
 the replay at 100 ms. Each snapshot replaces all selections. The parser
