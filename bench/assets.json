@@ -53,5 +53,30 @@
     "sha256": "5d673c081ab13b8a1812269ff57047066f9c33c07db5f4178089e8cb3fdc0291",
     "size": 80388,
     "url": "https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg"
+  },
+  "whistles/498167.mp3": {
+    "sha256": "d8337a4663581c2834116154e4715e10ddfc37252c2a75a480159347cb34eb53",
+    "size": 17118,
+    "url": "https://cdn.freesound.org/previews/498/498167_9986848-hq.mp3"
+  },
+  "whistles/677125.mp3": {
+    "sha256": "36133df76bca4b41d532908d4278749a9fead107d5d3b792627a777c787f3a3c",
+    "size": 89265,
+    "url": "https://cdn.freesound.org/previews/677/677125_14504286-hq.mp3"
+  },
+  "whistles/74388.mp3": {
+    "sha256": "49c1b18656f0ee8a7ac1e22f852b99da4ed1acab3c57d9889be16fc31ba84ddc",
+    "size": 22752,
+    "url": "https://cdn.freesound.org/previews/74/74388_274531-hq.mp3"
+  },
+  "whistles/789967.mp3": {
+    "sha256": "254f49b4b58a35fc7cdf55079097969a131b6735718e2f92d0b6e98541f0c0da",
+    "size": 28179,
+    "url": "https://cdn.freesound.org/previews/789/789967_16966913-hq.mp3"
+  },
+  "whistles/809415.mp3": {
+    "sha256": "a974c6c784b2f24b8a0ec2ee92adb8353f1b068f149d2b36405ab35ed230bff5",
+    "size": 78624,
+    "url": "https://cdn.freesound.org/previews/809/809415_4007870-hq.mp3"
   }
 }

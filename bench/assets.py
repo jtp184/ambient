@@ -34,6 +34,7 @@ GROUPS = {
     "wake": PIPER | {"hey_jarvis.onnx"},
     "address": SPEECH | {"hey_jarvis.onnx"},
     "endpoints": SPEECH,
+    "whistles": {key for key in FILES if key.startswith("whistles/")},
     "all": set(FILES),
 }
 

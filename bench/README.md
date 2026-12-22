@@ -78,3 +78,20 @@ python -m bench.calibration
 `python -m bench.assets --help` lists trial groups. The [lab manifest](assets.json) and [desktop manifest](../ambient/assets.json) pin sizes and SHA-256 digests. Checks leave different files untouched. Review model licenses before redistribution. Additional audio trials may require eSpeak and FFmpeg.
 
 See [offline coverage](coverage.md), [optional recordings](recordings.md) and [measurement notes](../docs/research/benchmarks.md) for endpoint comparisons, sustained load, alternate gaze methods and the original feasibility work.
+
+### Whistle trials
+
+`python -m bench.whistle_trials` runs seeded glides, steady tones, jumps, reversals, short notes and noise through the shipping detector. It uses neither microphone nor speakers. The optional examples are the HQ previews of five CC0 Freesound clips, decoded to 16 kHz mono by FFmpeg. The first two contain an [upward glide by lbrito](https://freesound.org/people/lbrito/sounds/809415/) and a [downward glide by SalutanisOrkonus](https://freesound.org/people/SalutanisOrkonus/sounds/677125/). Compare them with [separated notes by 833510117](https://freesound.org/people/833510117/sounds/789967/), [a reversal by CressieCres](https://freesound.org/people/CressieCres/sounds/498167/) and [a trill by dland](https://freesound.org/people/dland/sounds/74388/). These are examples of shapes, without labels for intent.
+
+```bash
+python -m bench.assets whistles --fetch
+python -m bench.whistle_trials --clips .lab
+```
+
+For a background challenge, [Karol J. Piczak’s ESC-50](https://github.com/karolpiczak/ESC-50/tree/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6) has 2,000 five-second clips from 50 classes in five folds. The full dataset is CC BY-NC 3.0. Use it only for appropriate noncommercial research. The optional download is about 646 MB. The script verifies the archive digest before reading WAVs in place and starts each clip with a fresh detector. Use folds 1 and 2 for development, then `--folds 3 4 5` for evaluation. Triggers here measure confusion with selected sounds, not activations per hour at a desk.
+
+```bash
+mkdir -p .lab/whistles
+curl --fail --location 'https://codeload.github.com/karolpiczak/ESC-50/zip/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6' --output .lab/whistles/esc50.zip
+python -m bench.whistle_trials --esc50 .lab/whistles/esc50.zip --folds 1 2
+```
