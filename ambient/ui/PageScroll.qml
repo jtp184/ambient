@@ -11,6 +11,24 @@ Flickable {
     contentWidth: width
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
+    function revealFocus() {
+        if (!visible || !Window.window || contentHeight <= height) return
+        const item = Window.window.activeFocusItem
+        if (!item || !item.visualFocus) return
+        let ancestor = item.parent
+        while (ancestor && ancestor !== stack) ancestor = ancestor.parent
+        if (!ancestor) return
+        const y = item.mapToItem(root, 0, 0).y
+        const pad = Math.min(36, (height - item.height) / 2)
+        if (y < pad) contentY = Math.max(0, contentY + y - pad)
+        else if (y + item.height > height - pad)
+            contentY = Math.min(contentHeight - height, contentY + y + item.height - height + pad)
+    }
+    Connections {
+        target: root.Window.window
+        enabled: root.visible
+        function onActiveFocusItemChanged() { Qt.callLater(root.revealFocus) }
+    }
     ScrollBar.vertical: ScrollBar {
         policy: root.contentHeight > root.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff; visible: root.contentHeight > root.height
         contentItem: Rectangle { implicitWidth: 5; radius: 3; color: S.line }
