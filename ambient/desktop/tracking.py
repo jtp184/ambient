@@ -226,7 +226,7 @@ class Tracker:
             reason = "Hold your gaze still"
         else:
             reason = ""
-        self.reason = reason or ("On target" if progress >= 1 else "Settling")
+        self.reason = reason or ("Gaze settled" if progress >= 1 else "Settling")
         self.point = Point(
             ms,
             screen,

@@ -24,7 +24,7 @@ Item {
         if (prefs.review) return ["Your results are ready", "Review the five check points on each display before saving.", "View results", "Calibration"]
         if (!ready) return ["Calibrate your gaze", "Follow the targets on each display to map where you look.", "Set up gaze", "Calibration"]
         if (!prefs.canEnable) return ["Preview only", prefs.linux ? "Try another calibration to improve accuracy." : "Desktop control requires a Linux X11 session.", "Review accuracy", "Calibration"]
-        if (!prefs.control) return ["Try a shortcut", "Look at a target and press " + shell.shortKey("point") + ". Your pointer stays put in Preview.", "Review accuracy", "Calibration"]
+        if (!prefs.control) return ["Try a shortcut", (prefs.options.show_marker ? "Wait for the ring to close" : "Hold your gaze still") + ", then " + shell.commandHint("point") + ". Your pointer stays put in Preview.", "Review accuracy", "Calibration"]
         return ["Desktop control is on", "Hold your gaze on a target, then use a shortcut or an armed command.", "Switch to preview", "eye"]
     }
     Flickable {

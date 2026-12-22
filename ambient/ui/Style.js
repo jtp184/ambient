@@ -17,7 +17,7 @@ const wash = "#213932"
 const amber = "#f1c383"
 const red = "#ffac9f"
 function label(value) { return value.charAt(0).toUpperCase() + value.slice(1) }
-function key(command) { return command.replace("Return","Enter").replace("Escape","Esc").split("+").join("  ") }
+function key(command) { return command.replace("Return","Enter").replace("Escape","Esc") }
 
 const icons = ({
         "Workspace": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",

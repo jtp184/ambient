@@ -130,7 +130,7 @@ ColumnLayout {
         Section {
             OptionRow {
                 title: "Look, arm, then speak"
-                detail: "Start the microphone, hold your gaze, then press " + root.shell.shortKey("arm") + " and speak within " + root.prefs.timing.arm_ms/1000 + " seconds. Your gaze at speech onset selects the target."
+                detail: "Start the microphone, hold your gaze, then " + root.shell.commandHint("arm") + " and speak within " + root.prefs.timing.arm_ms/1000 + " seconds. Your gaze at speech onset selects the target."
                 glyph: "voice"
                 ActionButton {
                     small: true

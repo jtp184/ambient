@@ -94,7 +94,8 @@ Item {
                 anchors.right: parent.right; anchors.rightMargin: 20
                 y: curtain.low ? 24 : parent.height - height - 28
                 ActionButton { text: "Back"; small: true; quiet: true; visible: curtain.width > 760 && root.guide.number > 1; onClicked: desk.action("back") }
-                ActionButton { text: "Stop"; small: true; glyph: "close"; onClicked: desk.action("cancel") }
+                ActionButton { text: "Exit"; small: true; glyph: "close"; help: "Leave calibration with the camera on"; onClicked: desk.action("cancel") }
+                ActionButton { text: "Stop all"; small: true; danger: true; onClicked: desk.action("stop") }
             }
             RowLayout {
                 anchors.left: parent.left; anchors.leftMargin: 24
@@ -126,16 +127,11 @@ Item {
             source: lens.visible ? "image://session/lens/" + root.live.lensFrame : ""
             cache: false; fillMode: Image.Stretch; smooth: true
         }
-        Rectangle {
+        GazeRing {
             x: root.live.x - lens.x - width/2
             y: root.live.y - lens.y - height/2
             visible: root.live.valid
-            color: "transparent"; border.color: S.ink; border.width: 6; width: 40; height: 40; radius: 20
-            Rectangle {
-                anchors.fill: parent; anchors.margins: 2
-                color: "transparent"; border.color: root.live.ready ? S.accent : S.amber; border.width: 3; radius: 18
-                Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: 3; border.color: S.ink; color: parent.border.color }
-            }
+            settled: root.live.ready
         }
         Rectangle {
             id: lensBar
@@ -164,13 +160,13 @@ Item {
                 Copy {
                     Layout.fillWidth: true; size: 13; color: root.live.confirm ? S.amber : S.sub
                     wrapMode: Text.Wrap; elide: Text.ElideNone
-                    text: root.live.confirm ? root.live.prompt + "    ·    Enter" + root.gestureHint :
+                    text: root.live.confirm ? root.live.prompt + "    ·    Look back and press Enter" + root.gestureHint + "    ·    " + root.live.remaining + "s" :
                           root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
-                          !root.live.valid ? root.live.status :
+                          !root.live.ready ? root.live.status :
                           "Z   " + (root.live.zoomed ? "Zoom out" : "Zoom in") + "       G   Point       F   Focus"
                 }
-                Copy { size: 12; color: S.dim; text: root.live.lensSeconds + "s" }
-                ActionButton { text: "Close"; glyph: "close"; small: true; quiet: true; onClicked: desk.action("cancel") }
+                Copy { visible: !root.live.confirm; size: 12; color: S.dim; text: root.live.lensSeconds + "s" }
+                ActionButton { text: root.live.confirm ? "Cancel" : "Exit lens"; glyph: "close"; small: true; quiet: true; onClicked: desk.action("cancel") }
             }
         }
     }
@@ -202,13 +198,7 @@ Item {
         width: 38; height: 38
         x: root.live.x - 19; y: root.live.y - 19
         Component.onCompleted: desk.mask(marker)
-        Rectangle {
-            anchors.fill: parent; radius: 19; color: S.ink
-            Rectangle {
-                anchors.fill: parent; anchors.margins: 2; radius: 17
-                border.color: root.live.ready ? S.accent : S.amber; border.width: 3; color: "transparent"
-            }
-        }
+        GazeRing { settled: root.live.ready }
     }
     Window {
         id: status
@@ -216,8 +206,9 @@ Item {
         flags: root.passive
         transientParent: null
         readonly property string hint: root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
-            root.live.confirm ? root.live.prompt + "    ·    " + root.shell.shortKey("confirm") + root.gestureHint + "   " + root.live.remaining + "s" :
-            root.msg.text || (root.prefs.control ? "Control" : "Preview")
+            root.live.confirm ? root.live.prompt + "    ·    Look back and " + root.shell.commandHint("confirm") + root.gestureHint +
+                                "    ·    " + root.live.remaining + "s    ·    Cancel with " + root.shell.shortKey("cancel") :
+            root.shell.feedback || (root.prefs.control ? "Control" : "Preview")
         readonly property var display: root.live.display
         readonly property bool overWindow: outline.visible && outline.width > 48
         readonly property real center: overWindow ? outline.x + outline.width / 2 : display.x + display.width / 2
@@ -248,7 +239,7 @@ Item {
                 Copy {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap; elide: Text.ElideNone
-                    text: (root.msg.kind === "preview" ? "Preview   ·   " : "") + status.hint
+                    text: status.hint
                     color: root.live.confirm ? S.amber : S.sub; size: 13
                 }
             }

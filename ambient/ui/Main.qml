@@ -19,6 +19,8 @@ ApplicationWindow {
     readonly property var prefs: desk.state
     readonly property var live: desk.live
     readonly property var msg: desk.message
+    readonly property string feedback: (msg.kind === "preview" ? "Preview  ·  " :
+                                        msg.kind === "done" ? "Sent  ·  " : "") + msg.text
     readonly property bool camera: prefs.camera === "on"
     readonly property bool voice: prefs.mic === "on"
     readonly property bool busy: prefs.camera === "starting"
@@ -40,6 +42,10 @@ ApplicationWindow {
     function shortKey(action) {
         return !prefs.options.shortcuts || prefs.conflicts.includes(action)
             ? "ambient control " + action : S.key(prefs.shortcuts[action])
+    }
+    function commandHint(action) {
+        const key = shortKey(action)
+        return (key.startsWith("ambient ") ? "run " : "press ") + key
     }
     function cameraAction(explicitDownload = false) {
         if (prefs.camera !== "off") desk.action("stop")
@@ -308,7 +314,7 @@ ApplicationWindow {
             Glyph { name: root.msg.kind === "done" ? "check" : "info"; color: toast.ink; width: 19 }
             Copy {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
-                text: root.live.confirm ? root.live.prompt : (root.msg.kind === "preview" ? "Preview  ·  " : "") + root.msg.text
+                text: root.live.confirm ? root.live.prompt + "    ·    Look back at the target to confirm." : root.feedback
             }
             ActionButton {
                 visible: root.live.confirm; small: true

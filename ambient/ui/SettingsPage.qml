@@ -143,7 +143,7 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
             heading: "Gaze response"
-            description: "Adjust how quickly a look settles. A steady look identifies the target. It never clicks."
+            description: "A broken ring means wait. A closed ring means your gaze has settled. Looking alone never clicks."
             gap: 21
             OptionRow {
                 title: "Show gaze marker"
