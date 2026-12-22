@@ -7,6 +7,7 @@ Status: offline CPU prototype. The CLI only previews actions.
 - [Configuration, profiles and spoken shortcuts](docs/configuration.md)
 - [Design](docs/design.md)
 - [Roadmap](docs/roadmap.md)
+- [Live validation runbook](docs/live-validation.md)
 - Research: [vision](docs/research/vision.md) · [audio](docs/research/audio.md) · [inference & actuation](docs/research/inference-and-actuation.md)
 
 Feasibility work · [plan](docs/m0.md) · [benchmark results](docs/research/benchmarks.md)
