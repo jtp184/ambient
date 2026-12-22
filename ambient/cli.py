@@ -128,10 +128,14 @@ def main():
 
 def emit():
     p = argparse.ArgumentParser(description="Emit a replay event to stdout")
+    p.add_argument(
+        "--utterance", type=int, help="monotonic ID shared by onset and final"
+    )
     p.add_argument("ms", type=int)
     p.add_argument("kind")
     p.add_argument("value", nargs="?", default="")
     try:
-        print(json.dumps(asdict(Event(**vars(p.parse_args())))))
+        event = asdict(Event(**vars(p.parse_args())))
+        print(json.dumps({k: v for k, v in event.items() if v is not None}))
     except ValueError as exc:
         p.error(str(exc))

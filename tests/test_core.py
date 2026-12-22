@@ -193,3 +193,26 @@ def test_bad_event(kind, value):
 def test_invalid_calibration(centers):
     with pytest.raises(ValueError):
         Router(centers)
+
+
+def test_late_transcript_cannot_consume_new_utterance():
+    r = ready()
+    r.feed(Event(170, "wake"))
+    r.feed(Event(180, "onset", utterance=10))
+    r.feed(Event(190, "hotkey"))
+    r.feed(Event(200, "onset", utterance=11))
+    assert not r.feed(Event(210, "final", "pause", 10))
+    assert not r.feed(Event(211, "final", "pause"))
+    assert r.feed(Event(212, "final", "play", 11))["action"] == "play"
+    r.feed(Event(220, "hotkey"))
+    r.feed(Event(221, "onset", utterance=10))
+    assert not r.feed(Event(222, "final", "pause", 10))
+
+
+def test_expired_approval_cannot_turn_into_prompt():
+    r = ready()
+    r.feed(Event(170, "target", "agent"))
+    r.feed(Event(180, "approval", "test"))
+    r.feed(Event(10000, "hotkey"))
+    r.feed(Event(10100, "onset", utterance=1))
+    assert not r.feed(Event(10200, "final", "go ahead", 1))

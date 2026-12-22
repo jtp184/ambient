@@ -22,6 +22,7 @@ class Event:
     ms: int
     kind: str
     value: str = ""
+    utterance: int | None = None
 
     def __post_init__(self):
         if (
@@ -33,6 +34,12 @@ class Event:
         ):
             raise ValueError("Expected nonnegative milliseconds and string kind/value")
 
+        if self.utterance is not None and (
+            self.kind not in ("onset", "final")
+            or type(self.utterance) is not int
+            or self.utterance < 0
+        ):
+            raise ValueError("Use a nonnegative utterance number on onset or final")
         if self.kind in EMPTY_KINDS:
             if self.value:
                 raise ValueError("Unexpected event payload")
@@ -46,6 +53,14 @@ class Event:
                 float(self.value)
             except ValueError:
                 raise ValueError("Expected yaw in degrees") from None
+
+
+@dataclass(frozen=True)
+class Speech:
+    ms: int
+    output: str | None
+    utterance: int | None
+    approval: tuple[str, int] | None
 
 
 class Router:
@@ -76,6 +91,7 @@ class Router:
         self.centers = centers
         self.vocabulary = Vocabulary(centers, {} if vocabulary is None else vocabulary)
         self.now = -1
+        self.last_utterance = -1
         self.held_gesture = ""
         self.last_code = ""
         self.speaking = False
@@ -140,7 +156,7 @@ class Router:
         if container is not None and container in self.windows.values():
             raise ValueError("Clear the previous output before moving a container")
         if self.ui.target == "os":
-            if (self.speech and self.speech[1] == output) or (
+            if (self.speech and self.speech.output == output) or (
                 self.pending_action and self.pending_action[1]["output"] == output
             ):
                 self.cancel()
@@ -157,7 +173,7 @@ class Router:
             self.cancel()
         if self.now - self.last > self.settings.gaze.stale_ms:
             self.output = None
-        if self.speech and self.now - self.speech[0] > self.settings.timing.speech_ms:
+        if self.speech and self.now - self.speech.ms > self.settings.timing.speech_ms:
             self.speech = None
         if self.ui.pending and self.now > self.ui.pending[1]:
             self.ui.pending = None
@@ -217,16 +233,29 @@ class Router:
             self.armed_until = self.now + self.settings.timing.arm_ms
             self.speech = None
         if e.kind == "onset":
+            if e.utterance is not None:
+                if e.utterance <= self.last_utterance:
+                    return
+                self.last_utterance = e.utterance
+            elif self.last_utterance >= 0:
+                return
             self.speech = None
             if (self.output or self.ui.target == "agent") and (
                 self.now <= self.armed_until
                 or (self.level == 4 and controls.open_listening and not self.ui.pending)
             ):
-                self.speech = (self.now, self.output)
+                self.speech = Speech(
+                    self.now, self.output, e.utterance, self.ui.pending
+                )
             self.armed_until = -1
         if e.kind == "final" and self.speech:
-            _, output = self.speech
+            if e.utterance != self.speech.utterance:
+                return
+            speech = self.speech
+            output = speech.output
             self.speech = None
+            if speech.approval != self.ui.pending:
+                return
             if self.ui.target == "agent":
                 return self.ui.dictate(e.value, self.now)
             command = self.vocabulary.resolve(e.value)
