@@ -273,3 +273,32 @@ def test_config_precedence(tmp_path, monkeypatch):
     monkeypatch.setenv("AMBIENT_CONFIG", "elsewhere.toml")
     assert locate() == Path("elsewhere.toml")
     assert locate("chosen.toml") == Path("chosen.toml")
+
+
+@pytest.mark.parametrize(
+    "source,confirm",
+    [("whistle", False), ("hotkey", False), ("wake", True), ("open", True)],
+)
+def test_confirmation_follows_actual_source(source, confirm):
+    from ambient.config import STARTER, Config
+
+    r = Config(STARTER).select("cautious", ["level=4", "gaze.samples=1"])[0]
+    r.feed(Event(1, "yaw", "0"))
+    if source != "open":
+        r.feed(Event(2, source))
+    preview = run(r, (3, "onset"), (4, "final", "pause"))
+    assert preview["action"] == ("confirm_required" if confirm else "pause")
+    if confirm:
+        assert r.feed(Event(5, "confirm"))["action"] == "pause"
+
+
+def test_restricted_agent_approval():
+    from ambient.config import STARTER, Config
+
+    r = Config(STARTER).select("cautious", ["level=4"])[0]
+    run(r, (0, "target", "agent"), (1, "approval", "pending"))
+    assert not run(r, (2, "wake"), (3, "onset"), (4, "final", "approve"))
+    assert not run(r, (5, "gesture", "Thumb_Up"))
+    assert run(r, (6, "hotkey"), (7, "onset"), (8, "final", "deny")) == dict(
+        action="decision", allow=False, request="pending"
+    )

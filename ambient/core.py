@@ -66,6 +66,7 @@ class Speech:
     output: str | None
     utterance: int | None
     approval: tuple[str, int] | None
+    source: str
 
 
 class Router:
@@ -117,6 +118,7 @@ class Router:
     def cancel(self):
         self.pending_action = None
         self.armed_until = -1
+        self.trigger = None
         self.speech = None
 
     def pose(self, yaw):
@@ -259,6 +261,9 @@ class Router:
                 return self.propose({"action": "focus", "output": self.output})
 
         if e.kind in ("hotkey", "wake", "whistle"):
+            if self.ui.pending and e.kind not in controls.approval_triggers:
+                return
+            self.trigger = e.kind
             self.armed_until = self.now + self.settings.timing.arm_ms
             self.speech = None
         if e.kind == "onset":
@@ -274,9 +279,14 @@ class Router:
                 or (self.level == 4 and controls.open_listening and not self.ui.pending)
             ):
                 self.speech = Speech(
-                    self.now, self.output, e.utterance, self.ui.pending
+                    self.now,
+                    self.output,
+                    e.utterance,
+                    self.ui.pending,
+                    self.trigger if self.now <= self.armed_until else "open",
                 )
             self.armed_until = -1
+            self.trigger = None
         if e.kind == "final" and self.speech:
             if e.utterance != self.speech.utterance:
                 return
@@ -297,10 +307,10 @@ class Router:
                     elif self.require_window or output in self.windows:
                         return
                 if command["action"] not in controls.disabled_actions:
-                    return self.propose(action)
+                    return self.propose(action, speech.source)
 
-    def propose(self, action):
-        if action["action"] in (
+    def propose(self, action, source=None):
+        if source in self.settings.controls.confirm_sources or action["action"] in (
             "type",
             "close",
             *self.settings.controls.confirm_actions,

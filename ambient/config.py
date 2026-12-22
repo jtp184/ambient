@@ -46,6 +46,11 @@ codes = false
 [profiles.quiet.feedback]
 voice = "silent"
 
+[profiles.cautious.controls]
+confirm_sources = ["wake", "open"]
+approval_triggers = ["hotkey"]
+gestures = false
+
 [profiles.bench]
 level = 3
 [profiles.bench.controls]

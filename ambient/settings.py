@@ -35,6 +35,8 @@ class Timing:
 @dataclass(frozen=True)
 class Controls:
     triggers: tuple = ("hotkey", "wake", "whistle")
+    confirm_sources: tuple = ()
+    approval_triggers: tuple = ("hotkey", "wake", "whistle")
     rising: str = "arm"
     falling: str = "cancel"
     open_listening: bool = True
@@ -60,6 +62,8 @@ CHOICES = {
     "voice": ("silent", "verbal"),
     "target": ("os", "agent"),
     "triggers": Controls.triggers,
+    "approval_triggers": Controls.triggers,
+    "confirm_sources": (*Controls.triggers, "open"),
     "disabled_actions": ACTIONS,
     "confirm_actions": ACTIONS,
 }
