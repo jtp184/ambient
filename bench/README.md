@@ -99,3 +99,17 @@ mkdir -p .lab/whistles
 curl --fail --location 'https://codeload.github.com/karolpiczak/ESC-50/zip/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6' --output .lab/whistles/esc50.zip
 python -m bench.whistle_trials --esc50 .lab/whistles/esc50.zip --folds 1 2
 ```
+
+### Backgrounds and competing sounds
+
+To mix the example gestures with environmental sound, reuse the ESC-50 archive above. Each group of eight clips gets the six starter melodies and two glides in a seeded, shuffled order. These trials use whole-clip RMS including pauses. The dB values describe digital mixing levels, without a physical microphone or room. A single correct event must occur during the gesture or within the pause and two blocks of margin. The report separates a different active binding from an unassigned pattern, a miss, or a timing or extra-event problem.
+
+For read speech, [LibriSpeech test-clean by Panayotov, Chen, Povey and Khudanpur](https://www.openslr.org/12/) is CC BY 4.0. The optional download is about 331 MiB. The script checks the archive digest, streams original 16 kHz FLAC clips in memory and never reads their transcripts. It tests standard notes, quick notes and quick notes with the wider band, each with glides enabled. The speech replay needs SoundFile in the lab environment.
+
+```bash
+python -m bench.whistle_conditions --esc50 .lab/whistles/esc50.zip
+python -m bench.whistle_conditions --esc50 .lab/whistles/esc50.zip --quick
+uv pip install soundfile
+curl --fail --location 'https://www.openslr.org/resources/12/test-clean.tar.gz' --output .lab/whistles/test-clean.tar.gz
+python -m bench.whistle_conditions --speech .lab/whistles/test-clean.tar.gz
+```
