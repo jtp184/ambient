@@ -8,7 +8,7 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
 - **Tracking** adjusts the marker, hold time and smoothing. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. Start with 180 ms and 80 ms respectively.
 - **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Speech always needs arming.
-- **Actions** controls confirmation, whistle activation, tones, timeouts and permissions. A whistle always requests confirmation. Typing and closing require both permission and explicit confirmation. A thumbs-up can only confirm ordinary actions.
+- **Actions** controls confirmation, whistle activation, tones, timeouts and permissions. Whistled desktop actions require confirmation in Control. Typing and closing require both permission and explicit confirmation. A thumbs-up can only confirm ordinary actions.
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
@@ -49,6 +49,32 @@ confirm_actions = ["move"]
 [profiles.reading.timing]
 confirm_ms = 5000
 ```
+
+## Whistle settings
+
+Use [Commands → Whistles](whistles.md) to practice and assign tunes. This example creates a profile with four six-note shortcuts. It allows the detector when you start the mic. No profile starts a device on its own.
+
+```toml
+[profiles.music.desktop]
+whistle = true
+
+[profiles.music.whistle]
+mode = "melodies"
+low_hz = 1000
+high_hz = 4000
+quick_notes = true
+pause_ms = 384
+
+[profiles.music.whistle.patterns]
+lens = "up-up-same-down-down"
+point = "down-down-same-up-up"
+cancel = "down-up-up-down-up"
+mic_off = "same-down-down-down-same"
+```
+
+The modes are `glides` (default), `both` and `melodies`. Under `[controls]`, `rising` and `falling` accept `arm`, `cancel` or `ignore`. Live detection needs `whistle` in `controls.triggers`, `desktop.whistle = true` and a running microphone. A setting of `false` for `desktop.confirm_speech` never removes confirmation for whistle requests.
+
+Use two to six hyphenated steps from `up`, `down` and `same`, including a pitch change. Every nonempty pattern must be unique in each effective profile. In a profile, set an inherited pattern to `""` to silence it, or unset that override to inherit it again. For example, to move a Base tune from `point` to `lens`, clear `point` in the same edit. The action names are `arm`, `cancel`, `mic_off`, `lens`, `point`, `focus`, `display`, `scroll_up`, `scroll_down`, `pause`, `play` and `workspace_1` through `workspace_10`.
 
 ## Personal commands
 

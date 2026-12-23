@@ -10,6 +10,7 @@ See the [interaction design review](research/interaction-design.md) for how Ambi
 V4L2 camera → face, eyes, optional hands ───┐
                                          ├→ Qt session → Preview or confirmed action
 Microphone → arm → VAD → English speech ──┤                    ↓
+           ↳ glides or note sequences ─────┤                    ↓
 Keyboard or local shortcut socket ────────┘             X11 / i3 / playerctl
 ```
 
@@ -31,9 +32,11 @@ Live tracking rejects stale and out-of-range observations. Smoothing restarts af
 ## Intent and consent
 
 - Both sensors start off. Starting the camera enables Preview. Control is explicit and session-local. Looking alone never clicks, focuses or types.
-- The microphone sends a level meter while active. Optional whistle detection works in idle audio. Speech detection and decoding run only after arming. Audio becomes 32 ms mono blocks at 16 kHz. Silero finds speech boundaries and Moonshine Base int8 recognizes one bounded English utterance.
+- The microphone sends a level meter while active. [Whistles](whistles.md) can run by themselves or alongside voice. [Practice](../ambient/desktop/whistles.py) has a dedicated input path without commands or voice models. The practice worker and UI each enforce a one-minute limit.
+- Live whistles check the profile, input mode and event age. A glide can arm speech or cancel. A melody matches a complete sequence of relative steps after a pause. The target for a direct command comes from that moment. Actions use the existing proposal path. Cancel and mic off can interrupt an active request. Opening the lens, arming speech and stopping inputs are local controls. [Detector design and measurements](research/whistles.md) cover accidental triggers.
+- Speech detection and decoding run only after arming. Device samples become 32 ms mono blocks at 16 kHz. Block times account for the unread device queue, resampler delay and buffered samples. The worker discards idle audio before it signals readiness. Silero finds speech boundaries and Moonshine Base int8 recognizes one bounded English utterance.
 - The target is taken from the latest fresh observation at or before detected speech onset. A newer loss supersedes earlier gaze. Commands requiring a window bind to its i3 container, X client and geometry. Confirmation needs fresh compatible gaze. Window-specific execution rechecks the original target.
-- Speech defaults to confirmation. Whistle activation always asks. Optional gesture confirmation needs a neutral release and one held thumb. Typing and closing are separately locked and always require an explicit key or button. Typing uses targeted X events to the focused client. Scrolling verifies the X window under the pointer and restores pointer position.
+- Speech defaults to confirmation. Every whistle-originated desktop action in Control asks for confirmation, including speech armed by whistle. Optional gesture confirmation needs a neutral release and one held thumb. Typing and closing are separately locked and always require an explicit key or button. Typing uses targeted X events to the focused client. Scrolling verifies the X window under the pointer and restores pointer position.
 - Frames, alignment thumbnails, lens pixels, audio and transcripts stay in process memory. The desktop never writes a sensor log. Model downloads are explicit and checked against the [runtime manifest](../ambient/assets.json). Other programs running as the same local user can send the documented [control commands](configuration.md#keyboard-and-i3).
 
 ## Research boundary

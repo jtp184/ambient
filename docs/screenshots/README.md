@@ -35,3 +35,9 @@ These are captures of the desktop app running on a private virtual X11 display. 
 [Tracking settings](settings.png) controls how long your gaze must settle, smoothing and attention level.
 
 ![Marker, hold time, smoothing and hand settings](settings.png)
+
+## Whistle shortcuts
+
+[Whistles](../whistles.md) lets you practice without desktop actions. The six-note collection pairs a contour and a text description with each action. The example below shows the editor before assignment.
+
+![The six-note precision lens melody and suggested shortcuts](whistles.png)

@@ -1,0 +1,54 @@
+# Whistle controls
+
+Start in **Commands → Whistles**. A microphone is enough to practice. You can explore the examples without any devices or model downloads. Live whistles start off.
+
+**If you already whistle tunes**, try **Melodies only** and the **Six notes** collection. Start with one action. Whistle the first pitch wherever it feels comfortable. Take a short break between notes and follow the shape. Speed up only when you can repeat it reliably.
+
+## First minute
+
+1. Choose **Rising glide** in the example picker. The trace shows a continuous bend. If Play is available, you can hear an example while the mic is off. Start with your volume low.
+2. **Start practice** runs the microphone alone for up to a minute. It stops the camera, voice and Control, including an active live session. It sends no commands. Follow the rising line for about half a second, then pause. Try a falling glide.
+3. Try **Up · Down**. Whistle three separate notes, low, high, low. Hold each about a quarter of a second. Leave a small gap, about 0.12–0.2 s, between notes. Leave half a second at the end with the default pause. A connected swoop is a different gesture.
+4. In **Check repeats**, choose the shape you meant. Try it five times. The latest detected tries appear first. An attempt with no clear pattern counts as a miss. If nothing was detected, count that miss yourself. A match describes the shape even when its live mode is off.
+5. **Stop practice**, Esc, leaving the page, switching to another window or the timer ends mic access. **Use last tune** loads the most recent recognized melody into the editor. Check the contour, especially if your last attempt missed. **Clear** removes the practice results. No audio is saved.
+
+Practice leaves live devices off. To return to work, start the camera again and choose which inputs to use. Stop all also clears practice results.
+
+## Get comfortable
+
+- **Pitch & timing → Find my range** opens a guided check. Start practice and hold a comfortable low pitch for half a second, wait a second, then hold a comfortable high pitch. The last two steady pitches need to be at least 300 Hz apart. If there is room, Ambient suggests a band with headroom. Check it before choosing **Apply range** or **Stop & apply**. There is no need to find your limits.
+- The default band is 1,000–4,000 Hz. The adjustable limits are 500–5,000 Hz with at least 500 Hz between them. A narrower band can exclude sounds you do not intend to use. If an example cannot fit, widen the band or use fewer consecutive steps in one direction.
+- **Quick notes** is for crisp, separate chirps. Try 0.1–0.3 s per note. With standard timing, try 0.2–0.4 s. Keep gaps distinct. Allow at least two clear audio blocks of release, about 64 ms in standard timing and 32 ms in quick timing, plus room for the note to fade.
+- **Final pause** defaults to 384 ms and can range from 256 to 800 ms. Shorten it to finish sooner. Lengthen it if the app splits your tune. Keep ordinary gaps shorter than the final pause. The detector rounds up to a whole 32 ms block, or 16 ms for quick notes.
+- **Up** and **Down** describe changes from the previous note. Try about two to four semitones. **Same** means release and repeat that pitch. The app ignores the starting key. Loudness, exact rests and the size of a clear step are not separate commands.
+
+## Make a vocabulary
+
+[See the six-note editor](screenshots/whistles.png).
+
+Choose **Melodies**. Start with an imaginary first note and add two to six steps. Every tune has three to seven notes and at least one pitch change. The chart shows one possible rendition. Check the action, then choose **Practice** or **Assign**. A duplicate cannot be assigned. A warning about a similar tune is a chance to make them more distinct. Choose **Assigned** to see, change or remove existing shortcuts.
+
+With an empty collection you can assign an entire suggested set. **Short tunes** uses three or four notes. **Six notes** gives each action a longer shape. The mirrored pairs below distinguish direction. A missing note leaves only five, and changing one pitch can change at most two adjacent steps. Neither alone makes another six-note shortcut in this set. Extra sounds or mixing in shorter assignments can still cause a different match.
+
+| Action | Six notes, starting on any pitch |
+| --- | --- |
+| Precision lens | Up · Up · Same · Down · Down |
+| Move pointer | Down · Down · Same · Up · Up |
+| Focus window | Up · Down · Up · Up · Down |
+| Cancel | Down · Up · Down · Down · Up |
+| Scroll up | Up · Same · Up · Same · Up |
+| Scroll down | Down · Same · Down · Same · Down |
+| Speak once | Same · Up · Up · Up · Same |
+| Turn off mic | Same · Down · Down · Down · Same |
+
+You can also bind focus display, pause or play media, and workspaces 1–10. Try giving your own familiar sound to each action before learning all eight. Editing a melody stops the mic and returns to Preview. Assignments belong to the current [profile](configuration.md#whistle-settings).
+
+## Use it live
+
+1. Start the camera, calibrate, and stay in **Preview**. Return to **Commands → Whistles → Live whistles**. Choose **Glides only**, **Glides + melodies** or **Melodies only**. Turn on live whistles. Quiet disables live use.
+2. Choose **Start whistles only** to skip speech models, or **Use with voice** for spoken commands. Turning on the preference by itself never starts a microphone. With the default glides, rise means Speak once and fall means Cancel. Either can be reassigned or ignored. Speak once needs voice.
+3. Look at the target and whistle. Keep looking through the closing pause. For a direct melody shortcut, the target is taken at the end of that pause. For Speak once, wait for **Speak now**, then say a command. Gaze at speech onset supplies the target. If you start too early, a quiet-pause check may ask you to try again.
+4. Preview shows proposed desktop actions. The lens can open in Preview and temporarily holds a screen crop in memory. In **Control**, look back at the proposed target and confirm explicitly. Whistles can never confirm. A melody cannot type or close a window. Spoken typing and closing have separate permission and confirmation requirements.
+5. Cancel dismisses an active request or lens. **Ctrl+Alt+M** turns the microphone off, leaving gaze and the current Preview or Control choice in place. To end both sensors and return to Preview use **Ctrl+Alt+P** or **Stop all**. If you changed the modifiers, check **Commands → Keyboard**.
+
+Glides can match everyday whistling, sirens and animal calls. A glide is recognized as soon as enough of it is heard, so a long slide within a tune can win in the combined mode. Melodies only avoids this conflict. Turn the mic off when whistling for fun. See the [recording and noise trials](research/whistles.md) for the limits of these checks.

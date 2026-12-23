@@ -67,7 +67,9 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 
 **Voice is optional.** Get the English model in **Settings → Devices** and turn on the mic. Arm, then speak while looking at the target. Try “point here”, “focus on this window”, “scroll down here” or “move this to the left”. Ambient remembers your target at speech onset. By default, return your gaze to the target and confirm before the action runs. Typing and closing start disabled and always require explicit confirmation.
 
-**Hands-free use** is opt-in. Enable whistle activation in **Settings → Actions**. With the microphone on, a rising whistle arms speech and a falling whistle cancels. To confirm ordinary commands with a held thumbs-up, get the hand model, choose **Attentive** in **Tracking**, enable gesture confirmation and restart the camera. Show an open palm to cancel.
+**Whistles are optional.** Open **Commands → Whistles** to [find your pitch range and practice](docs/whistles.md) without a camera or speech model. Use smooth glides to arm voice or cancel, or assign three to seven separate notes to a shortcut. If you whistle songs often, try **Melodies only** and the **Six notes** set. Choose **Start whistles only** after calibration to use melodies without speech. Whistled desktop actions always require confirmation in Control.
+
+**Hand gestures** can confirm ordinary commands with a held thumbs-up. Get the hand model, choose **Attentive** in **Tracking**, enable gesture confirmation and restart the camera. Show an open palm to cancel.
 
 ## Local by design
 
