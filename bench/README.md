@@ -149,3 +149,14 @@ python -m bench.voice_handoff .lab --gestures arch --gaps 0 96 192 256 384 --lag
 ```
 
 The first two commands count Arch and Dip only, with no melodies assigned. Quick notes shares the half-frame pitch reader and uses a different melody boundary. Each example is shifted by 0–504 samples in steps of 8. The gap in the third command starts at the end of the generated whistle. Its 128 ms release is part of that gap. See the [results and caveats](../docs/research/whistles.md#single-breath-bends).
+
+## Notes and replies
+
+The [audio results](../docs/research/audio.md#short-replies-and-reading-aloud) include setup, controls and limitations. The following replays need the desktop voice model. The second also needs the speech group and eSpeak NG. Both run without opening audio devices.
+
+```sh
+python -m bench.notes .lab/whistles/test-clean.tar.gz
+python -m bench.replies
+```
+
+`bench.notes` uses five recordings per speaker by default. Use `--count 0` to include every clip. `bench.replies` times local synthesis and compares clean output against decoded words. Verify the [physical setup](../docs/live-validation.md#check-background-and-audio-controls) separately.

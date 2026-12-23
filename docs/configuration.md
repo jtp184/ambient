@@ -28,6 +28,27 @@ close_to_dock = false        # optional during capture, closing normally quits
 marker_on_demand = false     # limit the tracking ring to active requests
 ```
 
+## Notes
+
+**Notes** works without tracking or calibration. Type or paste text, or get the English voice model and press **Dictate**. Single-phrase capture ends at a pause or after 15 seconds. Timed capture collects successive phrases. The timer includes startup. Use **Finish** to include the last phrase. **Esc**, mic off, leaving Notes, switching apps and hiding the panel discard unfinished speech.
+
+Dictation replaces an existing command or whistle mic session and leaves the mic off afterward. If a camera is running, it keeps running. Desktop commands pause during dictation. The draft stays in memory across page and profile changes until you clear it or quit. **Clear** also clears undo history. **Copy** sends the selection or full draft to the system clipboard, where other programs may retain it.
+
+**Read aloud** uses [Speech settings](#spoken-replies). Select a passage to hear just that part. Read up to 4,096 characters at a time. The speaker button stops playback. Spoken replies can stay off.
+
+```toml
+[notes]
+continuous = false   # true for timed sessions
+duration_s = 60      # 15 to 120
+note_pause_ms = 576  # 256 to 1280
+break_lines = false  # true for a new line after each phrase
+
+[timing]
+command_pause_ms = 320  # 160 to 960 for spoken desktop commands
+```
+
+The sliders adjust silence in 32 ms audio blocks. Try longer gaps if the first half of a thought is ending the phrase. Check the [read-speech trial](research/audio.md#dictation-boundaries) for measured tradeoffs.
+
 ## Spoken replies
 
 **Settings → Speech** works with the camera and microphone off. Install `espeak-ng` and either `paplay` or `aplay`. Use **Listen** to audition the system voice. For more voices choose **Neural** and **Get model** or run `ambient models get speech`. Try one of the five presets or enter any speaker ID from 0 to 903. Both engines use English pronunciation.

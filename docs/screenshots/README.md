@@ -1,6 +1,6 @@
 # Ambient screenshots
 
-These are captures of the desktop app running on a private virtual X11 display. The setup, sensor activity, gaze points and calibration errors are examples. See [measured results](../research/benchmarks.md) for the experiments.
+These are captures of the desktop app running on a private virtual X11 display or the Qt offscreen platform. The setup, sensor activity, gaze points and calibration errors are examples. See [measured results](../research/benchmarks.md) for the experiments.
 
 ## Workspace
 
@@ -41,3 +41,21 @@ These are captures of the desktop app running on a private virtual X11 display. 
 [Whistles](../whistles.md) lets you practice without desktop actions. The six-note collection pairs a contour and a text description with each action. The example below shows the editor before assignment.
 
 ![The six-note precision lens melody and suggested shortcuts](whistles.png)
+
+## Away from the panel
+
+The [floating dock](../configuration.md#background-controls) stays reachable when the i3 tile is hidden. The passive melody guide shows the closing pause for a six-note lens shortcut.
+
+| Expanded dock | Waiting for the last pause |
+| --- | --- |
+| ![Camera and mic on, with separate controls for mic off, Preview and Stop all](dock.png) | ![Detected contour, precision lens and pause indicator](melody-guide.png) |
+
+## Notes and reading
+
+The [Notes workspace](../configuration.md#notes) can take dictation without a camera. The sample draft below is illustrative text.
+
+![English dictation and a local text draft with read, undo, copy and clear controls](notes.png)
+
+[Speech settings](../configuration.md#spoken-replies) offer system and neural voices, a sample, speaker selection, speed, volume and optional replies.
+
+![Neural speaker 21 with spoken replies off](speech.png)

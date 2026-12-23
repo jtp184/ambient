@@ -6,6 +6,8 @@ Look at a window and say **“focus here.”** Or look at a small target, magnif
 
 *The Workspace in Preview with simulated gaze. Ambient draws the display layout without capturing your desktop.* [View all screenshots](docs/screenshots/README.md)
 
+You can also start without a camera. Open **Notes** to dictate an English draft, edit it and hear a selection read aloud. Try **Commands → Whistles** for a microphone-only rehearsal.
+
 ## Install on Linux
 
 Use an **X11 session with i3**, a V4L2 camera and [uv](https://docs.astral.sh/uv/). The desktop needs Qt’s XCB system libraries, including `libxcb-cursor`, and OpenGL runtime libraries. Voice needs a microphone and PortAudio. Media control uses `playerctl`. All inference runs locally on the CPU.
@@ -75,6 +77,12 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 **Hand gestures** can confirm ordinary commands with a held thumbs-up. Get the hand model, choose **Attentive** in **Tracking**, enable gesture confirmation and restart the camera. Show an open palm to cancel.
 
 **Spoken replies** are off by default. Install eSpeak NG and either `paplay` or `aplay`, then try **Settings → Speech → Listen**. Choose the system voice or download the 23 MB neural model. Adjust speed, volume and [spoken feedback](docs/configuration.md#spoken-replies) per profile.
+
+**[Notes](docs/configuration.md#notes)** uses the same English voice model for dictation. Choose one phrase or a timed session, then **Dictate**. A word like “close” stays in your draft. Use **Finish** to include the last phrase. **Copy** anything you want to keep before clearing or quitting.
+
+| Keep working with the panel hidden | Follow a tune through its closing pause |
+| --- | --- |
+| [![Expanded floating controls](docs/screenshots/dock.png)](docs/configuration.md#background-controls) | [![Six-note lens guide](docs/screenshots/melody-guide.png)](docs/whistles.md) |
 
 ## Local by design
 

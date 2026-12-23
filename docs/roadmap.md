@@ -2,15 +2,18 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
-## Where to resume · 2026-12-22 Pacific / 2026-12-23 UTC
+## Pause point · 2026-12-23
 
-**Start with the person at the desk.** This session added [whistle practice and custom tunes](whistles.md), [pointing practice](live-validation.md#practice-without-moving-the-pointer), more visible gaze readiness and a way to choose an action before aiming. The [interaction design inspection](research/interaction-design.md) records the semiotics and human-centred design rationale. The [whistle research note](research/whistles.md) includes the experiments, limits and replay links.
+The [floating dock](configuration.md#background-controls), [whistle guide and Arch/Dip controls](whistles.md), [local Notes editor](configuration.md#notes) and [spoken replies](configuration.md#spoken-replies) are integrated. See the [screenshots](screenshots/README.md), [background interaction review](research/background-control.md), [whistle trials](research/whistles.md#single-breath-bends) and [speech trials](research/audio.md#short-replies-and-reading-aloud). The comparison uses OpenAI Skydive as the likely reference for “Skydance”. Ambient still uses explicit local commands. It has no general screen-understanding or multi-step planning engine.
 
-1. **Whistles first.** The intended user is a skilled whistler. In Commands → Whistles, start mic-only practice, find a comfortable range and try an invented tune before showing presets. Compare standard and quick timing. Try Six notes with Melodies only, especially if the user whistles music. Live whistles remain off by default. Confirm Ctrl+Alt+M stops the mic and Ctrl+Alt+P stops both sensors. Test the handoff to voice only after **Speak now**.
-2. **Check pointing after a break.** Run [camera alignment and Preview](live-validation.md). Compare direct and lens-assisted practice on the same displays. Return to the seat and run **Check again** before recentering. Keep misses, wrong targets and withheld requests separate. A useful next UI improvement is a per-display comparison of saved and fresh median, p90 and hit counts before replacing the map. Leave fitting defaults unchanged until there is desk evidence.
-3. **Remaining checks.** Measure frame age, dropouts and CPU with hands on and off. Check real room noise, example playback, comfort and recall. A missed tone and a wrong binding have different consequences. Use dummy windows. No recording is needed.
+**Verified at handoff.** All 261 tests passed in the checkout and against the packaged wheel. Isolated X11 and i3 checks used dummy windows, simulated gaze and microphone events. The tiled editor reclaimed the panel's space and kept keyboard focus during dock interaction. Public clips and generated input exercised the audio paths. Both speech engines rendered to a test player. Physical camera accuracy, recognition in the room, speaker quality and echo remain unverified. The optional datasets, models and test logs stay under the ignored `.lab/` directory.
 
-**Verified at handoff.** 233 tests passed in the checkout and against the packaged wheel. Isolated X11 and i3 runs used simulated gaze and microphone events. Public recordings and generated inputs exercised the recognizers. No physical camera was available and no live mic or speaker was tested. The optional datasets and test logs live under the ignored `.lab/` directory. Commits are local on `main`.
+### First session back
+
+1. **Run the [background and audio checks](live-validation.md#check-background-and-audio-controls).** Start in Preview. Try bends and melodies at the desk, including ordinary music and conversation. Compare misses with wrong bindings. The drop in bend detection in louder mixtures makes real microphone placement important.
+2. **Try dictation and spoken replies.** Compare phrase pauses in Notes, check sentence joins and try interrupting playback. Check cold-start time against the confirmation deadline. Keep the camera off for the initial audio checks.
+3. **Return to [pointing practice](live-validation.md#practice-without-moving-the-pointer).** Compare direct and lens-assisted placement after a break. A useful next UI change would show saved and fresh median, p90 and display hits side by side before replacing a map.
+4. **Evaluate the next interaction.** Try a keyboard-searchable command overlay that preserves the original target when the main tile is hidden. Check focus changes, cancellation and command discovery before expanding the action set.
 
 ## Priorities
 
