@@ -1,9 +1,8 @@
 """Qt-facing whistle settings, pitch examples and isolated microphone practice."""
 
-import shutil
 from dataclasses import asdict
 
-from PySide6.QtCore import Property, QObject, QProcess, Signal, Slot
+from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from ..melody import COMMANDS, SIX_NOTES, STARTERS, caution, guide
 from .session import Result
@@ -21,7 +20,6 @@ class WhistleControls(QObject):
         self.hint = {}
         self.hint_until = 0
         self._trace = {}
-        self.player = shutil.which("paplay") or shutil.which("aplay")
 
     def settings(self):
         settings = self.desk.prefs.router.settings
@@ -32,7 +30,7 @@ class WhistleControls(QObject):
             "commands": [{"id": k, "name": v} for k, v in COMMANDS.items()],
             "starters": STARTERS,
             "sixNotes": SIX_NOTES,
-            "player": bool(self.player),
+            "player": bool(self.desk.playback.player),
             "seconds": TEST_MS // 1000,
         }
 
@@ -92,7 +90,7 @@ class WhistleControls(QObject):
         if d.proposal:
             d.show(Result("Save or discard your calibration first.", "error"))
             return
-        if d.speaker.state() != QProcess.ProcessState.NotRunning:
+        if d.playback.blocked:
             d.show(Result("Let the example finish before starting the mic."))
             return
         d.stop()
@@ -129,10 +127,10 @@ class WhistleControls(QObject):
     def play(self, pattern):
         d = self.desk
         if (
-            not self.player
+            not d.playback.player
             or "mic" in d.devices.active
             or d.devices.mic
-            or d.speaker.state() != QProcess.ProcessState.NotRunning
+            or d.playback.busy
         ):
             return
         try:
@@ -140,10 +138,7 @@ class WhistleControls(QObject):
         except ValueError as exc:
             d.show(Result(str(exc), "error"))
             return
-        d.hush_until = now_ms() + round(len(samples) / 16) + 500
-        d.speaker.start(self.player, [])
-        d.speaker.write(example_wav(samples))
-        d.speaker.closeWriteChannel()
+        d.playback.play(example_wav(samples), "example")
 
     @Slot(str, str, result=bool)
     def bind(self, action, pattern):

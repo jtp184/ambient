@@ -303,6 +303,7 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
             pipe.send(("microphone", info["name"]))
             last_meter = 0
             previous = None
+            suspended = False
             while True:
                 if deadline and now_ms() >= deadline:
                     pipe.send(("whistle_end",))
@@ -315,8 +316,19 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                         # Practice is a separate input path. Never arm here.
                         continue
                     frames.reset()
-                    if cmd == "cancel":
+                    if cmd in ("suspend", "resume"):
+                        # Drop all history and audio queued during playback.
+                        # Keep draining the device while suspended, with no
+                        # VAD, speech recognition or whistle detection.
+                        suspended = cmd == "suspend"
+                        previous = None
+                        audio.cancel(gap=True)
+                        if not suspended and (queued := stream.read_available):
+                            stream.read(queued)
+                    elif cmd == "cancel":
                         audio.cancel()
+                    elif suspended:
+                        pipe.send(("early", cmd[0]))
                     else:
                         # Audio queued while idle belongs to the previous state.
                         queued = stream.read_available
@@ -329,6 +341,11 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                 data, overflow = stream.read(block)
                 stamp = now_ms()
                 queued = stream.read_available
+                if suspended:
+                    if stamp - last_meter >= 100:
+                        pipe.send(("level", 0.0))
+                        last_meter = stamp
+                    continue
                 if overflow or queued > rate * 0.2:
                     # A slow decode may have ended the previous request already.
                     # Never cancel its confirmation or an unrelated new arm.
@@ -440,7 +457,9 @@ class Worker:
             self.last = now_ms()
             yield msg
 
-    def close(self):
+    def close(self, *, immediate=False):
+        if immediate and self.process.is_alive():
+            self.process.kill()
         try:
             self.send("stop")
         except (BrokenPipeError, OSError):

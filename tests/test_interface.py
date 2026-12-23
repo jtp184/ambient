@@ -820,3 +820,86 @@ def test_bend_settings_show_the_active_examples_without_activating_a_mic(workspa
     QTest.qWait(40)
     assert "down and back" in item(desk.window, "whistleFeedback").property("text")
     assert not desk.devices.active and not desk.session.options.whistle
+
+
+def test_playback_blocks_whistles_and_hotkey_interrupts_once(workspace, monkeypatch):
+    from ambient.desktop.workers import now_ms
+    from ambient.feedback import tone
+
+    desk = workspace
+    fake_mic(desk, monkeypatch)
+    mock_calibration(desk)
+    desk.timer.stop()
+    desk.action("mic")
+    desk.pump()
+    worker = desk.devices.active["mic"]
+    p = desk.playback
+    p.player = "/bin/cat"
+    p.play(tone("cancel"), "cue")
+    stamp = now_ms()
+    assert not desk.accepts_whistles(stamp)
+    assert worker.messages[-1] == "suspend"
+    desk.action("arm")
+    assert not desk.session.armed and p.arm_after and p.blocked
+    QTest.qWait(350)
+    assert not p.blocked and desk.session.armed
+    assert worker.messages[-2] == "resume"
+    assert worker.messages[-1][0] == desk.session.serial
+    assert not desk.accepts_whistles(stamp)
+    desk.action("cancel")
+    p.play(tone("confirm"), "cue")
+    desk.action("arm")
+    desk.action("cancel")
+    assert not p.arm_after and not desk.session.armed
+    desk.action("stop")
+    assert not p.blocked and worker.closed
+
+
+def test_spoken_replies_are_opt_in_interruptible_and_private(workspace, monkeypatch):
+    from ambient.desktop import workers
+    from ambient.desktop.session import Result
+    from ambient.feedback import tone
+
+    requests = []
+
+    class Reader:
+        def __init__(self, target, root, engine):
+            self.data = []
+            self.closed = False
+
+        def send(self, message):
+            requests.append(message[0])
+            self.data.append(("audio", tone("cancel")))
+
+        def events(self, timeout):
+            yield self.data.pop(0)
+
+        def close(self, immediate):
+            self.closed = True
+
+    monkeypatch.setattr(workers, "Worker", Reader)
+    d = workspace
+    p = d.playback
+    p.espeak = True
+    p.player = "/bin/cat"
+    result = Result("private text here", "confirm", "type")
+    d.show(result)
+    assert not requests
+    d.edit("feedback.voice", "verbal")
+    d.show(result)
+    assert requests == ["Confirm typing."]
+    assert "private" not in str(p.state) + str(d.control("status"))
+    QTest.qWait(200)
+    assert not p.problem and not p.busy
+    p.read("One. Two. Three.")
+    reader = p.reader
+    assert p.busy and requests[-1] == "One." and p.total == 3
+    d.action("cancel")
+    assert not p.busy and reader.closed and requests[-1] == "One."
+    p.read("One. Two. Three.")
+    QTest.qWait(450)
+    assert not p.busy and not p.problem and requests[-3:] == ["One.", "Two.", "Three."]
+    d.profile("quiet", False)
+    assert not p.reader
+    d.show(result)
+    assert not p.busy and d.state["feedback"]["voice"] == "silent"

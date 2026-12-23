@@ -76,6 +76,7 @@ class Target:
 class Result:
     message: str
     kind: str = "info"
+    action: str = ""
 
 
 class Session:
@@ -340,7 +341,7 @@ class Session:
             return Result("Look inside one i3 window, away from its edges.", "cancel")
         if not self.enabled:
             self.cancel()
-            return Result(description, "preview")
+            return Result(description, "preview", name)
         if name == "point" and not target.point.precise:
             self.cancel()
             return Result("Use the precision lens to refine this point.", "cancel")
@@ -354,7 +355,7 @@ class Session:
         if pending:
             if name == "type":
                 x11.type_text(target.window.xid, action["text"], check_only=True)
-            return Result(description, "confirm")
+            return Result(description, "confirm", name)
         self.cancel()
         actuation.execute(action, target.point, target.window, self.outputs, self.warp)
-        return Result(description, "done")
+        return Result(description, "done", name)

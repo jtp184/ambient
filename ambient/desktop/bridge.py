@@ -5,14 +5,14 @@ import shutil
 from collections import deque
 from dataclasses import asdict
 
-from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QCursor, QGuiApplication
 
-from ..feedback import tone
 from ..settings import CHOICES
 from . import displays, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
+from .playback import Playback
 from .practice import Practice
 from .preferences import Preferences, calibration_path, load_map, store_map
 from .session import Lens, Result, Session
@@ -59,7 +59,7 @@ class Bridge(QObject):
         self.aim_until = self.whistle_after = 0
         self.mic_ready = None
         self.report = {}
-        self.lens_until = self.hush_until = self.ignore_until = 0
+        self.lens_until = self.ignore_until = 0
         self.mirror = self.capturing = False
         self._live = {}
         self._message = {"kind": "", "text": ""}
@@ -70,7 +70,7 @@ class Bridge(QObject):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.pump)
         self.timer.start(100)
-        self.speaker = QProcess(self)
+        self._playback = Playback(self)
         self.refresh_live()
         app = QGuiApplication.instance()
         app.screenAdded.connect(self.layout_changed)
@@ -81,6 +81,10 @@ class Bridge(QObject):
     @Property(QObject, constant=True)
     def whistles(self):
         return self._whistles
+
+    @Property(QObject, constant=True)
+    def playback(self):
+        return self._playback
 
     def new_session(self):
         return Session(self.prefs, QCursor.setPos, self.own_windows)
@@ -182,6 +186,7 @@ class Bridge(QObject):
             "profiles": ["base", *prefs.config.profiles],
             "level": prefs.router.level,
             "options": asdict(options),
+            "feedback": asdict(settings.feedback),
             "appearance": asdict(settings.appearance),
             "compact": self.compact,
             "whistle": self.whistles.settings(),
@@ -336,17 +341,7 @@ class Bridge(QObject):
         self._message = {"kind": result.kind, "text": result.message}
         self.message_until = now_ms() + (7500 if result.kind == "error" else 3600)
         self.messageChanged.emit()
-        if self.session.options.cues and result.kind in ("confirm", "done", "cancel"):
-            self.play("armed" if result.kind == "done" else result.kind)
-
-    def play(self, cue):
-        if self.speaker.state() != QProcess.ProcessState.NotRunning:
-            return
-        if player := shutil.which("paplay") or shutil.which("aplay"):
-            self.hush_until = now_ms() + 550
-            self.speaker.start(player, [])
-            self.speaker.write(tone(cue))
-            self.speaker.closeWriteChannel()
+        self.playback.feedback(result)
 
     def clear_message(self):
         self._message = {"kind": "", "text": ""}
@@ -363,6 +358,7 @@ class Bridge(QObject):
 
     def cancel(self):
         self.aim = ""
+        self.playback.stop()
         self.session.cancel()
         self.stop_speech()
         self.close_lens()
@@ -427,6 +423,7 @@ class Bridge(QObject):
         self.aim = ""
         self.overlay_focus.release()
         self.devices.stop("camera")
+        self.playback.close()
         self.whistles.reset()
         self.enable_keys()
         self.close_lens()
@@ -446,9 +443,6 @@ class Bridge(QObject):
         self.stop()
         self.timer.stop()
         self.devices.close()
-        if self.speaker.state() != QProcess.ProcessState.NotRunning:
-            self.speaker.kill()
-            self.speaker.waitForFinished(300)
 
     def use_map(self):
         self.session.history.clear()
@@ -626,7 +620,11 @@ class Bridge(QObject):
             )
         if not self.tracker:
             raise ValueError("Calibrate your gaze first.")
-        if now_ms() < self.hush_until:
+        if self.playback.blocked:
+            if source == "hotkey" and not self.session.pending:
+                self.playback.stop()
+                self.playback.arm_after = True
+                self.show(Result("Getting ready…"))
             return
         self.whistle_after = now_ms()
         arm = self.session.arm(self.whistle_after, source)
@@ -637,13 +635,15 @@ class Bridge(QObject):
     def accepts_whistles(self, stamp):
         return (
             self.devices.mic
+            and not self.playback.blocked
             and self.devices.mic_mode in ("voice", "whistle")
             and not (self.practice or self.guide or self.proposal or self.capturing)
             and self.tracker
             and 0
             <= now_ms() - stamp
             <= min(300, self.session.router.settings.gaze.stale_ms)
-            and stamp >= max(self.whistle_after, self.hush_until, self.ignore_until)
+            and stamp
+            >= max(self.whistle_after, self.playback.hush_until, self.ignore_until)
         )
 
     def whistle(self, stamp, pattern, serial, *, retry=False):
@@ -863,6 +863,7 @@ class Bridge(QObject):
         self.stateChanged.emit()
 
     def operate(self, action):
+        self.playback.arm_after = False
         if action == "mic-off":
             if self.devices.testing:
                 self.whistles.finish()
@@ -911,12 +912,13 @@ class Bridge(QObject):
                 self.clear_message()
             return
         elif action == "cancel":
+            playing = self.playback.busy
             self.cancel()
             if self.guide:
                 self.finish_setup()
             if self.practice:
                 self.finish_practice()
-            self.show(Result("Cancelled", "cancel"))
+            self.show(Result("Cancelled", "info" if playing else "cancel"))
         elif self.practice:
             # Never fall through to a live shortcut or a desktop capture.
             now = now_ms()
@@ -947,9 +949,9 @@ class Bridge(QObject):
             if "mic" in self.devices.active:
                 self.operate("mic-off")
                 return
-            self.cancel()
-            if self.speaker.state() != QProcess.ProcessState.NotRunning:
+            if self.playback.blocked:
                 raise ValueError("Let playback finish before starting the mic.")
+            self.cancel()
             if action == "whistle-mic" and not self.tracker:
                 raise ValueError("Calibrate your gaze before using live whistles.")
             self.devices.start_mic(
@@ -1013,6 +1015,8 @@ class Bridge(QObject):
             self.arm("hotkey")
         elif action == "confirm":
             pending = self.session.pending
+            if pending:
+                self.playback.stop()
             self.show(self.session.confirm(now_ms()))
             if pending:
                 self.close_lens()
@@ -1024,7 +1028,7 @@ class Bridge(QObject):
             if result.kind != "confirm":
                 self.close_lens()
             self.show(result)
-        elif action in ("get-gaze", "get-voice", "get-hands"):
+        elif action in ("get-gaze", "get-voice", "get-hands", "get-speech"):
             self.devices.fetch(action[4:])
         elif action == "cancel-download":
             self.devices.stop("models")
@@ -1121,7 +1125,9 @@ class Bridge(QObject):
                 value = int(value)
             was_on = "camera" in self.devices.active
             self.prefs.edit({key: value})
-            if key.startswith("appearance."):
+            if key.startswith(("appearance.", "feedback.")):
+                if key.startswith("feedback."):
+                    self.playback.stop()
                 self.stateChanged.emit()
                 return
             self.cancel()

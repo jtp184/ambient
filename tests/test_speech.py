@@ -456,3 +456,27 @@ def test_live_hints_are_read_only_and_never_resolve_ambiguous_prefixes(quick):
             ("whistle", 2384, "up-down-up", None)
         ]
         assert audio.progress() is None
+
+
+def test_playback_drains_and_isolates_mic_then_requires_fresh_audio(monkeypatch):
+    song = phrase([1400, 1700, 1450], np.random.default_rng(21))
+    song = song[: len(song) // SIZE * SIZE]
+    remaining = len(song) // SIZE + 20
+
+    class Scheduled(Microphone):
+        def poll(self):
+            return len(self.data) in commands or not self.data
+
+        def recv(self):
+            return commands.pop(len(self.data), "stop")
+
+    samples = np.concatenate((song, np.zeros(20 * SIZE), song))
+    mic = Scheduled(samples, 16000)
+    commands = {len(mic.data): "suspend", remaining + 2: (5, 2000), remaining: "resume"}
+    monkeypatch.setitem(sys.modules, "sounddevice", mic)
+    score = Score()
+    audio = SpeechInput(Endpoint(score), pytest.fail, ACTIVE)
+    workers.stream_microphone(mic, "default", audio)
+    assert ("early", 5) in mic.events and not score.frames
+    assert [e[2] for e in mic.events if e[0] == "whistle"] == ["up-down"]
+    assert not commands
