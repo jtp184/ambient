@@ -28,6 +28,7 @@ Section {
         return (steps.length + 1) + " notes   ·   Pause after the last note."
     }
     signal reveal()
+    signal rehearse(string pattern)
     function load(pattern, key) {
         steps = pattern.split("-")
         if (key) commandId = key
@@ -114,6 +115,11 @@ Section {
             primary: true
             enabled: root.valid && !root.conflict && root.pattern !== root.existing
             onClicked: if (desk.whistles.bind(root.selected.id, root.pattern)) root.steps = []
+        }
+        ActionButton {
+            objectName: "rehearseTune"; text: "Practice"; small: true
+            enabled: root.valid
+            onClicked: root.rehearse(root.pattern)
         }
         ActionButton {
             text: "Clear"; quiet: true; small: true

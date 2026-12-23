@@ -3,7 +3,8 @@
 import io
 import wave
 from collections import deque
-from math import log2, sqrt
+from math import ceil, floor, log2, sqrt
+from statistics import median
 
 import numpy as np
 
@@ -75,6 +76,31 @@ def example_wav(samples):
     return buf.getvalue()
 
 
+def held_pitch(trace, frame_ms):
+    """A single steady tone for sizing the band, including out-of-band whistles."""
+    end = len(trace)
+    while end and not trace[end - 1]:
+        end -= 1
+    if end * frame_ms < 192:
+        return None
+    trim = end // 6
+    center = trace[trim : end - trim]
+    if not min(center) or 12 * log2(max(center) / min(center)) > 0.8:
+        return None
+    hz = round(median(center))
+    return hz if 500 <= hz <= 5000 else None
+
+
+def suggested_band(held):
+    """Round outwards, leaving headroom for a slightly different performance."""
+    if len(held) < 2 or max(held) - min(held) < 300:
+        return []
+    low, high = sorted(held)
+    lower = max(500, 50 * floor((low - max(100, low * 0.08)) / 50))
+    upper = min(5000, 50 * ceil((high + max(100, high * 0.08)) / 50))
+    return [lower, upper] if upper - lower >= 500 else []
+
+
 class Coach:
     """Keep just the latest trace and a few recognized patterns during a mic test."""
 
@@ -83,6 +109,7 @@ class Coach:
     def __init__(self, options):
         self.whistles = Whistles(options, practice=True)
         self.recent = deque(maxlen=5)
+        self.held = deque(maxlen=2)
         self.last_tune = ""
         self.trace = deque(maxlen=640)
         self.pattern = ""
@@ -112,6 +139,14 @@ class Coach:
             self.recent.appendleft(pattern)
             if pattern not in ("rise", "fall"):
                 self.last_tune = pattern
+        if not previous and melody.finished:
+            if (
+                not self.pattern
+                and sum(bool(f) for f in self.trace) * melody.frame_ms >= 64
+            ):
+                self.recent.appendleft("")
+            if hz := held_pitch(list(self.trace), melody.frame_ms):
+                self.held.append(hz)
         if not pattern and previous == melody.finished and ms - self.last_update < 80:
             return None
         self.last_update = ms
@@ -161,6 +196,8 @@ class Coach:
             "tip": tip,
             "lastTune": self.last_tune,
             "recent": list(self.recent),
+            "held": list(self.held),
+            "suggested": suggested_band(self.held),
             "finished": melody.finished,
         }
 

@@ -119,28 +119,42 @@ class WhistleControls(QObject):
     def bind(self, action, pattern):
         if action not in COMMANDS:
             return False
-        return self.save({action: pattern})
+        return self.save_patterns({action: pattern})
 
     @Slot()
     def starters(self):
         if not any(self.desk.prefs.router.settings.whistle.patterns.values()):
-            self.save(STARTERS)
+            self.save_patterns(STARTERS)
 
-    def save(self, patterns):
+    @Slot()
+    def applyRange(self):
+        band = self._trace.get("suggested", [])
+        if len(band) == 2:
+            if self.desk.devices.testing:
+                self.finish()
+            self.save(
+                {"whistle.low_hz": band[0], "whistle.high_hz": band[1]}, "Pitch range"
+            )
+
+    def save_patterns(self, patterns):
+        return self.save(
+            {f"whistle.patterns.{key}": value for key, value in patterns.items()},
+            "Melodies",
+        )
+
+    def save(self, edits, label):
         d = self.desk
         if d.settings_error or d.devices.testing or d.guide or d.practice:
             return False
         try:
-            d.prefs.edit(
-                {f"whistle.patterns.{key}": value for key, value in patterns.items()}
-            )
+            d.prefs.edit(edits)
             d.cancel()
             d.devices.stop("mic")
             d.session = d.new_session()
             d.use_map()
             d.refresh_live()
             d.stateChanged.emit()
-            d.show(Result("Melodies saved. Microphone off · Preview mode"))
+            d.show(Result(f"{label} saved. Microphone off · Preview mode"))
             return True
         except (OSError, RuntimeError, ValueError) as exc:
             d.error(exc)

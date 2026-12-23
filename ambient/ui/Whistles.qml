@@ -16,8 +16,14 @@ PageScroll {
     readonly property bool mic: prefs.mic !== "off"
     readonly property bool recorded: !!trace.trace && !!trace.trace.length
     readonly property bool example: !testing && !recorded
-    readonly property var examples: ["rise", "fall", "up-down", "down-up", "up-same-down", "down-down"]
-    readonly property string selected: examples[sample.currentIndex] || "up-down"
+    property bool findRange: false
+    property string selected: "up-down"
+    readonly property var examples: {
+        const choices = ["rise", "fall", "up-down", "down-up", "up-same-down", "down-down"]
+        for (const p of [selected, tune, ...Object.values(settings.patterns)])
+            if (p && !choices.includes(p)) choices.push(p)
+        return choices
+    }
     readonly property var result: {
         // Invalidate the reference when the user changes pitch range or timing.
         const options = settings
@@ -27,6 +33,8 @@ PageScroll {
     readonly property string tune: trace.lastTune || ""
     readonly property string guidance: {
         if (!example) {
+            if (findRange && testing)
+                return "Hold each note steady. Wait a second between notes."
             if (!heard) return result.tip || "Try a smooth glide or 3–7 short, separate notes."
             const key = settings.commands.find(c => settings.patterns[c.id] === heard)
             const mapping = heard === "rise" ? settings.rising : heard === "fall" ? settings.falling : (key ? key.id : "")
@@ -38,7 +46,7 @@ PageScroll {
         }
         if (selected === "rise" || selected === "fall")
             return "Start anywhere in your range. Glide " + (selected === "rise" ? "up" : "down") + " smoothly for about half a second."
-        return "Start anywhere. Whistle " + (selected.split("-").length + 1) + " steady notes with a small gap between them. Pause to finish."
+        return "Start in your range. Whistle " + (selected.split("-").length + 1) + " steady notes with a small gap between them. Pause to finish."
     }
     function jump(item) {
         item.forceActiveFocus(Qt.OtherFocusReason)
@@ -80,8 +88,10 @@ PageScroll {
                 id: sample; objectName: "whistleExample"
                 visible: root.example
                 Accessible.name: "Whistle example"
-                model: ["Rising glide", "Falling glide", "Up · Down", "Down · Up", "Up · Same · Down", "Down · Down"]
-                currentIndex: 2; implicitWidth: 180; implicitHeight: 36
+                model: root.examples.map(p => p === "rise" ? "Rising glide" : p === "fall" ? "Falling glide" : S.tune(p))
+                currentIndex: root.examples.indexOf(root.selected)
+                onActivated: i => root.selected = root.examples[i]
+                implicitWidth: 180; implicitHeight: 36
             }
             ActionButton {
                 objectName: "playWhistle"
@@ -121,11 +131,6 @@ PageScroll {
                 text: (root.result.hz || 0) + " Hz"; strong: true; color: S.accent
             }
         }
-        Copy {
-            visible: !root.example && !!root.trace.recent && root.trace.recent.length > 1
-            Layout.fillWidth: true; wrapMode: Text.Wrap; size: 12; color: S.dim
-            text: "Recent    " + (root.trace.recent || []).map(S.tune).join("     /     ")
-        }
         RowLayout {
             visible: !root.testing
             Layout.fillWidth: true; spacing: 6
@@ -138,6 +143,16 @@ PageScroll {
             ActionButton { objectName: "toMelodies"; text: "Melodies"; small: true; quiet: true; onClicked: root.jump(editor) }
             ActionButton { objectName: "toRange"; text: "Pitch & timing"; small: true; quiet: true; onClicked: root.jump(tuning) }
         }
+    }
+    WhistleReview {
+        id: review
+        visible: root.testing || root.recorded || root.findRange
+        testing: root.testing
+        coach: root.coach; settings: root.settings
+        reference: root.selected; choices: root.examples
+        findRange: root.findRange
+        onSelectPattern: pattern => root.selected = pattern
+        onChooseRange: enabled => root.findRange = enabled
     }
     Section {
         id: livePanel
@@ -218,6 +233,12 @@ PageScroll {
         prefs: root.prefs
         lastTune: root.tune
         onReveal: root.jump(editor)
+        onRehearse: pattern => {
+            root.coach.clear()
+            root.selected = pattern
+            root.findRange = false
+            root.jump(practice)
+        }
     }
     Section {
         id: tuning
@@ -248,7 +269,10 @@ PageScroll {
         }
         RowLayout {
             Layout.fillWidth: true
-            ActionButton { text: "Back to practice"; small: true; glyph: "voice"; onClicked: root.jump(practice) }
+            ActionButton {
+                objectName: "findRange"; text: "Find my range"; small: true; glyph: "voice"
+                onClicked: { root.findRange = true; root.jump(practice) }
+            }
             ActionButton { text: "Microphone settings"; small: true; quiet: true; onClicked: root.shell.settings(0) }
         }
     }

@@ -304,3 +304,46 @@ def test_practice_worker_has_an_independent_deadline_and_no_arm_path(monkeypatch
     assert any(
         e[1]["pattern"] == "up-down" for e in mic.events if e[0] == "whistle_test"
     )
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_steady_notes_can_fit_a_personal_band_without_rearming(quick):
+    from ambient.desktop.whistles import Coach, example
+    from ambient.settings import Whistle
+
+    options = Whistle(quick_notes=quick)
+    coach = Coach(options)
+
+    def note(frequency):
+        t = np.arange(SIZE * 16) / 16000
+        samples = 0.1 * np.sin(2 * np.pi * frequency * t)
+        run(coach, np.vstack((samples.reshape(-1, SIZE), np.zeros((32, SIZE)))))
+        return coach.summary()
+
+    assert not note(645)["suggested"]
+    summary = note(3290)
+    assert summary["held"] == pytest.approx([645, 3290], abs=2)
+    assert summary["suggested"] == [500, 3600]
+    assert options.low_hz == 1000 and options.high_hz == 4000
+    assert summary["recent"] == ["", ""]
+    for pat in ("up-down", "down-up", "up-down"):
+        run(
+            coach,
+            np.vstack((example(pat, options).reshape(-1, SIZE), np.zeros((30, SIZE)))),
+        )
+    assert coach.summary()["held"] == summary["held"]
+    assert coach.summary()["recent"] == ["up-down", "down-up", "up-down", "", ""]
+    note(800)
+    assert not note(920)["suggested"]
+
+
+def test_suggestions_do_not_depend_on_unstable_or_sub_band_tones():
+    from ambient.desktop.whistles import held_pitch, suggested_band
+
+    assert held_pitch([1500, 1500], 32) is None
+    assert held_pitch([1500] * 5 + [0] * 3 + [1500] * 5, 32) is None
+    assert held_pitch([1600, 1850] * 10, 32) is None
+    assert held_pitch([420] * 15, 32) is None
+    assert held_pitch([5100] * 15, 32) is None
+    assert suggested_band([510, 4960]) == [500, 5000]
+    assert suggested_band([550, 850]) == []
