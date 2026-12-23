@@ -18,6 +18,7 @@ ColumnLayout {
         ["confirm", "Confirm", "Look at the original target and confirm before time runs out.", "check"],
         ["cancel", "Cancel", "Dismiss a command or close the lens.", "close"],
         ["mic-off", "Turn off mic", "Stop voice and whistles. Keep gaze tracking on.", "mic"],
+        ["preview", "Return to Preview", "Cancel any request and turn off desktop actions. Keep your inputs on.", "eye"],
         ["stop", "Stop all", "Turn off the camera and microphone. Return to Preview.", "stop"]
     ]
     readonly property var labels: prefs.screens.map(s => s.label)
@@ -30,12 +31,13 @@ ColumnLayout {
         ["move this to the " + sampleDisplay, "Move the gazed window to another display", "move"],
         ["workspace three","Switch workspaces by number, one to ten", "workspace"],
         ["move the page up","Scroll up at your gaze", "scroll"],
-        ["scroll down here","Scroll down at your gaze", "scroll"],
+        ["move the page down","Scroll down at your gaze", "scroll"],
         ["pause","Pause or play media via playerctl", "pause"],
         ["type hello","Enter a short phrase in the focused editor", "type"],
         ["close","Close the gazed window", "close"]
     ].filter((c, i) => (i !== 2 || sampleDisplay) && (i !== 3 || (sampleDisplay && labels.length > 1)))
     readonly property var groups: ["phrases", "outputs", "workspaces"]
+    function showLiveWhistles() { whistlePage.showLive() }
     readonly property var aliases: {
         let entries = []
         for (const group of groups) {
@@ -108,7 +110,7 @@ ColumnLayout {
                         Row {
                             spacing: 5
                             Repeater {
-                                model: root.prefs.options.shortcuts && !root.prefs.conflicts.includes(action)
+                                model: root.prefs.keysAvailable && root.prefs.options.shortcuts && !root.prefs.conflicts.includes(action)
                                     ? root.prefs.shortcuts[action].replace("Return", "Enter").replace("Escape", "Esc").split("+")
                                     : ["ambient control " + action]
                                 Rectangle {
@@ -131,18 +133,37 @@ ColumnLayout {
         visible: root.tab === 1
         Section {
             OptionRow {
-                title: "Look, arm, then speak"
-                detail: "Start the microphone, hold your gaze, then " + root.shell.commandHint("arm") + " and speak within " + root.prefs.timing.arm_ms/1000 + " seconds. Your gaze at speech onset selects the target."
+                title: "Arm, look, then speak"
+                detail: !root.shell.hotkeyVoice ? "Key and button activation are off in this profile. Check your profile or use a whistle assigned to Speak once." :
+                    root.shell.whistlesOnly ? "Whistles only skips speech recognition. Turn off the mic, then try One command." :
+                    !root.shell.voiceReady ? "Get the English model once. The microphone stays off during setup." :
+                    !root.prefs.canRequest ? "Start the camera and save a usable calibration. You can dictate in Notes without a camera." :
+                    (root.shell.voice ? "Choose Speak once or " + root.shell.commandHint("arm") + ". " :
+                    "One command starts the mic and turns it off afterward. ") +
+                    "Wait for “Speak now”, look at the target and start within " + root.prefs.timing.arm_ms/1000 + " seconds."
                 glyph: "voice"
                 ActionButton {
+                    objectName: "voiceCommand"
                     small: true
-                    text: root.shell.micOn ? "Turn off mic" : "Set up voice"
-                    onClicked: if (root.shell.micOn) desk.action("mic"); else root.shell.settings(0)
+                    text: root.shell.requesting ? "Cancel" : !root.shell.hotkeyVoice ? "Profiles" :
+                        root.shell.whistlesOnly ? "Mic off" : !root.shell.voiceReady ? "Set up voice" :
+                        !root.prefs.canRequest ? "Camera setup" : root.shell.voice ? "Speak once" : "One command"
+                    enabled: root.shell.requesting || (!root.shell.audio.blocked && root.prefs.mic !== "starting")
+                    onClicked: {
+                        if (root.shell.requesting) desk.action("cancel")
+                        else if (!root.shell.hotkeyVoice) root.shell.settings(3)
+                        else if (root.shell.whistlesOnly || !root.shell.voiceReady) root.shell.voiceAction()
+                        else if (!root.prefs.canRequest) root.shell.go("Setup")
+                        else desk.action(root.shell.voice ? "arm" : "speak-once")
+                    }
                 }
             }
             Copy {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; size: 13
-                text: "Confirm with " + root.shell.shortKey("confirm") + " while looking at the same target. Cancel with " + root.shell.shortKey("cancel") + "."
+                Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13
+                text: root.shell.startingOnce ? "Starting the microphone…" : root.shell.live.armed ? root.shell.armHint :
+                    root.shell.live.listening ? "Listening…" :
+                    "If asked, look back and confirm with " + root.shell.shortKey("confirm") + ". Cancel with " + root.shell.shortKey("cancel") + "."
+                color: root.shell.requesting ? S.accent : S.sub
             }
         }
         Section {
@@ -167,6 +188,7 @@ ColumnLayout {
         }
     }
     Whistles {
+        id: whistlePage
         shell: root.shell
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         visible: root.tab === 2

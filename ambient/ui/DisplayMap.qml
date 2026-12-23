@@ -12,7 +12,7 @@ Rectangle {
     readonly property real wide: Math.max(...screens.map(d => d.x + d.width)) - originX
     readonly property real tall: Math.max(...screens.map(d => d.y + d.height)) - originY
     readonly property bool compact: height < 224
-    readonly property real ratio: Math.min((width-84) / wide, (height-(compact ? 88 : 126)) / tall, width * (screens.length === 1 ? 0.56 : 0.9) / wide)
+    readonly property real ratio: Math.min((width-84) / wide, (height-(compact ? 65 : 126)) / tall, width * (screens.length === 1 ? 0.56 : 0.9) / wide)
     radius: 16
     color: "#141b20"
     border.color: S.line
@@ -42,6 +42,12 @@ Rectangle {
         Glyph { name: "display"; width: 17; color: S.sub }
         Copy { text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
         Item { Layout.fillWidth: true }
+        Copy {
+            objectName: "cameraAttention"
+            visible: root.shell.camera
+            text: root.shell.prefs.changingHands ? "Updating hands…" : S.label(root.shell.prefs.attention)
+            color: S.sub; size: 13
+        }
         Rectangle { width: 7; height: 7; radius: 4; color: root.live.ready ? S.accent : root.shell.camera ? S.amber : S.dim }
         Copy {
             text: root.shell.camera ? root.live.status : root.shell.busy ? "Starting camera" : "Tracking off"
@@ -61,6 +67,7 @@ Rectangle {
                 required property var modelData
                 required property int index
                 readonly property bool here: root.live.valid && root.live.screen === modelData.name
+                readonly property var check: root.shell.prefs.accuracy.find(a => a.name === modelData.name)
                 x: (modelData.x - root.originX) * root.ratio
                 y: (modelData.y - root.originY) * root.ratio
                 width: modelData.width * root.ratio; height: modelData.height * root.ratio
@@ -155,8 +162,10 @@ Rectangle {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         visible: !root.compact
-                        text: monitor.modelData.name + (monitor.width > 200 ? "   ·   " + monitor.modelData.width + " × " + monitor.modelData.height : "")
-                        color: S.dim; size: 12
+                        text: monitor.check && root.shell.camera && !root.shell.prefs.review ?
+                            (monitor.width > 160 ? monitor.modelData.name + "   ·   " : "") + monitor.check.grade :
+                            monitor.modelData.name + (monitor.width > 200 ? "   ·   " + monitor.modelData.width + " × " + monitor.modelData.height : "")
+                        color: monitor.check && monitor.check.grade === "Preview" ? S.amber : S.dim; size: 12
                     }
                 }
             }

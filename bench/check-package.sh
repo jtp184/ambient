@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Build and exercise the release from an isolated source tree, without models.
 set -euo pipefail
+if (( $# > 1 )); then
+    echo "Usage: $0 [new-release-directory]" >&2
+    exit 2
+fi
+release=
+if (( $# )); then
+    release=$(realpath -m -- "$1")
+    if [[ -e "$release" ]]; then
+        echo "Choose a new directory for the verified release files." >&2
+        exit 2
+    fi
+fi
 mkdir -p .lab
 export UV_CACHE_DIR="$PWD/.lab/cache"
 work=$(mktemp -d "$PWD/.lab/package.XXXXXXXX")
@@ -12,7 +24,9 @@ import sys,tarfile,zipfile
 directory=Path(sys.argv[1])
 with tarfile.open(next(directory.glob("*.tar.gz"))) as src, zipfile.ZipFile(next(directory.glob("*.whl"))) as wheel:
     shipped = set(wheel.namelist())
-    assert {"ambient/assets.json", "ambient/ui/Main.qml", "ambient/ui/ambient.svg", "ambient/ui/Style.js"} <= shipped
+    assert {"ambient/assets.json", "ambient/diagnostics.py", "ambient/ui/Main.qml",
+            "ambient/ui/ambient.svg", "ambient/ui/Style.js", "ambient/ui/Setup.js",
+            "ambient/ui/Setup.qml"} <= shipped
     assert not any(name.startswith(("bench/", "tests/")) for name in shipped)
     for name in [*src.getnames(),*wheel.namelist()]:
         if '.lab' in Path(name).parts or name.endswith(('.onnx','.task','.tflite','.gguf')):
@@ -26,7 +40,20 @@ cd "$work"
 export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_RUNTIME_DIR="$work/run"
 export AMBIENT_MODELS="$work/models" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 mkdir -m 700 "$XDG_RUNTIME_DIR"
-unset AMBIENT_CONFIG DISPLAY WAYLAND_DISPLAY I3SOCK
+unset AMBIENT_CONFIG DISPLAY WAYLAND_DISPLAY I3SOCK XDG_SESSION_TYPE PYTHONPATH
+ambient --version
+ambient doctor --json >checks.json
+python - <<'PY'
+import json
+from importlib.metadata import version
+from pathlib import Path
+
+data = json.loads(Path("checks.json").read_text())
+assert data["version"] == version("ambient-local")
+assert data["session"] == "headless" and data["settings"] == "defaults"
+assert set(data["models"].values()) == {"missing"}
+assert not Path(data["config"]).exists() and not Path("models").exists()
+PY
 ambient config init
 ambient config check
 python - <<'PY'
@@ -62,3 +89,10 @@ from pathlib import Path
 rows=Path("results.jsonl").read_text().splitlines()
 assert json.loads(rows[-1])["preview"]=={"action":"move","output":"center","destination":"left"}
 PY
+if [[ -n "$release" ]]; then
+    mkdir -p -- "$(dirname -- "$release")"
+    mkdir -- "$release"
+    cp -- "$work"/dist/*.whl "$work"/dist/*.tar.gz "$release/"
+    (cd "$release" && sha256sum -- *.whl *.tar.gz >SHA256SUMS && sha256sum --check SHA256SUMS)
+    echo "Verified release files in $release"
+fi

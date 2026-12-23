@@ -65,14 +65,14 @@ ColumnLayout {
                 glyph: root.recording ? "check" : root.ready ? "mic" : "download"
                 primary: true
                 text: root.recording ? (root.shell.micOn ? "Finish" : "Cancel") :
-                    root.fetching ? "Cancel" : root.prefs.models.voice === "mismatch" ? "Review files" :
+                    root.fetching ? "Cancel" : S.needsReview(root.prefs.models.voice) ? "Review files" :
                     !root.ready ? "Get 289 MB" : "Dictate"
                 enabled: !root.shell.live.finishing && !root.audio.blocked &&
                          (root.ready || !root.prefs.download || root.fetching)
                 onClicked: {
                     if (root.recording) desk.notes.finish()
                     else if (root.fetching) desk.action("cancel-download")
-                    else if (root.prefs.models.voice === "mismatch") root.shell.settings(0)
+                    else if (S.needsReview(root.prefs.models.voice)) root.shell.settings(0)
                     else if (!root.ready) desk.action("get-voice")
                     else desk.notes.start()
                 }

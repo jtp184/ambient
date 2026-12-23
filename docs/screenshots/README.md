@@ -12,11 +12,15 @@ These are captures of the desktop app running on a private virtual X11 display o
 
 ![Workspace tracking the center monitor in Preview](tracking.png)
 
+[Setup](setup.png) guides you through the next available step and optional inputs.
+
 ## Calibration and control
 
 [Accuracy review](calibration.png) compares the measured estimates with the five check targets on each display. Here the portrait displays qualify for window actions and the center display qualifies for direct pointing.
 
 ![Calibration check plot and results by display](calibration.png)
+
+[Check again](recheck.png) compares fresh scores with the saved calibration and flags a drop in grade.
 
 [Desktop control](consent.png) asks for permission for this session and explains how to stop.
 
@@ -44,7 +48,7 @@ These are captures of the desktop app running on a private virtual X11 display o
 
 ## Away from the panel
 
-The [floating dock](../configuration.md#background-controls) stays reachable when the i3 tile is hidden. The passive melody guide shows the closing pause for a six-note lens shortcut.
+[Quiet background](appearance.png) hides the idle ring and routine notices outside Ambient. The [floating dock](../configuration.md#background-controls) stays reachable when the i3 tile is hidden. The passive melody guide shows the closing pause for a six-note lens shortcut.
 
 | Expanded dock | Waiting for the last pause |
 | --- | --- |

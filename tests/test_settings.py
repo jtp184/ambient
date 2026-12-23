@@ -95,13 +95,18 @@ def test_profile_isolation_and_precedence():
 
 def test_personal_config(tmp_path, monkeypatch):
     import subprocess
+    import sys
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("AMBIENT_CONFIG", raising=False)
 
     def cli(*args):
         return subprocess.run(
-            ["ambient", "config", *args], capture_output=True, text=True, timeout=5
+            [sys.executable, "-m", "ambient", "config", *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
 
     path = tmp_path / "ambient" / "config.toml"

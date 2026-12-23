@@ -1,39 +1,20 @@
 import argparse
 import json
-import os
-import shutil
 import sys
 from pathlib import Path
 
 from .config import STARTER, Config, locate, save, write_settings
 from .desktop.controls import ACTIONS, request
-
-
-def doctor():
-    return {
-        "camera": [
-            str(p) for p in Path("/dev").glob("video*") if os.access(p, os.R_OK)
-        ],
-        "capture_nodes": [
-            str(p) for p in Path("/dev/snd").glob("pcm*c") if os.access(p, os.R_OK)
-        ],
-        "uinput": os.access("/dev/uinput", os.W_OK),
-        "i3_socket": bool(
-            os.getenv("I3SOCK") and Path(os.environ["I3SOCK"]).is_socket()
-        ),
-        "i3_msg": bool(shutil.which("i3-msg")),
-        "audio_player": bool(shutil.which("paplay") or shutil.which("aplay")),
-        "espeak_ng": bool(shutil.which("espeak-ng")),
-        "playerctl": bool(shutil.which("playerctl")),
-    }
+from .diagnostics import doctor, report, version
 
 
 def main():
     p = argparse.ArgumentParser(
         description="Local gaze and voice control. Run ambient to open the desktop app."
     )
+    p.add_argument("--version", action="version", version=f"Ambient {version()}")
     commands = p.add_subparsers(dest="command")
-    desktop = commands.add_parser("desktop", help="open the camera and gaze workspace")
+    desktop = commands.add_parser("desktop", help="open Ambient with inputs off")
     desktop.add_argument("--config", metavar="FILE", help="personal TOML path")
     desktop.add_argument("--profile", help="initial profile")
     desktop.add_argument(
@@ -56,7 +37,15 @@ def main():
         nargs="?",
     )
     models.add_argument("--directory", type=Path, help="override AMBIENT_MODELS")
-    commands.add_parser("doctor", help="list available device hints")
+    checks = commands.add_parser(
+        "doctor",
+        help="check desktop support, preferences and models without starting inputs",
+    )
+    checks.add_argument(
+        "--json", action="store_true", help="print machine-readable checks"
+    )
+    checks.add_argument("--config", metavar="FILE", help="personal TOML path")
+    checks.add_argument("--profile", help="check this profile instead of the default")
     controls = commands.add_parser(
         "control", help="send a shortcut to the running desktop app"
     )
@@ -143,7 +132,8 @@ def main():
         print(json.dumps(reply))
         return
     if a.command == "doctor":
-        print(json.dumps(doctor()))
+        results = doctor(a.config, a.profile)
+        print(json.dumps(results) if a.json else "\n".join(report(results)))
         return
     op = getattr(a, "operation", None)
     path = locate(a.config, creating=op in ("init", "save"))

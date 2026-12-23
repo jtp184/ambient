@@ -1,5 +1,6 @@
 include install.sh
 recursive-include bench *.py *.sh *.json *.toml *.jsonl *.md
+recursive-include tests *.py
 recursive-include ambient/ui *.qml *.svg *.js
 recursive-include docs *.md *.png
 prune .lab

@@ -10,10 +10,10 @@ PageScroll {
     readonly property bool on: shell.camera
     readonly property bool results: prefs.accuracy.length > 0
     readonly property int screens: prefs.screens.length
-    readonly property bool setup: prefs.models.gaze === "missing"
     readonly property bool downloading: prefs.download === "gaze"
-    readonly property bool present: prefs.cameras.length > 0
     readonly property bool checked: prefs.accuracy.some(a => a.grade !== "Preview")
+    readonly property bool comparing: prefs.review && prefs.calibrated
+    readonly property bool recheck: prefs.reviewMode === "check"
     property bool extended: false
     property bool forgetting: false
     readonly property bool practicing: !!desk.guideState.practice
@@ -26,9 +26,12 @@ PageScroll {
 
     Section {
         visible: root.results
-        heading: root.prefs.review ? "Check your accuracy" : "Gaze accuracy"
-        description: "Measured against five separate targets per display. Smaller errors are better."
-        gap: 15
+        heading: root.comparing ? "Compare with your saved calibration" : root.prefs.review ? "Check your accuracy" : "Saved gaze accuracy"
+        description: root.comparing ?
+            "Fresh results appear above the saved values. " + (root.recheck ?
+            "Saving updates the checks without refitting your gaze map." : "Save to replace the map for all displays.") :
+            "Measured against five separate targets per display. Smaller errors are better."
+        gap: root.comparing ? 10 : 15
         edge: root.prefs.review ? "#49655b" : S.divider
         AccuracyReview {
             visible: root.prefs.review
@@ -37,7 +40,7 @@ PageScroll {
         RowLayout {
             Layout.fillWidth: true
             Repeater {
-                model: ["Display", "Checks", "Median error", "90th percentile", "Available"]
+                model: ["Display", "Hits", "Median", "90th percentile", "Available"]
                 Copy { required property string modelData; Layout.fillWidth: true; Layout.preferredWidth: 120; text: modelData; size: 12; color: S.dim }
             }
         }
@@ -46,7 +49,7 @@ PageScroll {
             ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
-                spacing: 12
+                spacing: root.comparing ? 7 : 12
                 Rectangle { Layout.fillWidth: true; color: S.divider; height: 1 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -57,6 +60,21 @@ PageScroll {
                     Copy {
                         Layout.fillWidth: true; Layout.preferredWidth: 120
                         text: modelData.grade; strong: true; color: modelData.grade === "Preview" ? S.amber : S.accent
+                    }
+                }
+                RowLayout {
+                    visible: root.comparing && !!modelData.saved
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: root.comparing && modelData.saved ? [
+                            "Saved", modelData.saved.hits + " of " + modelData.saved.total,
+                            modelData.saved.median + " px", modelData.saved.p90 + " px", modelData.saved.grade
+                        ] : []
+                        Copy {
+                            required property string modelData
+                            Layout.fillWidth: true; Layout.preferredWidth: 120
+                            text: modelData; color: S.dim; size: 13
+                        }
                     }
                 }
             }
@@ -72,10 +90,21 @@ PageScroll {
         RowLayout {
             visible: root.prefs.review
             Layout.fillWidth: true
-            ActionButton { text: root.prefs.calibrated ? "Keep previous" : "Discard"; quiet: true; onClicked: desk.action("discard") }
+            ActionButton { objectName: "discardMap"; text: root.prefs.calibrated ? "Keep previous" : "Discard"; quiet: true; onClicked: desk.action("discard") }
             Item { Layout.fillWidth: true }
-            ActionButton { text: root.checked || root.extended ? "Try again" : "Try detailed"; glyph: "refresh"; onClicked: { if (!root.checked) root.extended = true; desk.action(root.extended ? "detailed" : "calibrate") } }
-            ActionButton { objectName: "saveMap"; text: "Save calibration"; primary: true; glyph: "check"; onClicked: desk.action("accept") }
+            ActionButton {
+                objectName: "retryMap"; glyph: "refresh"
+                text: root.recheck ? "Repeat check" : root.checked || root.extended ? "Try again" : "Try detailed"
+                onClicked: {
+                    if (root.recheck) desk.action("check")
+                    else if (root.prefs.reviewMode === "recenter" && root.checked) desk.action("recenter")
+                    else {
+                        if (!root.checked) root.extended = true
+                        desk.action(root.extended ? "detailed" : "calibrate")
+                    }
+                }
+            }
+            ActionButton { objectName: "saveMap"; text: root.recheck ? "Save checks" : "Save calibration"; primary: true; glyph: "check"; onClicked: desk.action("accept") }
         }
         RowLayout {
             visible: !root.prefs.review
@@ -147,32 +176,24 @@ PageScroll {
                 Copy {
                     Layout.fillWidth: true; color: S.sub; wrapMode: Text.Wrap; lineHeight: 1.25
                     text: root.on ? "Sit where you normally work. Keep both eyes visible and the camera steady." :
-                          !root.prefs.layoutOK ? "The display layout has changed. Review the outputs in Settings." :
-                          root.prefs.level < 2 ? "Choose Watching or Attentive in Tracking to use your camera." :
-                          root.prefs.models.gaze === "mismatch" ? "Check the gaze model file in Settings." :
-                          root.setup ? "Get the 3.8 MB gaze model to begin. Images stay in memory on your computer." :
-                          root.present ? "Position your camera near eye level and use even light on your face." :
-                          "Connect a webcam to check the framing and begin calibration."
+                          root.shell.cameraStep.action === "camera" ? "Position your camera near eye level and use even light on your face." :
+                          root.shell.cameraStep.detail
                 }
                 Copy {
                     Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap
-                    visible: root.on || root.downloading
+                    visible: root.on
                     color: S.accent
                     text: root.downloading ? root.prefs.progress : root.prefs.mirror ? root.shell.live.alignment : root.prefs.resolution + "   ·   " + root.shell.live.fps + " fps"
                 }
                 ActionButton {
                     objectName: "align"
-                    text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" :
-                          root.downloading || root.shell.busy ? "Cancel" :
-                          !root.prefs.layoutOK ? "Review displays" :
-                          root.prefs.level < 2 || root.prefs.models.gaze === "mismatch" ? "Open settings" :
-                          root.setup ? "Get gaze model" : !root.present ? "Refresh devices" : "Start camera"
-                    glyph: root.on ? "eye" : root.downloading || root.shell.busy ? "close" : root.setup ? "download" : root.present ? "camera" : "refresh"
+                    text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" : root.shell.cameraStep.button
+                    glyph: root.on ? "eye" : root.shell.cameraStep.glyph
+                    enabled: root.shell.canTakeStep
                     primary: !root.on && !root.downloading && !root.shell.busy
                     small: root.on
                     onClicked: {
                         if (root.on) desk.action("mirror")
-                        else if (root.downloading) desk.action("cancel-download")
                         else root.shell.cameraAction(true)
                     }
                 }

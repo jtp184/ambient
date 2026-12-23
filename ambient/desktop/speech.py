@@ -5,7 +5,7 @@ from collections import deque
 import numpy as np
 
 from ..audio import FRAME_MS, SIZE, Endpoint, Silero
-from ..melody import intervals
+from ..melody import INTERRUPTS, intervals
 from ..whistle import Whistles
 
 
@@ -183,7 +183,7 @@ class SpeechInput:
         if not pattern:
             return None
         meaning = self.settings.whistle.meaning(pattern, self.settings.controls)
-        if meaning in ("cancel", "mic_off"):
+        if meaning in INTERRUPTS:
             serial = self.serial
             self.cancel()
             return ("whistle", ms, pattern, serial)

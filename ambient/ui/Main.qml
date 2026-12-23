@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "Style.js" as S
+import "Setup.js" as Guide
 
 ApplicationWindow {
     id: root
@@ -14,7 +15,7 @@ ApplicationWindow {
     width: Math.min(1112, Screen.desktopAvailableWidth - 52)
     height: Math.min(776, Screen.desktopAvailableHeight - 52)
     property string page: "Workspace"
-    readonly property var pages: ["Workspace", "Calibration", "Commands", "Notes", "Settings"]
+    readonly property var pages: ["Workspace", "Setup", "Calibration", "Commands", "Notes", "Settings"]
     readonly property bool narrow: width < 910
     readonly property var prefs: desk.state
     readonly property var live: desk.live
@@ -26,11 +27,32 @@ ApplicationWindow {
     readonly property string feedback: (msg.kind === "preview" ? "Preview  ·  " :
                                         msg.kind === "done" ? "Sent  ·  " : "") + msg.text
     readonly property bool camera: prefs.camera === "on"
+    readonly property bool quietBackground: prefs.appearance.quiet_background && (prefs.compact || !active)
     readonly property bool micOn: prefs.mic === "on"
     readonly property bool testing: prefs.micMode === "practice"
     readonly property bool dictating: prefs.micMode === "notes"
     readonly property bool whistlesOnly: prefs.micMode === "whistle"
     readonly property bool voice: micOn && prefs.micMode === "voice"
+    readonly property bool voiceReady: prefs.models.voice === "ready"
+    readonly property bool hotkeyVoice: prefs.triggers.includes("hotkey")
+    readonly property bool whistlesEnabled: prefs.options.whistle && prefs.triggers.includes("whistle")
+    readonly property bool startingOnce: prefs.oneCommand && prefs.mic === "starting"
+    readonly property bool requesting: startingOnce || live.armed || live.listening || live.confirm || !!live.aim
+    readonly property bool localEnter: active && page === "Workspace" && !live.sensitive && !consent.visible && !download.visible
+    readonly property string confirmHint: localEnter ? "press Enter" : commandHint("confirm")
+    readonly property string confirmGuide: (live.onTarget ? "On target   ·   " :
+        live.outline.length ? "Look back at the target and " : "Look back at the display and ") + confirmHint + handHint
+    readonly property var cameraStep: Guide.camera(prefs)
+    readonly property bool canTakeStep: cameraStep.action !== "get-gaze" || !prefs.download
+    readonly property string handHint: !live.canGesture ? "" :
+        !live.handReady ? "   ·   Lower your hand first" :
+        live.handProgress ? "   ·   Hold thumb up " + Math.round(live.handProgress * 100) + "%" : " or hold a thumbs-up"
+    readonly property string micLabel: prefs.mic === "starting" ? "Starting mic…" :
+        dictating ? (live.finishing ? "Finishing…" : "Dictating · " + live.noteSeconds + "s") :
+        testing ? "Mic test · " + live.testSeconds + "s" :
+        micOn && audio.blocked ? "Mic paused" :
+        prefs.oneCommand ? "One command" :
+        whistlesOnly ? "Whistles only" : voice ? (whistlesEnabled ? "Voice + whistles" : "Voice on") : "Mic off"
     readonly property string armHint: live.preparing ? "Getting ready…" : (live.armedByWhistle ? "Whistle heard   ·   " : "") +
         "Speak now   ·   " + live.armSeconds + "s"
     readonly property bool busy: prefs.camera === "starting"
@@ -46,39 +68,40 @@ ApplicationWindow {
         if (page === "Calibration" && section !== page && prefs.mirror) desk.action("mirror")
         page = section
     }
-    function whistles() {
+    function whistles(liveSettings = false) {
         commandIndex = 2
         go("Commands")
+        if (liveSettings) Qt.callLater(commands.showLiveWhistles)
     }
-    function settings(index) {
+    function settings(index, section = "") {
         settingsIndex = index
         go("Settings")
+        Qt.callLater(settingsPage.jump, section)
     }
     function shortKey(action) {
-        return !prefs.options.shortcuts || prefs.conflicts.includes(action)
-            ? "ambient control " + action : S.key(prefs.shortcuts[action])
+        return hasKey(action) ? S.key(prefs.shortcuts[action]) : "ambient control " + action
+    }
+    function hasKey(action) {
+        return prefs.keysAvailable && prefs.options.shortcuts && !prefs.conflicts.includes(action)
     }
     function commandHint(action) {
         const key = shortKey(action)
         return (key.startsWith("ambient ") ? "run " : "press ") + key
     }
     function cameraAction(explicitDownload = false) {
-        if (prefs.camera !== "off") desk.action("stop")
-        else if (!prefs.layoutOK) settings(0)
-        else if (prefs.level < 2) settings(1)
-        else if (prefs.models.gaze === "missing") {
-            if (explicitDownload) desk.action("get-gaze")
-            else download.ask("gaze")
-        }
-        else if (prefs.models.gaze === "mismatch") settings(0)
-        else if (!prefs.cameras.length) desk.action("refresh")
-        else desk.action("camera")
+        const action = cameraStep.action
+        if (camera) desk.action("stop")
+        else if (action === "tracking") settings(1, "attention")
+        else if (["devices", "displays", "models"].includes(action)) settings(0, action)
+        else if (action === "get-gaze" && !explicitDownload) download.ask("gaze")
+        else desk.action(action)
     }
     function voiceAction() {
-        if (prefs.mic !== "off") desk.action("mic")
+        if (prefs.mic !== "off") desk.action("mic-off")
         else if (prefs.models.voice === "missing") download.ask("voice")
-        else if (prefs.models.voice === "mismatch" || !root.camera) settings(0)
-        else desk.action("mic")
+        else if (!voiceReady) settings(0, "models")
+        else if (!prefs.canRequest) go("Setup")
+        else desk.action("use-voice")
     }
     Connections {
         target: desk
@@ -112,15 +135,15 @@ ApplicationWindow {
     }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: root.active && !!root.live.aim && root.page === "Workspace" && !consent.visible && !download.visible
+        enabled: root.localEnter && (!!root.live.aim || root.live.confirm)
         autoRepeat: false
-        onActivated: desk.action("take-aim")
+        onActivated: desk.action(root.live.confirm ? "confirm" : "take-aim")
     }
     Shortcut {
         sequence: "Escape"
         enabled: !consent.visible && !download.visible && !recovery.visible
         onActivated: {
-            if (root.testing || root.dictating || root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
+            if (root.testing || root.dictating || root.calibrating || root.requesting || live.lens) desk.action("cancel")
             else if (root.audio.busy) desk.playback.stop()
             else desk.action("dismiss")
         }
@@ -253,7 +276,7 @@ ApplicationWindow {
                         objectName: "preview"
                         small: true; quiet: true; selected: !root.prefs.control
                         glyph: "eye"; text: "Preview"
-                        onClicked: if (root.prefs.control) desk.action("preview")
+                        onClicked: if (root.prefs.control || root.prefs.rehearsing) desk.action("preview")
                     }
                     ActionButton {
                         objectName: "control"
@@ -263,7 +286,7 @@ ApplicationWindow {
                         onClicked: {
                             if (root.prefs.control) return
                             if (root.prefs.canEnable) consent.open()
-                            else root.go("Calibration")
+                            else root.go("Setup")
                         }
                     }
                 }
@@ -274,10 +297,11 @@ ApplicationWindow {
             Layout.minimumHeight: 0
             currentIndex: root.pages.indexOf(root.page)
             Workspace { shell: root }
+            Setup { shell: root }
             Calibration { shell: root }
-            Commands { shell: root }
+            Commands { id: commands; shell: root }
             Notes { shell: root }
-            SettingsPage { shell: root }
+            SettingsPage { id: settingsPage; shell: root }
         }
     }
 
@@ -297,8 +321,8 @@ ApplicationWindow {
                 glyph: "camera"; small: true; quiet: true
                 enabled: !root.testing && !root.dictating
                 tint: root.camera ? S.accent : S.sub
-                text: root.camera ? "Camera on" : root.busy ? "Starting…" : "Camera off"
-                help: root.activeCapture ? "Stop camera and microphone" : "Set up or start the camera"
+                text: root.camera ? (root.prefs.hands ? "Camera + hands" : "Camera on") : root.busy ? "Starting…" : "Camera off"
+                help: root.camera || root.busy ? "Stop camera and microphone" : "Set up or start the camera"
                 onClicked: root.cameraAction()
             }
             Rectangle { width: 1; height: 18; color: S.line }
@@ -306,16 +330,13 @@ ApplicationWindow {
                 objectName: "micDock"
                 glyph: root.live.listening ? "voice" : "mic"; small: true; quiet: true
                 tint: root.micOn ? S.accent : S.sub
-                text: root.prefs.mic === "starting" ? "Starting mic…" :
-                      root.dictating ? (root.live.finishing ? "Finishing…" : "Dictating · " + root.live.noteSeconds + "s") :
-                      root.testing ? "Mic test · " + root.live.testSeconds + "s" :
-                      root.micOn && root.audio.blocked ? "Mic paused" :
-                      root.whistlesOnly ? "Whistles only" : root.voice ? "Mic on" : "Mic off"
-                help: root.prefs.mic !== "off" ? "Stop microphone   ·   " + root.shortKey("mic-off") : "Set up voice commands"
+                text: root.micLabel
+                help: root.prefs.mic !== "off" ? "Stop microphone" + (root.camera ? "   ·   " + root.shortKey("mic-off") : "") :
+                      root.prefs.canRequest && root.voiceReady ? "Keep the microphone on for armed commands" : "Set up voice commands"
                 onClicked: root.voiceAction()
             }
             Row {
-                visible: root.micOn && !root.audio.blocked
+                visible: root.micOn && !root.audio.blocked && !(root.narrow && (root.requesting || root.prefs.download))
                 spacing: 3
                 Repeater {
                     model: 7
@@ -353,11 +374,11 @@ ApplicationWindow {
                 visible: root.activeCapture
                 glyph: "stop"; text: "Stop all"; small: true
                 danger: true
-                help: root.testing ? "End practice and clear results" : root.shortKey("stop")
+                help: root.testing ? "End practice and clear results" : root.camera ? root.shortKey("stop") : "Stop all inputs"
                 onClicked: desk.action("stop")
             }
             ActionButton {
-                visible: root.live.confirm || root.live.armed || root.live.listening
+                visible: root.live.confirm || root.live.armed || root.live.listening || root.startingOnce
                 quiet: true; text: "Cancel"; small: true
                 onClicked: desk.action("cancel")
             }
@@ -367,7 +388,7 @@ ApplicationWindow {
     Rectangle {
         id: toast
         z: 3
-        visible: (root.live.confirm || root.msg.text.length > 0) && !root.calibrating
+        visible: root.page !== "Workspace" && (root.live.confirm || root.msg.text.length > 0) && !root.calibrating
         anchors.horizontalCenter: footer.horizontalCenter
         anchors.bottom: footer.top
         anchors.bottomMargin: 9
@@ -384,10 +405,11 @@ ApplicationWindow {
             Glyph { name: root.msg.kind === "done" ? "check" : "info"; color: toast.ink; width: 19 }
             Copy {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
-                text: root.live.confirm ? root.live.prompt + "    ·    Look back at the target to confirm." : root.feedback
+                text: root.live.confirm ? root.live.prompt + "   ·   " + root.confirmGuide : root.feedback
             }
             ActionButton {
                 visible: root.live.confirm; small: true
+                objectName: "confirmCommand"
                 text: "Confirm  " + root.live.remaining + "s"
                 onClicked: desk.action("confirm")
             }
@@ -464,19 +486,30 @@ ApplicationWindow {
     Prompt {
         id: consent
         objectName: "consent"
+        readonly property bool available: root.prefs.canEnable && !root.prefs.compact && !root.dictating
+        onAvailableChanged: if (!available) close()
         onAboutToShow: root.dropAim()
         heading: "Enable desktop control?"
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-            text: "Shortcuts can move your pointer or focus a window at your gaze. "
-                  + (root.prefs.options.confirm_speech ? "Spoken actions need confirmation. " : "Hotkey voice commands can run immediately. ")
-                  + (root.prefs.options.whistle ? "Whistled actions require confirmation. " : "")
-                  + "Looking alone never takes an action."
+            text: "Looking alone never takes an action. " +
+                (root.prefs.confirmActions.includes("point") && root.prefs.confirmActions.includes("focus") ?
+                    "Point and Focus will ask for confirmation. " : "Shortcuts can move your pointer or change focus immediately. ") +
+                (root.prefs.voiceConfirm ? "Spoken actions need confirmation. " : "Voice commands armed by key can run immediately. ") +
+                (root.whistlesEnabled ? "Whistled actions always ask first." : "")
+        }
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.amber
+            visible: root.prefs.options.allow_typing || root.prefs.options.allow_close
+            text: (root.prefs.options.allow_typing && root.prefs.options.allow_close ? "Typing and closing are" :
+                root.prefs.options.allow_typing ? "Typing is" : "Closing windows is") +
+                " allowed with key or button confirmation."
         }
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap
             color: S.accent
-            text: "Use Stop all or " + root.shortKey("stop") + " to end the session."
+            text: "Use " + root.shortKey("preview") + " to return to Preview. Choose Stop all or use " +
+                  root.shortKey("stop") + " to release both inputs."
         }
         RowLayout {
             Layout.topMargin: 10
@@ -484,7 +517,7 @@ ApplicationWindow {
             ActionButton { text: "Stay in preview"; quiet: true; onClicked: consent.close() }
             ActionButton {
                 objectName: "allowControl"
-                text: "Enable control"; primary: true
+                text: "Enable control"; primary: true; enabled: consent.available
                 onClicked: { consent.close(); desk.action("control") }
             }
         }

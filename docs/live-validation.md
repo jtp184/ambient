@@ -9,6 +9,8 @@ The first calibration takes about 16 seconds per display if your eyes stay visib
 3. Begin calibration. Look at the center of each dot. The ring fills after your gaze settles. You can blink. Backspace repeats the previous target, and Esc leaves the saved calibration untouched. On multiple displays, follow the arrows.
 4. Keep looking through the **Checking accuracy** step. The last five dots on each display are separate from the points used to learn your map. Review the plot. Long connecting lines show which areas were difficult. **Keep previous** leaves your stored map alone.
 
+Use **Check again** to collect five fresh checks per display with the existing fit. The [comparison](screenshots/recheck.png) puts the saved numbers below the fresh ones and flags any reduction in the available controls. **Repeat check** runs just the checks. **Save checks** updates the accuracy measurements and leaves the fit intact. **Keep previous** discards the new results.
+
 ## Interpret your result
 
 Errors are distances in logical display pixels. The median is the middle of five distances. The 90th percentile is a high-end estimate from that small sample. A check counts as a hit only when the estimate is on the intended display and the measured features are in range.
@@ -69,7 +71,7 @@ Try this in Preview after changing lighting, camera position or screens. Visit t
 
 ## Check background and audio controls
 
-1. Start with `ambient desktop --compact`. Check that the dock shows no active input. Restore the panel and try a second launch. With Preview tracking on, hide and restore the panel around a disposable editor. Confirm the editor fills the freed tile and the dock controls leave editor focus alone.
+1. Start with `ambient desktop --compact`. Check that the dock shows no active input. Restore the panel and try a second launch. With Preview tracking on, hide and restore the panel around a disposable editor. Confirm the editor fills the freed tile and the dock controls leave editor focus alone. Enable **Quiet background**, look between displays and check that the idle ring disappears, input indicators stay put and the next request is still visible.
 2. In **Commands → Whistles**, rehearse an Arch and a Dip, then a short melody and one with a shared opening. Try the live guide in Preview. Pause on the last note and leave silence afterward. Check where the guide appears and whether it distracts from the target. Record counts for correct, missed and unwanted calls separately.
 3. With the camera off, dictate “close the window and confirm” in **Notes**. Expect plain text in the draft. Test Finish, Esc and changing apps mid-phrase. Confirm that the mic is off afterward and the draft is absent from `ambient control status`. Check that Clear removes undo history.
 4. Try **Settings → Speech → Listen** at low volume and compare voices. During a command session, interrupt a reply with the arm shortcut. Wait for **Speak now**. Verify that speaker output alone never completes a command or whistle. Check the confirmation deadline with the first neural reply and later replies separately.

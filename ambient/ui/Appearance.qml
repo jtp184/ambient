@@ -76,6 +76,7 @@ PageScroll {
         Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
         Repeater {
             model: [
+                ["quiet_background", "Quiet background", "While you work in another app, hide the idle ring and routine notices. Keep input indicators, requests, Preview results and errors."],
                 ["compact_icons", "Icons only", "Keep the camera, mic and stop controls visible. An amber camera means Control or startup."],
                 ["hide_on_control", "Hide when Control starts", "Move to the dock after you enable desktop control."],
                 ["close_to_dock", "Close to dock during capture", "Keep inputs on when you close the panel. Use the dock’s power button to quit."],

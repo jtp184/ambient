@@ -23,13 +23,13 @@ Window {
     readonly property var display: shell.prefs.screens.find(s => s.name === appearance.dock_screen)
         || shell.prefs.screens.reduce((a, b) => a.width*a.height >= b.width*b.height ? a : b)
     readonly property bool icons: appearance.compact_icons && !expanded
-    readonly property string mode: shell.prefs.control ? "Control" : shell.camera ? "Preview" :
+    readonly property string mode: shell.prefs.control ? "Control" : shell.prefs.rehearsing ? "Practice" : shell.camera ? "Preview" :
                                    shell.busy ? "Starting" : "Ambient"
     readonly property color signalColor: shell.live.confirm || shell.prefs.control ? S.amber : S.accent
-    readonly property string devices: (shell.camera ? "Camera on" : shell.busy ? "Starting camera" : "Camera off") +
-        "   ·   " + (shell.prefs.mic === "starting" ? "Starting mic" :
-                     shell.micOn && shell.audio.blocked ? "Mic paused" :
-                     shell.whistlesOnly ? "Whistles only" : shell.micOn ? "Mic on" : "Mic off")
+    readonly property string devices: (shell.camera ? (shell.prefs.hands ? "Camera + hands" : "Camera on") :
+        shell.busy ? "Starting camera" : "Camera off") + "   ·   " + shell.micLabel
+    readonly property bool canSpeakOnce: shell.hotkeyVoice && shell.voiceReady
+    readonly property bool idle: !shell.requesting && !shell.audio.blocked
 
     width: expanded ? 288 : head.implicitWidth + 12
     height: 44 + (expanded ? body.implicitHeight + 20 : 0)
@@ -128,7 +128,10 @@ Window {
                 tint: S.sub
                 rotation: dock.bottom === dock.expanded ? 0 : 180
                 help: dock.expanded ? "Collapse dock" : "Quick controls"
-                onClicked: dock.expanded = !dock.expanded
+                onClicked: {
+                    if (!dock.expanded && !shell.activeCapture) desk.detectCameras()
+                    dock.expanded = !dock.expanded
+                }
             }
         }
         ColumnLayout {
@@ -146,11 +149,52 @@ Window {
                     id: summary
                     anchors.centerIn: parent
                     width: parent.width - 22; spacing: 5
-                    Copy { text: dock.devices; size: 13; strong: true }
+                    Copy { Layout.fillWidth: true; text: dock.devices; size: 13; strong: true; wrapMode: Text.Wrap }
                     Copy {
                         Layout.fillWidth: true; size: 12; color: S.sub
                         text: S.label(shell.prefs.profile) + (shell.camera ? "   ·   " + shell.live.status : "   ·   " + "No tracking")
                     }
+                }
+            }
+            ActionButton {
+                objectName: "dockCamera"
+                visible: !shell.busy && !shell.prefs.canRequest
+                Layout.fillWidth: true; small: true
+                readonly property bool canStart: shell.cameraStep.action === "camera"
+                glyph: canStart ? "camera" : "Setup"
+                text: canStart ? "Start camera in Preview" : "Open setup"
+                onClicked: {
+                    dock.expanded = false
+                    if (canStart) desk.action("camera")
+                    else { desk.action("show"); shell.go("Setup") }
+                }
+            }
+            ActionButton {
+                objectName: "dockOnce"
+                visible: shell.prefs.canRequest && shell.prefs.mic === "off" && dock.canSpeakOnce
+                Layout.fillWidth: true; small: true
+                enabled: dock.idle
+                text: "Mic for one command"; glyph: "voice"
+                onClicked: { dock.expanded = false; desk.action("speak-once") }
+            }
+            RowLayout {
+                visible: shell.prefs.canRequest && shell.prefs.mic === "off" &&
+                         (shell.voiceReady || shell.whistlesEnabled)
+                spacing: 6
+                ActionButton {
+                    objectName: "dockVoice"
+                    Layout.fillWidth: true; small: true
+                    visible: shell.voiceReady; enabled: dock.idle
+                    text: "Start voice"
+                    help: "Keep the microphone on for armed commands"
+                    onClicked: desk.action("use-voice")
+                }
+                ActionButton {
+                    objectName: "dockWhistles"
+                    Layout.fillWidth: true; small: true
+                    visible: shell.whistlesEnabled; enabled: dock.idle
+                    text: "Whistles only"
+                    onClicked: desk.action("use-whistles")
                 }
             }
             RowLayout {
@@ -159,7 +203,7 @@ Window {
                 ActionButton {
                     objectName: "dockArm"
                     Layout.fillWidth: true; small: true
-                    visible: shell.voice && shell.prefs.calibrated && shell.prefs.triggers.includes("hotkey")
+                    visible: shell.voice && shell.prefs.canRequest && shell.hotkeyVoice && !shell.prefs.oneCommand
                     enabled: !shell.live.confirm && !shell.live.armed && !shell.live.listening
                     glyph: "voice"; text: "Speak once"
                     onClicked: { dock.expanded = false; desk.action("arm") }
@@ -173,15 +217,16 @@ Window {
             }
             ActionButton {
                 objectName: "dockCancel"
-                visible: shell.live.confirm || shell.live.armed || shell.live.listening
+                visible: shell.requesting
                 Layout.fillWidth: true; small: true; glyph: "close"
                 text: "Cancel request"
                 onClicked: desk.action("cancel")
             }
             ActionButton {
-                visible: shell.prefs.control
+                objectName: "dockPreview"
+                visible: shell.prefs.control || shell.prefs.rehearsing
                 Layout.fillWidth: true; small: true
-                glyph: "eye"; text: "Switch to Preview"
+                glyph: "eye"; text: shell.prefs.rehearsing ? "End practice" : "Switch to Preview"
                 onClicked: desk.action("preview")
             }
             RowLayout {

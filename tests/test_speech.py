@@ -555,3 +555,19 @@ def test_draft_bounds_silence_impulses_and_long_speech():
     assert not notes.flush()
     with pytest.raises(ValueError, match="interrupted"):
         notes.push(np.full(SIZE, np.nan))
+
+
+@pytest.mark.parametrize("command", ["preview", "stop", "mic_off"])
+def test_a_downshift_tune_interrupts_an_armed_voice_command(command):
+    options = Settings.read(
+        {
+            "desktop": {"whistle": True},
+            "whistle": {"mode": "both", "patterns": {command: "up-down"}},
+        }
+    )
+    audio = SpeechInput(Endpoint(Score()), pytest.fail, options)
+    audio.arm(123, 10000)
+    tune = phrase([1400, 1700, 1400], np.random.default_rng(7))
+    (event,) = run(audio, AudioFrames(16000).push(tune))
+    assert event[0] == "whistle" and event[2:] == ("up-down", 123)
+    assert audio.serial is None

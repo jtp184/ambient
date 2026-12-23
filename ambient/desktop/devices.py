@@ -10,7 +10,10 @@ class Devices:
         self.active = {}
         self.camera = self.mic = None
         self.mic_mode = ""
+        self.mic_once = False
         self.pending_framing = None
+        self.pending_hands = None
+        self.hand_serial = 0
         self.hands = False
         self.level = 0.0
         self.inputs = []
@@ -20,14 +23,7 @@ class Devices:
 
     def scan(self):
         self.cameras = workers.cameras()
-        self.models = {}
-        for group in ("gaze", "voice", "hands", "speech"):
-            status = models.verify(self.root, models.GROUPS[group]).values()
-            self.models[group] = (
-                "mismatch"
-                if "mismatch" in status
-                else ("missing" if "missing" in status else "ready")
-            )
+        self.models, self.problems = models.inventory(self.root)
 
     def start_camera(self, router):
         if router.level < 2:
@@ -36,10 +32,27 @@ class Devices:
             )
         self.cameras = workers.cameras()
         workers.pick_camera(router.settings.desktop.camera, self.cameras)
-        gestures = router.level >= 3 and router.settings.controls.gestures
-        hands = gestures and self.models["hands"] == "ready"
+        hands = self.wants_hands(router)
         self.start("camera", workers.camera, self.root, router.settings, hands)
-        self.hands = hands
+        self.hand_serial = 0
+        self.pending_hands = True if hands else None
+
+    def wants_hands(self, router):
+        return (
+            router.level >= 3
+            and router.settings.controls.gestures
+            and self.models["hands"] == "ready"
+        )
+
+    def update_hands(self, router):
+        """Use the current camera. Ignore hand events until the latest change lands."""
+        desired = self.wants_hands(router)
+        current = self.hands if self.pending_hands is None else self.pending_hands
+        if "camera" in self.active and current != desired:
+            self.hands = False
+            self.pending_hands = desired
+            self.hand_serial += 1
+            self.send("camera", ("hands", self.hand_serial, desired))
 
     def reframe(self, framing):
         self.stop("mic")
@@ -58,6 +71,9 @@ class Devices:
     def start_mic(self, settings, mode="voice", deadline=0):
         if "mic" in self.active:
             raise ValueError("Turn off the microphone before switching inputs.")
+        once = mode == "once"
+        if once:
+            mode = "voice"
         if mode == "practice":
             if self.camera or "camera" in self.active or not deadline:
                 raise ValueError("Stop the camera before whistle practice.")
@@ -72,6 +88,7 @@ class Devices:
             raise ValueError("Enable whistles in Commands first.")
         self.start("mic", workers.mic, self.root, settings, mode, deadline)
         self.mic_mode = mode
+        self.mic_once = once
 
     def start(self, channel, target, *args):
         if channel not in self.active:
@@ -93,10 +110,12 @@ class Devices:
             self.stop("mic")
             self.camera = None
             self.pending_framing = None
+            self.pending_hands = None
             self.hands = False
         if channel == "mic":
             self.mic = None
             self.mic_mode = ""
+            self.mic_once = False
             self.level = 0.0
         if channel == "models":
             self.download = self.progress = ""
@@ -113,7 +132,7 @@ class Devices:
                 continue
             timeout = {
                 "models": 90000,
-                "camera": 2500 if self.camera else 20000,
+                "camera": 2500 if self.camera and not self.pending_hands else 20000,
                 "mic": 3000 if self.mic and not self.dictating else 20000,
             }.get(channel, 10000)
             try:
@@ -124,6 +143,13 @@ class Devices:
                             continue
                         self.pending_framing = None
                         self.camera = tuple(data)
+                    elif kind == "hands":
+                        if data[0] != self.hand_serial:
+                            continue
+                        self.hands = data[1]
+                        self.pending_hands = None
+                    elif kind == "hand" and not self.hands:
+                        continue
                     elif kind == "microphone":
                         self.mic = data[0]
                     elif kind == "inputs":
@@ -150,6 +176,7 @@ class Devices:
         active = self.camera[0] if self.camera else None
         return {
             "models": self.models,
+            "modelProblems": self.problems,
             "directory": str(self.root),
             "cameras": self.cameras,
             "cameraName": next(
@@ -166,7 +193,9 @@ class Devices:
             else "off",
             "resolution": f"{self.camera[1]} × {self.camera[2]}" if self.camera else "",
             "hands": self.hands and bool(self.camera),
+            "changingHands": self.pending_hands is not None,
             "mic": "on" if self.mic else "starting" if "mic" in self.active else "off",
             "micName": self.mic or "",
             "micMode": self.mic_mode,
+            "oneCommand": self.mic_once,
         }

@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from ..melody import COMMANDS, SIX_NOTES, STARTERS, caution, guide
+from ..melody import BEND_ACTIONS, COMMANDS, SIX_NOTES, STARTERS, caution, guide
 from .session import Result
 from .whistles import TEST_MS, demonstrate, example, example_wav
 from .workers import now_ms
@@ -27,6 +27,7 @@ class WhistleControls(QObject):
             **asdict(settings.whistle),
             "rising": settings.controls.rising,
             "falling": settings.controls.falling,
+            "bends": list(BEND_ACTIONS),
             "commands": [{"id": k, "name": v} for k, v in COMMANDS.items()],
             "starters": STARTERS,
             "sixNotes": SIX_NOTES,

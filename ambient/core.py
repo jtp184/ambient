@@ -325,9 +325,12 @@ class Router:
             "close",
             *self.settings.controls.confirm_actions,
         ):
-            self.pending_action = (
-                self.now + self.settings.timing.confirm_ms,
-                action.copy(),
-            )
-            return dict(action="confirm_required", proposal=action)
+            return self.request_confirmation(action)
         return action
+
+    def request_confirmation(self, action):
+        self.pending_action = (
+            self.now + self.settings.timing.confirm_ms,
+            action.copy(),
+        )
+        return {"action": "confirm_required", "proposal": action}

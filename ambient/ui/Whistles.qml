@@ -59,6 +59,7 @@ PageScroll {
         item.forceActiveFocus(Qt.OtherFocusReason)
         contentY = Math.max(0, Math.min(item.y, contentHeight - height))
     }
+    function showLive() { if (!testing) jump(livePanel) }
     onVisibleChanged: {
         if (!visible && testing) coach.finish()
         if (visible) contentY = 0
@@ -217,7 +218,7 @@ PageScroll {
                 Picker {
                     objectName: modelData + "Meaning"
                     Accessible.name: S.label(modelData) + " glide"
-                    readonly property var values: root.bends ? ["arm","cancel","lens","toggle","mic_off","ignore"] : ["arm","cancel","ignore"]
+                    readonly property var values: root.bends ? root.settings.bends : ["arm","cancel","ignore"]
                     model: values.map(k => k === "ignore" ? "Ignore" : root.settings.commands.find(c => c.id === k).name)
                     currentIndex: values.indexOf(root.settings[modelData])
                     onActivated: i => desk.edit((root.bends ? "whistle." : "controls.") + modelData, values[i])
@@ -232,25 +233,27 @@ PageScroll {
         Copy {
             visible: root.configured
             Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub
-            text: (!root.shell.camera || !root.prefs.calibrated ? "Start the camera and calibrate before going live. " : "") +
-                "Whistles only skips the voice model. Choose voice for Speak once. Look at your target until the request appears."
+            text: (!root.prefs.canRequest ? "Save a usable gaze calibration before going live. " : "") +
+                (root.settings.mode === "glides" ?
+                    "Glides can arm voice or cancel. Choose Use with voice for Speak once. To act with whistles alone, assign bends or melodies." :
+                    "Whistles only skips speech recognition. For Speak once, choose Use with voice. Keep looking through the final pause.")
         }
         RowLayout {
             visible: root.configured
             Layout.fillWidth: true; spacing: 10
             ActionButton {
-                visible: !root.mic && (!root.shell.camera || !root.prefs.calibrated)
-                text: "Camera setup"; small: true; glyph: "camera"; onClicked: root.shell.go("Calibration")
+                visible: !root.mic && !root.prefs.canRequest
+                text: "Camera setup"; small: true; glyph: "camera"; onClicked: root.shell.go("Setup")
             }
             ActionButton {
                 objectName: "whistleMic"
-                visible: root.mic || (root.shell.camera && root.prefs.calibrated)
+                visible: root.mic || root.prefs.canRequest
                 glyph: root.mic ? "stop" : "mic"; small: true
                 text: root.mic ? "Turn off mic" : "Start whistles only"
-                onClicked: desk.action("whistle-mic")
+                onClicked: desk.action(root.mic ? "mic-off" : "use-whistles")
             }
             ActionButton {
-                visible: !root.mic && root.shell.camera && root.prefs.calibrated
+                visible: !root.mic && root.prefs.canRequest
                 text: "Use with voice"; small: true; glyph: "voice"
                 onClicked: root.shell.voiceAction()
             }

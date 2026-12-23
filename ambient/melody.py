@@ -16,6 +16,8 @@ COMMANDS = {
     "focus": "Focus window",
     "display": "Focus display",
     "mic_off": "Turn off mic",
+    "preview": "Return to Preview",
+    "stop": "Stop all",
     "toggle": "Hide or show panel",
     "scroll_up": "Scroll up",
     "scroll_down": "Scroll down",
@@ -23,6 +25,20 @@ COMMANDS = {
     "play": "Play media",
     **{f"workspace_{i}": f"Workspace {i}" for i in range(1, 11)},
 }
+
+# These can interrupt an active request. None can grant permission or resume
+# an input. Use the same list in the audio worker and at the session boundary.
+INTERRUPTS = ("cancel", "mic_off", "preview", "stop")
+BEND_ACTIONS = (
+    "arm",
+    "cancel",
+    "lens",
+    "toggle",
+    "mic_off",
+    "preview",
+    "stop",
+    "ignore",
+)
 
 STARTERS = {
     "lens": "up-down",

@@ -92,31 +92,44 @@ def open_camera(options):
     )
 
 
+def hand_reader(root):
+    import mediapipe as mp
+
+    require_models(root, "hands")
+    vision = mp.tasks.vision
+    opts = vision.GestureRecognizerOptions(
+        base_options=mp.tasks.BaseOptions(model_asset_path=str(root / "gesture.task")),
+        num_hands=2,
+    )
+    return vision.GestureRecognizer.create_from_options(opts)
+
+
 def camera(pipe, root, settings, hands):
     from .eyes import face_reader
 
     options = settings.desktop
     require_models(root, "gaze")
-    if hands:
-        require_models(root, "hands")
     import cv2
 
     cv2.setNumThreads(1)
     with ExitStack() as stack:
         read_face = stack.enter_context(face_reader(root / "face.task"))
-        if hands:
-            import mediapipe as mp
+        hand_model = stack.enter_context(ExitStack())
 
-            vision = mp.tasks.vision
-            opts = vision.GestureRecognizerOptions(
-                base_options=mp.tasks.BaseOptions(
-                    model_asset_path=str(root / "gesture.task")
-                ),
-                num_hands=2,
-            )
-            recognizer = stack.enter_context(
-                vision.GestureRecognizer.create_from_options(opts)
-            )
+        def configure_hands(serial, enabled):
+            hand_model.close()
+            recognizer = None
+            problem = ""
+            if enabled:
+                try:
+                    recognizer = hand_model.enter_context(hand_reader(root))
+                except (ValueError, OSError, RuntimeError, ImportError):
+                    problem = (
+                        "Hands unavailable. Check the hand model in Settings → Devices."
+                    )
+            pipe.send(("hands", serial, recognizer is not None, problem))
+            return recognizer
+
         cap, device = open_camera(options)
         stack.callback(cap.release)
         stream_camera(
@@ -125,8 +138,9 @@ def camera(pipe, root, settings, hands):
             device,
             options.frame_rate,
             read_face,
-            recognizer if hands else None,
+            configure_hands(0, True) if hands else None,
             options.framing,
+            configure_hands=configure_hands,
         )
 
 
@@ -177,7 +191,17 @@ def mirror_frame(rgb, features):
     return width, height, cv2.flip(thumb, 1).tobytes()
 
 
-def stream_camera(pipe, cap, device, rate, read_face, recognizer=None, framing="wide"):
+def stream_camera(
+    pipe,
+    cap,
+    device,
+    rate,
+    read_face,
+    recognizer=None,
+    framing="wide",
+    *,
+    configure_hands=None,
+):
     """Drop surplus frames before decoding. Send a mirror only during alignment."""
     import cv2
 
@@ -193,6 +217,8 @@ def stream_camera(pipe, cap, device, rate, read_face, recognizer=None, framing="
             if isinstance(cmd, tuple) and cmd[0] == "framing":
                 framing = cmd[1]
                 announce = True
+            elif isinstance(cmd, tuple) and cmd[0] == "hands" and configure_hands:
+                recognizer = configure_hands(*cmd[1:])
             else:
                 preview = cmd == "preview"
         if not cap.grab():

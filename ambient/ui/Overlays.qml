@@ -11,9 +11,8 @@ Item {
     readonly property var live: shell.live
     readonly property var guide: desk.guideState
     readonly property var msg: shell.msg
-    readonly property string gestureHint: live.canGesture ? " or hold a thumbs-up" : ""
     readonly property bool overlay: guide.active || live.lens || live.capturing
-    readonly property bool requesting: !!live.aim || live.armed || live.listening || live.confirm || !!live.tune.count
+    readonly property bool requesting: shell.requesting || !!live.tune.count
     readonly property int floating: Qt.Tool | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowStaysOnTopHint
     readonly property int passive: floating | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
 
@@ -36,9 +35,12 @@ Item {
             width: modelData.width; height: modelData.height
             color: here ? "#11191b" : "#0d1114"
             visible: root.guide.active
-            function activate() { if (visible && here) desk.activateOverlay(curtain) }
-            onVisibleChanged: if (visible && here) Qt.callLater(activate)
-            onHereChanged: if (visible && here) Qt.callLater(activate)
+            // A quick retry can destroy this window before the next frame.
+            Timer {
+                interval: 0
+                running: curtain.visible && curtain.here
+                onTriggered: desk.activateOverlay(curtain)
+            }
             Shortcut { sequence: "Escape"; enabled: curtain.here; onActivated: desk.action("cancel") }
             Shortcut { sequence: "Backspace"; enabled: curtain.here && !curtain.practicing; onActivated: desk.action("back") }
             Loader {
@@ -131,7 +133,7 @@ Item {
         flags: root.floating
         transientParent: null
         color: S.base
-        onVisibleChanged: if (visible) Qt.callLater(desk.activateOverlay, lens)
+        Timer { interval: 0; running: lens.visible; onTriggered: desk.activateOverlay(lens) }
         Shortcut { sequence: "Escape"; enabled: lens.visible; onActivated: desk.action("cancel") }
         Shortcut { sequence: "Z"; enabled: lens.visible && !root.live.confirm; autoRepeat: false; onActivated: desk.action("lens") }
         Shortcut { sequence: "G"; enabled: lens.visible && !root.live.confirm; autoRepeat: false; onActivated: desk.action("point") }
@@ -141,6 +143,13 @@ Item {
             anchors.fill: parent
             source: lens.visible ? "image://session/lens/" + root.live.lensFrame : ""
             cache: false; fillMode: Image.Stretch; smooth: true
+        }
+        Rectangle {
+            objectName: "lensTarget"
+            visible: root.live.confirm && root.live.outline.length === 4
+            x: root.live.outline[0] || 0; y: root.live.outline[1] || 0
+            width: root.live.outline[2] || 0; height: root.live.outline[3] || 0
+            color: "transparent"; border.width: 3; border.color: S.amber
         }
         GazeRing {
             x: root.live.x - lens.x - width/2
@@ -175,7 +184,9 @@ Item {
                 Copy {
                     Layout.fillWidth: true; size: 13; color: root.live.confirm ? S.amber : S.sub
                     wrapMode: Text.Wrap; elide: Text.ElideNone
-                    text: root.live.confirm ? root.live.prompt + "    ·    Look back and press Enter" + root.gestureHint + "    ·    " + root.live.remaining + "s" :
+                    text: root.live.confirm ? root.live.prompt +
+                          (root.live.onTarget ? "    ·    Press Enter" : "    ·    Look back and press Enter") +
+                          root.shell.handHint + "    ·    " + root.live.remaining + "s" :
                           root.live.tune.count ? root.live.tune.title + "    ·    " + root.live.tune.detail :
                           root.live.armed ? root.shell.armHint : root.live.listening ? "Listening…" :
                           !root.live.ready ? root.live.status :
@@ -183,6 +194,7 @@ Item {
                 }
                 Copy { visible: !root.live.confirm; size: 12; color: S.dim; text: root.live.lensSeconds + "s" }
                 ActionButton { text: root.live.confirm ? "Cancel" : "Exit lens"; glyph: "close"; small: true; quiet: true; onClicked: desk.action("cancel") }
+                ActionButton { objectName: "lensStop"; text: "Stop all"; danger: true; small: true; onClicked: desk.action("stop") }
             }
         }
     }
@@ -210,7 +222,7 @@ Item {
         flags: root.passive
         transientParent: null
         visible: root.shell.camera && !root.shell.dictating && !root.overlay && root.live.valid && root.prefs.options.show_marker
-                 && (!root.prefs.appearance.marker_on_demand || root.requesting)
+                 && (root.requesting || (!root.prefs.appearance.marker_on_demand && !root.shell.quietBackground))
         color: "transparent"
         width: 38; height: 38
         x: root.live.x - 19; y: root.live.y - 19

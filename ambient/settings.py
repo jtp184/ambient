@@ -4,7 +4,7 @@ import dataclasses
 from dataclasses import dataclass, fields
 from difflib import get_close_matches
 
-from .melody import COMMANDS, check_patterns
+from .melody import BEND_ACTIONS, COMMANDS, check_patterns
 
 
 def check_keys(data, allowed, path=""):
@@ -99,6 +99,7 @@ class Appearance:
     hide_on_control: bool = False
     close_to_dock: bool = False
     marker_on_demand: bool = False
+    quiet_background: bool = False
 
 
 @dataclass(frozen=True)
@@ -156,8 +157,8 @@ CHOICES = {
         "bottom-right",
     ),
     "mode": ("glides", "both", "melodies", "bends"),
-    "arch": ("arm", "cancel", "lens", "toggle", "mic_off", "ignore"),
-    "dip": ("arm", "cancel", "lens", "toggle", "mic_off", "ignore"),
+    "arch": BEND_ACTIONS,
+    "dip": BEND_ACTIONS,
     "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
     "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
     "framing": ("wide", "center", "close"),

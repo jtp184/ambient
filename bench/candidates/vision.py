@@ -2,6 +2,7 @@
 
 import multiprocessing as mp
 import time
+from contextlib import suppress
 from multiprocessing.shared_memory import SharedMemory
 
 import numpy as np
@@ -20,7 +21,9 @@ def _worker(name, shape, pipe, factory, kind):
             while (seq := pipe.recv()) is not None:
                 pipe.send((seq, process(frame)))
     except Exception as exc:
-        pipe.send(("error", type(exc).__name__))
+        # A startup timeout can close the parent end before "ready" is sent.
+        with suppress(BrokenPipeError, ConnectionResetError):
+            pipe.send(("error", type(exc).__name__))
     finally:
         pipe.close()
         del frame

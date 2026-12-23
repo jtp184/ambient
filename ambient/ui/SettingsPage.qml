@@ -12,8 +12,16 @@ ColumnLayout {
     readonly property var camIds: ["auto"].concat(prefs.cameras.map(d => d.id))
     readonly property var micNames: ["default"].concat(prefs.microphones.filter(n => n !== "default"))
     readonly property var sourceNames: prefs.screens.map(s => S.label(s.label) + "   ·   " + s.name)
-    readonly property var levelNames: ["Off", "Listening", "Watching", "Attentive", "Hyper"]
     spacing: 16
+
+    function jump(section) {
+        if (section === "attention")
+            trackingPage.contentY = Math.max(0, Math.min(attention.y, trackingPage.contentHeight - trackingPage.height))
+        else if (tab === 0) {
+            const position = section === "models" ? localModels.y : section === "displays" ? displays.y : 0
+            devicePage.contentY = Math.max(0, Math.min(position, devicePage.contentHeight - devicePage.height))
+        }
+    }
 
     Tabs {
         names: ["Devices", "Tracking", "Actions", "Profiles", "Appearance", "Speech"]
@@ -31,6 +39,7 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
     }
     PageScroll {
+        id: devicePage
         visible: root.tab === 0
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
 
@@ -97,6 +106,7 @@ ColumnLayout {
             }
         }
         Section {
+            id: localModels
             heading: "Local models"
             description: "Downloads go to " + root.prefs.directory + ". Each file is verified before use."
             gap: 16
@@ -111,11 +121,19 @@ ColumnLayout {
                     required property var modelData
                     readonly property string group: modelData[0]
                     readonly property string status: root.prefs.models[group]
+                    readonly property bool needsReview: S.needsReview(status)
+                    readonly property var problems: root.prefs.modelProblems[group] || {}
                     readonly property bool fetching: group === root.prefs.download
                     title: modelData[1]
                     glyph: modelData[4]
-                    detail: fetching ? root.prefs.progress : status === "mismatch" ?
-                        "File mismatch. Move the changed file out of the model folder and refresh." : modelData[2]
+                    detail: {
+                        if (fetching) return root.prefs.progress
+                        if (!needsReview) return modelData[2]
+                        const files = Object.keys(problems).filter(k => problems[k] === status)
+                        const hint = status === "unreadable" ? "Check access, then refresh." :
+                            "Move changed files out of the model folder, then refresh."
+                        return S.label(status) + " · " + files.join(", ") + "\n" + hint
+                    }
                     RowLayout {
                         visible: status === "ready"
                         Glyph { name: "check"; color: S.accent; width: 16 }
@@ -125,15 +143,16 @@ ColumnLayout {
                         objectName: "model-" + group
                         visible: status !== "ready"
                         enabled: !root.prefs.download || fetching
-                        text: fetching ? "Cancel" : status === "mismatch" ? "Refresh" : "Get " + modelData[3]
-                        glyph: fetching ? "close" : status === "mismatch" ? "refresh" : "download"
+                        text: fetching ? "Cancel" : needsReview ? "Refresh" : "Get " + modelData[3]
+                        glyph: fetching ? "close" : needsReview ? "refresh" : "download"
                         small: true
-                        onClicked: desk.action(fetching ? "cancel-download" : status === "mismatch" ? "refresh" : "get-" + group)
+                        onClicked: desk.action(fetching ? "cancel-download" : needsReview ? "refresh" : "get-" + group)
                     }
                 }
             }
         }
         Section {
+            id: displays
             heading: "Displays"
             description: root.prefs.layoutOK ? "Ordered from left to right. Add spoken nicknames in Commands." : "The connected displays differ from your saved configuration."
             Repeater {
@@ -150,6 +169,7 @@ ColumnLayout {
     }
 
     PageScroll {
+        id: trackingPage
         visible: root.tab === 1
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
@@ -183,37 +203,46 @@ ColumnLayout {
             }
         }
         Section {
-            heading: "Attention"
+            id: attention
+            heading: "Camera attention"
+            description: "This sets what the camera processes when you start it. Switching off stops both inputs. Other changes return to Preview."
             gap: 19
             OptionRow {
-                title: "Attention level"
-                detail: "Watching tracks your gaze. Attentive adds hand input. Voice always requires arming."
+                title: "Camera mode"
+                detail: "Watching tracks gaze. Attentive can add hands. The microphone has its own controls."
                 Picker {
                     objectName: "level"
                     Accessible.name: "Attention level"
                     model: ["Off", "Watching", "Attentive"]
                     currentIndex: root.prefs.level < 2 ? 0 : Math.min(2, root.prefs.level - 1)
-                    displayText: root.levelNames[root.prefs.level]
                     onActivated: index => desk.edit("level", [0, 2, 3][index])
                 }
             }
             OptionRow {
                 title: "Hand gestures"
                 detail: root.prefs.level < 3 ? "Choose Attentive to use the hand model." :
-                        root.prefs.models.hands !== "ready" ? "Get the hand model in Devices and restart the camera." :
-                        root.shell.camera && root.prefs.gestures && !root.prefs.hands ? "Restart the camera to use gestures." : "Show an open palm to cancel a command."
+                        root.prefs.models.hands !== "ready" ? "Get the hand model in Devices." :
+                        root.prefs.changingHands ? "Updating hand tracking…" :
+                        root.prefs.hands ? "Hands on. Show an open palm to cancel a command." :
+                        root.shell.camera ? "Turn on hand tracking to cancel with an open palm." : "Use an open palm to cancel a command when the camera is on."
+                ActionButton {
+                    visible: root.prefs.level >= 3 && root.prefs.models.hands !== "ready"
+                    small: true; text: "Models"
+                    onClicked: root.shell.settings(0, "models")
+                }
                 Toggle {
                     objectName: "handGestures"
                     Accessible.name: "Hand gestures"
-                    enabled: root.prefs.level >= 3 && root.prefs.models.hands === "ready"
-                    checked: enabled && root.prefs.gestures
+                    enabled: root.prefs.level >= 3 && root.prefs.models.hands === "ready" && !root.prefs.changingHands
+                    checked: root.prefs.level >= 3 && root.prefs.models.hands === "ready" &&
+                             (root.shell.camera ? root.prefs.hands : root.prefs.gestures)
                     onToggled: desk.edit("controls.gestures", checked)
                 }
             }
             OptionRow {
                 visible: root.prefs.level >= 3 && root.prefs.gestures && root.prefs.models.hands === "ready"
                 title: "Confirm with a thumbs-up"
-                detail: "After the prompt, raise one thumb and hold for 0.6 seconds. Typing and closing always need a key or button."
+                detail: "After the prompt, lower your hand, then hold one thumb up for 0.6 seconds. Typing and closing always need a key or button."
                 Toggle {
                     objectName: "confirmGesture"
                     Accessible.name: "Confirm with a thumbs-up"

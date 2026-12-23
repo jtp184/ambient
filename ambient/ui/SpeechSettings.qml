@@ -13,7 +13,7 @@ PageScroll {
     readonly property bool downloading: prefs.download === "speech"
     readonly property string issue: !audio.player ? "Install paplay or aplay for audio." :
         !audio.espeak ? "Install eSpeak NG to enable speech." :
-        neural && !loaded ? (prefs.models.speech === "mismatch" ? "Check the files in Devices." : "Download the neural model to use this voice.") :
+        neural && !loaded ? (S.needsReview(prefs.models.speech) ? "Check the files in Devices." : "Download the neural model to use this voice.") :
         audio.problem
     readonly property bool ready: audio.player && audio.espeak && (!neural || loaded)
 
@@ -72,11 +72,11 @@ PageScroll {
             detail: root.downloading ? root.prefs.progress : "23 MB download   ·   Verified locally"
             ActionButton {
                 objectName: "getSpeech"
-                text: root.downloading ? "Cancel" : root.prefs.models.speech === "mismatch" ? "Review" : "Get model"
+                text: root.downloading ? "Cancel" : S.needsReview(root.prefs.models.speech) ? "Review" : "Get model"
                 small: true; glyph: root.downloading ? "close" : "download"
                 enabled: !root.prefs.download || root.downloading
                 onClicked: {
-                    if (root.prefs.models.speech === "mismatch") root.shell.settings(0)
+                    if (S.needsReview(root.prefs.models.speech)) root.shell.settings(0)
                     else desk.action(root.downloading ? "cancel-download" : "get-speech")
                 }
             }

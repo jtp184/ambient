@@ -18,11 +18,12 @@ const amber = "#f1c383"
 const red = "#ffac9f"
 function label(value) { return value.charAt(0).toUpperCase() + value.slice(1) }
 function key(command) { return command.replace("Return","Enter").replace("Escape","Esc") }
+function needsReview(status) { return status === "mismatch" || status === "unreadable" }
 
 function tune(value) { return value ? value.split("-").map(label).join(" · ") : "" }
 function whistleSummary(options) {
     const actions = {arm: "Speak once", cancel: "Cancel", ignore: "Ignore", lens: "Precision lens",
-                     toggle: "Hide or show panel", mic_off: "Turn off mic"}
+                     toggle: "Hide or show panel", mic_off: "Turn off mic", preview: "Return to Preview", stop: "Stop all"}
     const count = Object.values(options.patterns).filter(p => p).length
     const melodies = count === 1 ? "1 melody" : count + " melodies"
     const glides = "Rise → " + actions[options.rising] + "   ·   Fall → " + actions[options.falling]
@@ -32,6 +33,8 @@ function whistleSummary(options) {
 }
 
 const icons = ({
+        "hand": "M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 5-3 8-7 8-3 0-5-2-6-4l-2-4q-1-3 2-2l2 2",
+        "Setup": "M4 6l2 2 4-5M13 6h7M4 13l2 2 4-5M13 13h7M4 20h6M13 20h7",
         "Notes": "M13 4H6q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-7M9 15l1-4L18 3l3 3-8 8zM16 5l3 3",
         "speaker": "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
         "dock": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 8h6M6 12h3M14 15h4",

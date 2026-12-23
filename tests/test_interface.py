@@ -1,27 +1,13 @@
 """Exercise the shipped QML on an isolated software display, without devices."""
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QUrl
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
-from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
 
 from ambient.desktop.app import UI
-
-
-@pytest.fixture(scope="module")
-def desktop():
-    with pytest.MonkeyPatch.context() as env:
-        for key in ("DISPLAY", "WAYLAND_DISPLAY", "I3SOCK", "QT_SCREEN_SCALE_FACTORS"):
-            env.delenv(key, raising=False)
-        env.setenv("QT_QPA_PLATFORM", "offscreen")
-        env.setenv("QT_QUICK_BACKEND", "software")
-        env.setenv("QT_SCALE_FACTOR", "1")
-        QQuickStyle.setStyle("Basic")
-        app = QGuiApplication(["ambient-tests"])
-        yield app
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+from tests.qt_helpers import click_control, fake_mic, item, mock_calibration, overlay
 
 
 def test_gaze_ring_distinguishes_readiness_by_shape_and_leaves_center_clear(desktop):
@@ -48,73 +34,6 @@ def test_gaze_ring_distinguishes_readiness_by_shape_and_leaves_center_clear(desk
             assert image.pixelColor(19, 19).name() == "#000000"
     finally:
         view.close()
-
-
-@pytest.fixture
-def workspace(desktop, tmp_path, monkeypatch):
-    from PySide6.QtQml import QQmlApplicationEngine
-
-    from ambient.desktop import workers
-    from ambient.desktop.app import Bridge, Images
-
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    monkeypatch.setenv("AMBIENT_MODELS", str(tmp_path / "models"))
-    monkeypatch.setattr(workers, "cameras", list)
-    engine = QQmlApplicationEngine()
-    images = Images()
-    engine.addImageProvider("session", images)
-    bridge = Bridge(tmp_path / "prefs.toml", None, images)
-    bridge.timer.stop()
-    engine.rootContext().setContextProperty("desk", bridge)
-    engine.load(QUrl.fromLocalFile(str(UI / "Main.qml")))
-    (bridge.window,) = engine.rootObjects()
-    try:
-        QTest.qWait(40)
-        yield bridge
-    finally:
-        bridge.shutdown()
-        engine.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-        bridge.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-
-
-def mock_calibration(bridge):
-    from ambient.desktop.mapping import Fixation, GazeMap
-    from ambient.desktop.preferences import calibration_path, store_map
-    from ambient.desktop.tracking import CHECKS, NINE
-
-    (screen,) = bridge.screens
-
-    def fixations(positions):
-        return [
-            Fixation(screen, u, v, (u * 20, v * 20, u * 0.2, v * 0.2, *([0.1] * 9)))
-            for u, v in positions
-        ]
-
-    model = GazeMap.fit(fixations(NINE)).validate(fixations(CHECKS))
-    camera = ("example camera", 1280, 720, "wide")
-    path = calibration_path(bridge.prefs.path, bridge.screens, camera)
-    store_map(path, model)
-    bridge.devices.camera = camera
-    bridge.handle("camera", camera)
-    bridge.navigate.emit("Calibration")
-    bridge.refresh_live()
-    QTest.qWait(40)
-    return screen
-
-
-def item(window, name):
-    def find(obj):
-        if obj.objectName() == name:
-            return obj
-        for child in obj.childItems():
-            if match := find(child):
-                return match
-
-    obj = find(window.contentItem())
-    assert obj and obj.isVisible() and obj.isEnabled(), name
-    return obj
 
 
 def test_practice_uses_local_keys_with_no_desktop_side_effects(workspace, monkeypatch):
@@ -361,35 +280,6 @@ def test_whistles_obey_mic_mode_profile_freshness_and_request_boundaries(
     assert not desk.session.armed
 
 
-def fake_mic(desk, monkeypatch):
-    from ambient.desktop import workers
-    from ambient.desktop.whistles import demonstrate
-
-    class Example:
-        def __init__(self, target, root, settings, mode, deadline):
-            assert target is workers.mic
-            self.closed = False
-            self.messages = []
-            self.events_to_send = [("microphone", "Example mic")]
-            if mode == "practice":
-                assert deadline
-                self.events_to_send.append(
-                    ("whistle_test", demonstrate("up-down", settings.whistle))
-                )
-
-        def events(self, timeout):
-            while self.events_to_send:
-                yield self.events_to_send.pop(0)
-
-        def send(self, message):
-            self.messages.append(message)
-
-        def close(self):
-            self.closed = True
-
-    monkeypatch.setattr(workers, "Worker", Example)
-
-
 def test_practice_is_an_exclusive_mic_session_with_no_live_commands(
     workspace, monkeypatch
 ):
@@ -435,15 +325,6 @@ def test_practice_is_an_exclusive_mic_session_with_no_live_commands(
     assert not desk.whistles.trace
     desk.handle("whistle_test", ({"pattern": "up-down"},))
     assert not desk.whistles.trace
-
-
-def click_control(desk, name):
-    from PySide6.QtCore import Qt
-
-    control = item(desk.window, name)
-    position = control.mapToScene(control.boundingRect().center()).toPoint()
-    QTest.mouseClick(desk.window, Qt.LeftButton, Qt.NoModifier, position)
-    QTest.qWait(40)
 
 
 def test_whistle_page_guards_navigation_cancel_and_uses_detected_tune(
@@ -659,10 +540,6 @@ def test_six_note_collection_is_opt_in_and_preserves_custom_assignments(workspac
     item(window, "removeMelody-lens").click()
     assert not desk.prefs.router.settings.whistle.patterns.get("lens")
     assert desk.prefs.router.settings.whistle.patterns["arm"] == SIX_NOTES["arm"]
-
-
-def overlay(name):
-    return next(w for w in QGuiApplication.topLevelWindows() if w.objectName() == name)
 
 
 def test_dock_keeps_capture_and_control_but_invalidates_targets(workspace, monkeypatch):

@@ -7,21 +7,32 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 - **Devices** selects the camera, capture size, rate and microphone. Automatic looks for the first camera that returns a color frame. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
 - **Tracking** adjusts the marker, hold time and smoothing. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. Start with 180 ms and 80 ms respectively.
-- **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Speech always needs arming.
+- **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Command speech always needs arming. Changing attention level or hand tracking returns to Preview. Switching between Watching and Attentive reuses the camera and keeps a continuous mic session. The Workspace indicator shows the active level, so a missing or unavailable hand model leaves it at Watching. Off stops both inputs.
 - **Actions** controls confirmation, whistle activation, tones, timeouts and permissions. Whistled desktop actions require confirmation in Control. Typing and closing require both permission and explicit confirmation. A thumbs-up can only confirm ordinary actions.
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
+## Combining inputs
+
+Choose **Practice confirming** in Workspace after saving a usable calibration. The app checks the same target and deadline as Control, with the desktop unchanged. Try a keyboard proposal, a spoken command and a direct whistle shortcut. Lower your hand after the prompt, then hold one thumb up for at least 600 ms if gesture confirmation is enabled. An open palm cancels with hand tracking on. **End practice** returns to ordinary Preview.
+
+**One command** opens the mic, arms when the model and device are ready, then releases it on completion, cancellation or timeout. **Start voice** keeps the mic on for separately armed commands. When live whistles are enabled this becomes **Voice + whistles**. **Whistles only** leaves the speech recognizer off. Switching modes replaces the previous mic session. Choose **Mic off** to leave the camera and permission as they are.
+
+**Ctrl+Alt+R** cancels the current request, closes the lens and returns to Preview. A continuous mic stays on. **Ctrl+Alt+P** stops both inputs. Changing profiles stops both inputs too. See the [alpha walkthrough](alpha-testing.md#try-the-attention-steps) for combinations to test.
+
 ## Background controls
 
-**Settings → Appearance** positions the dock independently for each profile. The dock stays on the largest display by default and falls back to it if your chosen display is disconnected. Its arrow opens controls for muting the mic, cancelling a request, returning to Preview and quitting. Stopping leaves the idle dock available. The global shortcut to show the panel only works with the camera on. The Ambient symbol, a second launch and `ambient control show` also work with the camera off.
+**Settings → Appearance** positions the dock independently for each profile. The dock stays on the largest display by default and falls back to it if your chosen display is disconnected. Its arrow opens controls for starting a ready camera in Preview, speaking once, starting or stopping a continuous mic, cancelling, returning to Preview and quitting. A camera without a matching map brings up Calibration. You must use the full panel to grant Control. Stopping leaves the idle dock available. The global shortcut to show the panel only works with the camera on. The Ambient symbol, a normal second launch and `ambient control show` also work with the camera off. A repeat `ambient desktop --compact` leaves the existing window alone.
 
-Hiding or showing a tiled panel can move other windows. Switching between the dock and the panel clears the old gaze target and cancels the current request. It leaves the sensors and your Preview or Control choice alone. The alignment mirror closes when you hide the panel. Finish practice or calibration first.
+**Quiet background** hides the idle ring and routine notices when another app is active. Input state remains visible in a small stationary indicator or the dock. Requests, Preview results, cancellations and errors still appear. Audio feedback has separate settings. **Show the ring only for commands** also hides it when Workspace is active. **Icons only** shortens the dock. Amber on the camera indicates startup or Control.
+
+Hiding or showing a tiled panel can move other windows. Switching between the dock and the panel clears the old gaze target and cancels the current request. Camera, continuous mic and permission stay as they were. A single command or Notes capture ends. The alignment mirror closes when you hide the panel. Finish practice or calibration first.
 
 ```toml
 [appearance]
 dock_screen = "auto"         # or a connected display name such as DP-2
 dock_position = "top-right"  # top-left, top, top-right, bottom-left, bottom, bottom-right
+quiet_background = false     # reduce visual feedback outside Ambient
 compact_icons = false
 hide_on_control = false
 close_to_dock = false        # optional during capture, closing normally quits
@@ -127,9 +138,9 @@ cancel = "down-up-up-down-up"
 mic_off = "same-down-down-down-same"
 ```
 
-The modes are `glides` (default), `both` (glides and melodies), `melodies` and `bends` (bends and melodies). Set `whistle.arch` and `whistle.dip` to `arm`, `cancel`, `lens`, `toggle`, `mic_off` or `ignore`. The defaults are `arm` and `cancel` respectively. Under `[controls]`, `rising` and `falling` accept `arm`, `cancel` or `ignore`. Live detection needs `whistle` in `controls.triggers`, `desktop.whistle = true` and a running microphone. A setting of `false` for `desktop.confirm_speech` never removes confirmation for whistle requests.
+The modes are `glides` (default), `both` (glides and melodies), `melodies` and `bends` (bends and melodies). Set `whistle.arch` and `whistle.dip` to `arm`, `cancel`, `lens`, `toggle`, `mic_off`, `preview`, `stop` or `ignore`. The defaults are `arm` and `cancel` respectively. Under `[controls]`, `rising` and `falling` accept `arm`, `cancel` or `ignore`. Live detection needs `whistle` in `controls.triggers`, `desktop.whistle = true` and a running microphone. A setting of `false` for `desktop.confirm_speech` never removes confirmation for whistle requests.
 
-Use two to six hyphenated steps from `up`, `down` and `same`, including a pitch change. Every nonempty pattern must be unique in each effective profile. In a profile, set an inherited pattern to `""` to silence it, or unset that override to inherit it again. For example, to move a Base tune from `point` to `lens`, clear `point` in the same edit. The action names are `arm`, `cancel`, `mic_off`, `toggle`, `lens`, `point`, `focus`, `display`, `scroll_up`, `scroll_down`, `pause`, `play` and `workspace_1` through `workspace_10`.
+Use two to six hyphenated steps from `up`, `down` and `same`, including a pitch change. Every nonempty pattern must be unique in each effective profile. In a profile, set an inherited pattern to `""` to silence it, or unset that override to inherit it again. For example, to move a Base tune from `point` to `lens`, clear `point` in the same edit. The action names are `arm`, `cancel`, `mic_off`, `preview`, `stop`, `toggle`, `lens`, `point`, `focus`, `display`, `scroll_up`, `scroll_down`, `pause`, `play` and `workspace_1` through `workspace_10`.
 
 ## Personal commands
 
@@ -161,10 +172,11 @@ bindsym $mod+space exec --no-startup-id ambient control arm
 bindsym --release $mod+Return exec --no-startup-id ambient control confirm
 bindsym $mod+Escape exec --no-startup-id ambient control cancel
 bindsym $mod+m exec --no-startup-id ambient control mic-off
+bindsym $mod+r exec --no-startup-id ambient control preview
 bindsym $mod+p exec --no-startup-id ambient control stop
 ```
 
-`ambient control display` focuses the gazed output. `hide`, `show` and `toggle` control panel visibility. `status` prints JSON including `compact`, without gaze coordinates, titles or transcripts. Commands require a running instance. Other processes running as your user can issue these shortcuts. The socket has no operation to start sensors, grant control, supply text or inject arbitrary input.
+`ambient control display` focuses the gazed output. `hide`, `show` and `toggle` control panel visibility. `preview` cancels pending actions and revokes Control. `status` prints JSON including `compact`, `attention` (off, starting, watching or attentive), `control`, `rehearsing`, `mic_mode`, `one_command`, `armed`, `listening` and `confirm`. It omits gaze coordinates, titles and transcripts. Commands require a running instance. Other processes running as your user can issue these shortcuts. The socket has no operation to start sensors, grant control, supply text or inject arbitrary input.
 
 ## Storage and advanced settings
 

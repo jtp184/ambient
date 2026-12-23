@@ -244,3 +244,50 @@ def test_melody_respects_profile_and_lens_constraints(tmp_path):
     assert not session.pending
     session.arm(1010, "hotkey")
     assert session.melody(1020, 1020, "up-down") is None and session.armed
+
+
+def test_rehearsal_rechecks_window_and_never_commits(tmp_path, monkeypatch):
+    session, moves = session_for(tmp_path)
+    win = actuation.Window(
+        1, 2, (0, 0, 1080, 1920), (400, 580), (-1080, 120, 1080, 1920)
+    )
+    monkeypatch.setattr(actuation, "current_window", lambda _: win)
+    session.rehearsing = True
+    assert session.manual(1000, "focus").kind == "confirm"
+    assert session.on_target(1100) and not session.on_target(2000)
+    monkeypatch.setattr(
+        actuation, "current_window", lambda _: replace(win, container=2)
+    )
+    assert session.confirm(1200).kind == "cancel"
+    assert session.manual(1230, "display").kind == "confirm"
+    assert session.confirm(5000).message == "Confirmation expired"
+    assert not session.pending and not moves
+
+
+def test_point_confirmation_outline_uses_unrounded_lens_coordinates(tmp_path):
+    session, moves = session_for(tmp_path)
+    session.rehearsing = True
+    lens = Lens.around(POINT)
+    lens = Lens.around(lens.project(POINT), lens)
+    target = lens.project(replace(POINT, x=-588, y=710))
+    session.observe(1001, replace(target, ms=1001))
+    assert session.manual(1001, "point").kind == "confirm"
+    text, rect = session.confirmation(lens)
+    assert text.startswith("Practice")
+    assert rect == (492 - 24, 590 - 24, 48, 48)
+    assert session.confirm(1010).kind == "preview" and not moves
+
+
+@pytest.mark.parametrize("phrase", ["close", "type private words"])
+def test_rehearsal_never_prompts_for_sensitive_actions(tmp_path, monkeypatch, phrase):
+    session, _ = session_for(tmp_path, allow_typing=True, allow_close=True)
+    win = actuation.Window(
+        1, 2, (0, 0, 1080, 1920), (400, 580), (-1080, 120, 1080, 1920)
+    )
+    monkeypatch.setattr(actuation, "current_window", lambda _: win)
+    session.rehearsing = True
+    serial, _ = session.arm(1000, "hotkey")
+    session.onset(1010, 1010, serial)
+    result = session.final(1020, serial, phrase)
+    assert not session.pending and "private words" not in result.message
+    assert session.confirmation() == ("", None)

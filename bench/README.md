@@ -19,7 +19,7 @@ python -m pytest -q
 
 Replay and scoring need no hardware or downloaded models. The Linux example proposes moving a window from center to left using the gaze at speech onset, even though gaze changes mid-command. Try `--platform mac` for the empty platform plan, `--format hud` for a text view or `--format i3bar` for a finite status stream. The HUD and bar omit payloads. Default JSON can contain transcripts and other private data.
 
-`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests.
+`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.3.0a1`. It receives the wheel, source archive and `SHA256SUMS` after verification.
 
 ## Fixture and configuration tools
 

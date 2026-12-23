@@ -23,7 +23,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.preferredHeight: 202
+        Layout.preferredHeight: root.results.length > 2 && root.item && root.item.saved.grade ? 180 : 202
         spacing: 22
         Item {
             id: container
@@ -109,11 +109,6 @@ ColumnLayout {
                 Copy { text: "Estimate"; size: 12; color: S.sub }
                 Rectangle { visible: root.preview; Layout.leftMargin: 7; width: 9; height: 9; radius: 5; color: S.amber }
                 Copy { visible: root.preview; text: "Miss"; size: 12; color: S.sub }
-            }
-            Copy {
-                visible: !!root.item && root.item.previous >= 0
-                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.dim; size: 13
-                text: root.item ? "Saved median   " + root.item.previous + " px     ·     New   " + root.item.median + " px" : ""
             }
         }
     }

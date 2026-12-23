@@ -6,7 +6,7 @@ from itertools import count
 
 from ..core import Event
 from ..gestures import HandFilter
-from ..melody import COMMANDS
+from ..melody import COMMANDS, INTERRUPTS
 from . import actuation, x11
 from .mapping import Screen
 from .tracking import Point
@@ -65,6 +65,17 @@ class Lens:
             precise=point.trusted,
         )
 
+    def outline(self, rect):
+        """Project a window rectangle into the current frozen view."""
+        x, y, w, h = rect
+        sx, sy = self.screen.width / self.width, self.screen.height / self.height
+        return (
+            round((x - self.left) * sx),
+            round((y - self.top) * sy),
+            round(w * sx),
+            round(h * sy),
+        )
+
 
 @dataclass(frozen=True)
 class Target:
@@ -89,6 +100,7 @@ class Session:
         self.own_windows = own_windows
         self.history = deque(maxlen=96)
         self.enabled = False
+        self.rehearsing = False
         self.serial = next(_requests)
         self.target = None
         self.options = self.router.settings.desktop
@@ -117,6 +129,7 @@ class Session:
         self.cancel()
         self.history.clear()
         self.enabled = False
+        self.rehearsing = False
 
     def observe(self, ms, point):
         self.history.append((ms, point))
@@ -145,7 +158,7 @@ class Session:
     def pending(self):
         return self.router.pending_action
 
-    def confirmation(self):
+    def confirmation(self, lens=None):
         """Keep sensitive text confined to the active confirmation prompt."""
         if not self.pending:
             return "", None
@@ -154,11 +167,39 @@ class Session:
         text = actuation.describe(action, point, self.outputs)
         if action["action"] == "type":
             text = f"Type “{action['text']}” in the highlighted editor?"
+        if self.rehearsing:
+            text = "Practice · " + text
         if actuation.bound_action(action) and window:
-            return text, window.logical_rect
+            rect = window.logical_rect
+            return text, lens.outline(rect) if lens else rect
         if action["action"] == "point":
-            return text, (round(point.x) - 24, round(point.y) - 24, 48, 48)
+            # The fixed-size point should frame the moving ring even at 16×.
+            x, y = point.x, point.y
+            if lens:
+                x, y, _, _ = lens.outline((x, y, 0, 0))
+            return text, (round(x) - 24, round(y) - 24, 48, 48)
         return text, None
+
+    def on_target(self, now):
+        """Give live guidance without polling i3. Confirm still verifies identity."""
+        if not self.pending or not self.target:
+            return False
+        point = self.point(now)
+        original = self.target.point
+        if not point or point.screen != original.screen:
+            return False
+        action = self.pending[1]
+        if action["action"] == "point":
+            return (
+                abs(point.x - original.x) <= point.rx + original.rx
+                and abs(point.y - original.y) <= point.ry + original.ry
+            )
+        if actuation.bound_action(action):
+            if not self.target.window:
+                return False
+            x, y, w, h = self.target.window.logical_rect
+            return x <= point.x < x + w and y <= point.y < y + h
+        return True
 
     @property
     def gesture_allowed(self):
@@ -235,7 +276,7 @@ class Session:
         command = self.whistle_meaning(pattern)
         if (
             command not in COMMANDS
-            or command in ("arm", "cancel", "lens", "mic_off", "toggle")
+            or command in ("arm", "lens", "toggle", *INTERRUPTS)
             or self.armed
             or self.router.speech
             or self.pending
@@ -306,16 +347,16 @@ class Session:
     def confirm(self, now):
         if not self.pending or not self.target:
             return Result("Nothing to confirm")
+        if now > self.pending[0]:
+            self.cancel()
+            return Result("Confirmation expired", "cancel")
         point = self.point(now)
         target = self.target
         action = self.pending[1]
         if not point or point.screen != target.point.screen:
             self.cancel()
             return Result("Cancelled. Look back at the original target.", "cancel")
-        if action["action"] == "point" and (
-            abs(point.x - target.point.x) > point.rx + target.point.rx
-            or abs(point.y - target.point.y) > point.ry + target.point.ry
-        ):
+        if action["action"] == "point" and not self.on_target(now):
             self.cancel()
             return Result("Cancelled. Your gaze moved away from the point.", "cancel")
         if (
@@ -327,10 +368,11 @@ class Session:
         self.router.track(now, self.labels[point.screen.name])
         result = self.router.feed(Event(now, "confirm"))
         if not result:
+            self.cancel()
             return Result("Confirmation expired", "cancel")
-        return self.resolve(result)
+        return self.resolve(result, confirmed=True)
 
-    def resolve(self, result):
+    def resolve(self, result, *, confirmed=False):
         pending = result["action"] == "confirm_required"
         action = result["proposal"] if pending else result
         name = action["action"]
@@ -339,9 +381,6 @@ class Session:
         if actuation.bound_action(action) and not target.window:
             self.cancel()
             return Result("Look inside one i3 window, away from its edges.", "cancel")
-        if not self.enabled:
-            self.cancel()
-            return Result(description, "preview", name)
         if name == "point" and not target.point.precise:
             self.cancel()
             return Result("Use the precision lens to refine this point.", "cancel")
@@ -352,6 +391,17 @@ class Session:
             return Result(
                 "This action is locked. Review permissions in Settings.", "cancel"
             )
+        if not self.enabled or self.rehearsing:
+            # Rehearsal uses the real target, deadline and gesture checks. It
+            # never sends an action or opens a prompt containing dictated text.
+            if self.rehearsing and not confirmed and name not in ("type", "close"):
+                if not pending:
+                    self.router.request_confirmation(action)
+                return Result("Practice · " + description, "confirm", name)
+            self.cancel()
+            if confirmed:
+                description = "Confirmed · " + description
+            return Result(description, "preview", name)
         if pending:
             if name == "type":
                 x11.type_text(target.window.xid, action["text"], check_only=True)

@@ -161,7 +161,13 @@ class Playback(QObject):
             or d.devices.dictating
         ):
             return
-        if d.session.pending or d.session.armed or d.session.router.speech or d.aim:
+        if (
+            d.devices.mic_once
+            or d.session.pending
+            or d.session.armed
+            or d.session.router.speech
+            or d.aim
+        ):
             d.show(Result("Finish or cancel your command first."))
             return
         self.speak(text, "reading")
