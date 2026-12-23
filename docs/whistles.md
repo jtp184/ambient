@@ -41,7 +41,13 @@ With an empty collection you can assign an entire suggested set. **Short tunes**
 | Speak once | Same · Up · Up · Up · Same |
 | Turn off mic | Same · Down · Down · Down · Same |
 
-You can also bind focus display, pause or play media, and workspaces 1–10. Try giving your own familiar sound to each action before learning all eight. Editing a melody stops the mic and returns to Preview. Assignments belong to the current [profile](configuration.md#whistle-settings).
+You can also bind **Hide or show panel**, focus display, pause or play media, and workspaces 1–10. The panel shortcut changes the layout and clears the previous target. It is ignored during a request or in the lens. Try giving your own familiar sound to each action before learning all eight. Editing a melody stops the mic and returns to Preview. Assignments belong to the current [profile](configuration.md#whistle-settings).
+
+## Follow a tune from another app
+
+With **Guide me as I whistle** on, two released notes that start an assigned melody bring up a small guide. The lit dots show your progress. If several tunes fit, keep going. When just one fits, the outlined dot shows the next step. **Pause for** means you can finish that shortcut by waiting for the bar to fill. Continue before it fills if you meant a longer tune. The detector still needs an exact match after the full pause. Looking at the guide can change your target, so keep your eyes on the window you intend to control.
+
+The guide works with the panel hidden. Turn it off under **Live whistles** for a quieter desktop. During live use the mic worker sends the guide relative steps and pause progress. It sends no pitch trace.
 
 ## Use it live
 

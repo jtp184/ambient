@@ -749,3 +749,49 @@ def test_hiding_cannot_background_mic_practice(workspace, monkeypatch):
     assert desk.devices.testing
     assert "error" in desk.control("hide")
     assert desk.window.isVisible() and not desk.compact
+
+
+def test_live_guide_is_transient_and_panel_melody_cannot_act(workspace, monkeypatch):
+    from ambient.desktop import actuation, bridge
+
+    desk = workspace
+    mock_calibration(desk)
+    desk.edit("desktop.whistle", True)
+    desk.edit("whistle.mode", "melodies")
+    desk.edit("whistle.patterns.toggle", "up-down-up")
+    desk.edit("whistle.patterns.point", "up-down-down")
+    desk.devices.mic = "test"
+    desk.devices.mic_mode = "whistle"
+    desk.session.enabled = True
+    desk.stateChanged.emit()
+    monkeypatch.setattr(actuation, "execute", lambda *_: pytest.fail("acted"))
+    clock = bridge.now_ms() + 1000
+    monkeypatch.setattr(bridge, "now_ms", lambda: clock)
+    desk.handle("whistle_progress", (clock, ("up-down", 0.25)))
+    desk.pump()
+    QTest.qWait(40)
+    bar = overlay("status")
+    assert bar.isVisible()
+    assert desk.live["tune"]["detail"] == "2 possible tunes"
+    assert not desk.compact and not desk.session.pending
+    assert "up-down" not in str(desk.control("status"))
+    desk.handle("whistle_progress", (clock, ("up-down-up", 0.5)))
+    desk.pump()
+    assert desk.live["tune"]["complete"] and not desk.compact
+    assert item(bar, "guidedNotes").property("heard") == 4
+    clock += 1000
+    desk.pump()
+    assert not desk.live["tune"] and not desk.compact
+    desk.handle("whistle_progress", (clock - 500, ("up-down", 0.25)))
+    desk.pump()
+    assert not desk.live["tune"]
+    desk.handle("whistle", (clock, "up-down-up", None))
+    assert desk.compact and desk.session.enabled
+    clock += 500
+    desk.handle("whistle", (clock, "up-down-up", None))
+    assert not desk.compact and desk.session.enabled
+    desk.action("mic-off")
+    clock += 500
+    desk.handle("whistle_progress", (clock, ("up-down", 0.25)))
+    desk.pump()
+    assert not desk.live["tune"]

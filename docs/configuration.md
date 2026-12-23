@@ -80,6 +80,7 @@ low_hz = 1000
 high_hz = 4000
 quick_notes = true
 pause_ms = 384
+guidance = true
 
 [profiles.music.whistle.patterns]
 lens = "up-up-same-down-down"
@@ -90,7 +91,7 @@ mic_off = "same-down-down-down-same"
 
 The modes are `glides` (default), `both` and `melodies`. Under `[controls]`, `rising` and `falling` accept `arm`, `cancel` or `ignore`. Live detection needs `whistle` in `controls.triggers`, `desktop.whistle = true` and a running microphone. A setting of `false` for `desktop.confirm_speech` never removes confirmation for whistle requests.
 
-Use two to six hyphenated steps from `up`, `down` and `same`, including a pitch change. Every nonempty pattern must be unique in each effective profile. In a profile, set an inherited pattern to `""` to silence it, or unset that override to inherit it again. For example, to move a Base tune from `point` to `lens`, clear `point` in the same edit. The action names are `arm`, `cancel`, `mic_off`, `lens`, `point`, `focus`, `display`, `scroll_up`, `scroll_down`, `pause`, `play` and `workspace_1` through `workspace_10`.
+Use two to six hyphenated steps from `up`, `down` and `same`, including a pitch change. Every nonempty pattern must be unique in each effective profile. In a profile, set an inherited pattern to `""` to silence it, or unset that override to inherit it again. For example, to move a Base tune from `point` to `lens`, clear `point` in the same edit. The action names are `arm`, `cancel`, `mic_off`, `toggle`, `lens`, `point`, `focus`, `display`, `scroll_up`, `scroll_down`, `pause`, `play` and `workspace_1` through `workspace_10`.
 
 ## Personal commands
 

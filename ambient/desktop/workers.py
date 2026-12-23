@@ -302,6 +302,7 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
         ) as stream:
             pipe.send(("microphone", info["name"]))
             last_meter = 0
+            previous = None
             while True:
                 if deadline and now_ms() >= deadline:
                     pipe.send(("whistle_end",))
@@ -348,6 +349,11 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                 for ms, frame in frames.timed(data, stamp, queued):
                     if result := audio.push(ms, frame):
                         pipe.send(result)
+                    if not deadline and audio.whistles:
+                        progress = audio.progress()
+                        if progress != previous:
+                            pipe.send(("whistle_progress", ms, progress))
+                            previous = progress
     except sd.PortAudioError as exc:
         raise ValueError(
             "Microphone unavailable. Check its permissions or choose another input."

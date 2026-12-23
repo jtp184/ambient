@@ -16,6 +16,7 @@ COMMANDS = {
     "focus": "Focus window",
     "display": "Focus display",
     "mic_off": "Turn off mic",
+    "toggle": "Hide or show panel",
     "scroll_up": "Scroll up",
     "scroll_down": "Scroll down",
     "pause": "Pause media",
@@ -101,6 +102,40 @@ def intervals(notes):
         else:
             return None
     return "-".join(steps)
+
+
+def guide(steps, patterns):
+    """Describe exact continuations for display only. A prefix is never a command."""
+    if not steps:
+        return {}
+    matches = [
+        (key, tune)
+        for key, tune in patterns.items()
+        if tune == steps or tune.startswith(steps + "-")
+    ]
+    if not matches:
+        return {}
+    count = steps.count("-") + 2
+    complete = next((key for key, tune in matches if tune == steps), "")
+    if complete:
+        title = "Pause for " + COMMANDS[complete]
+        detail = "Or keep going" if len(matches) > 1 else "Hold your gaze"
+        pattern = steps
+    elif len(matches) == 1:
+        key, pattern = matches[0]
+        title = COMMANDS[key]
+        detail = "Next · " + pattern.split("-")[count - 1].capitalize()
+    else:
+        pattern = steps
+        title = f"{count} notes"
+        detail = f"{len(matches)} possible tunes"
+    return {
+        "count": count,
+        "pattern": pattern,
+        "complete": bool(complete),
+        "title": title,
+        "detail": detail,
+    }
 
 
 class Melody:

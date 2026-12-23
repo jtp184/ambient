@@ -13,7 +13,7 @@ Item {
     readonly property var msg: shell.msg
     readonly property string gestureHint: live.canGesture ? " or hold a thumbs-up" : ""
     readonly property bool overlay: guide.active || live.lens || live.capturing
-    readonly property bool requesting: !!live.aim || live.armed || live.listening || live.confirm
+    readonly property bool requesting: !!live.aim || live.armed || live.listening || live.confirm || !!live.tune.count
     readonly property int floating: Qt.Tool | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowStaysOnTopHint
     readonly property int passive: floating | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
 
@@ -176,6 +176,7 @@ Item {
                     Layout.fillWidth: true; size: 13; color: root.live.confirm ? S.amber : S.sub
                     wrapMode: Text.Wrap; elide: Text.ElideNone
                     text: root.live.confirm ? root.live.prompt + "    ·    Look back and press Enter" + root.gestureHint + "    ·    " + root.live.remaining + "s" :
+                          root.live.tune.count ? root.live.tune.title + "    ·    " + root.live.tune.detail :
                           root.live.armed ? root.shell.armHint : root.live.listening ? "Listening…" :
                           !root.live.ready ? root.live.status :
                           "Z   " + (root.live.zoomed ? "Zoom out" : "Zoom in") + "       G   Point       F   Focus"
@@ -216,59 +217,13 @@ Item {
         Component.onCompleted: desk.mask(marker)
         GazeRing { settled: root.live.ready }
     }
-    Window {
+    FeedbackBar {
         id: status
-        objectName: "status"
+        shell: root.shell
+        dockWindow: dock
+        outlineWindow: outline
+        suppressed: root.overlay
+        requesting: root.requesting
         flags: root.passive
-        transientParent: null
-        readonly property string hint: root.live.aim ?
-            root.shell.aimLabel + "    ·    " + (root.live.ready ? "Enter" : root.live.status) +
-            "    ·    Esc cancels    ·    " + root.live.aimSeconds + "s" :
-            root.live.armed ? root.shell.armHint : root.live.listening ? "Listening…" :
-            root.live.confirm ? root.live.prompt + "    ·    Look back and " + root.shell.commandHint("confirm") + root.gestureHint +
-                                "    ·    " + root.live.remaining + "s    ·    Cancel with " + root.shell.shortKey("cancel") :
-            root.shell.feedback || (root.prefs.control ? "Control" : "Preview")
-        readonly property var display: root.live.display
-        readonly property bool overWindow: outline.visible && outline.width > 48
-        readonly property real center: overWindow ? outline.x + outline.width / 2 : display.x + display.width / 2
-        visible: !root.overlay && (root.prefs.compact ?
-                   (root.requesting || !!root.msg.text) :
-                   (root.shell.camera && (!root.shell.active || (root.prefs.linux && !!root.live.aim) || root.live.armed || root.live.listening || root.live.confirm)))
-        width: Math.min(display.width - 28, overWindow ? Math.max(360, outline.width - 50) : 760, Math.max(164, caption.implicitWidth + 33))
-        height: Math.max(38, caption.implicitHeight + 18)
-        x: Math.max(display.x + 14, Math.min(center - width/2, display.x + display.width - width - 14))
-        readonly property bool belowDock: dock.visible && dock.display.name === display.name && !dock.bottom
-        y: overWindow ? Math.max(display.y + (belowDock ? dock.height + 24 : 14), Math.min(outline.y + outline.height * 0.22 - height/2, display.y + display.height - height - 14)) :
-                        belowDock ? display.y + display.height - height - 18 : display.y + 14
-        color: "transparent"
-        onWidthChanged: if (visible) desk.mask(status)
-        onHeightChanged: if (visible) desk.mask(status)
-        onVisibleChanged: if (visible) desk.mask(status)
-        Rectangle {
-            anchors.fill: parent
-            radius: 18; color: S.rail; border.color: root.live.confirm ? S.amber : S.line
-            Rectangle {
-                visible: root.live.canGesture
-                anchors.bottom: parent.bottom
-                width: parent.width * root.live.handProgress
-                height: 4; color: S.accent
-            }
-            RowLayout {
-                id: caption
-                anchors.centerIn: parent
-                width: parent.width - 26
-                spacing: 10
-                Glyph { name: "camera"; width: 16; color: S.accent; visible: root.shell.camera }
-                Glyph { name: "mic"; width: 16; color: root.live.listening ? S.amber : S.accent; visible: root.shell.micOn }
-                Copy { text: "Ambient"; size: 13; strong: true }
-                Rectangle { height: 13; width: 1; color: S.line }
-                Copy {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap; elide: Text.ElideNone
-                    text: status.hint
-                    color: root.live.confirm ? S.amber : S.sub; size: 13
-                }
-            }
-        }
     }
 }

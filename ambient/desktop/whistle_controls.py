@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 from PySide6.QtCore import Property, QObject, QProcess, Signal, Slot
 
-from ..melody import COMMANDS, SIX_NOTES, STARTERS, caution
+from ..melody import COMMANDS, SIX_NOTES, STARTERS, caution, guide
 from .session import Result
 from .whistles import TEST_MS, demonstrate, example, example_wav
 from .workers import now_ms
@@ -18,6 +18,8 @@ class WhistleControls(QObject):
         super().__init__(desk)
         self.desk = desk
         self.deadline = 0
+        self.hint = {}
+        self.hint_until = 0
         self._trace = {}
         self.player = shutil.which("paplay") or shutil.which("aplay")
 
@@ -49,9 +51,36 @@ class WhistleControls(QObject):
 
     def reset(self):
         self.deadline = 0
+        self.hint = {}
         self.clear()
 
+    def progress(self, stamp, progress):
+        d = self.desk
+        settings = d.prefs.router.settings
+        self.hint = {}
+        if (
+            not progress
+            or not d.accepts_whistles(stamp)
+            or not settings.whistle.guidance
+            or settings.whistle.mode == "glides"
+            or not settings.desktop.whistle
+            or "whistle" not in settings.controls.triggers
+            or d.session.armed
+            or d.session.router.speech
+            or d.session.pending
+            or d.aim
+        ):
+            return
+        steps, pause = progress
+        if hint := guide(steps, settings.whistle.patterns):
+            self.hint = {**hint, "pause": pause}
+            # The next note can last up to 576 ms. An interrupted stream
+            # must still lose its hint without waiting for the worker timeout.
+            self.hint_until = stamp + 900
+
     def tick(self, now):
+        if self.hint and now >= self.hint_until:
+            self.hint = {}
         if self.deadline and now >= self.deadline:
             self.finish()
 

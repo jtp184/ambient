@@ -178,6 +178,16 @@ PageScroll {
                 onActivated: i => desk.edit("whistle.mode",values[i])
             }
         }
+        OptionRow {
+            visible: root.settings.mode !== "glides"
+            title: "Guide me as I whistle"
+            detail: "After two notes, show matching tunes, the next step and the final pause over your desktop."
+            Toggle {
+                objectName: "whistleGuidance"; Accessible.name: "Live melody guidance"
+                checked: root.settings.guidance
+                onToggled: desk.edit("whistle.guidance", checked)
+            }
+        }
         Repeater {
             model: ["rising","falling"]
             OptionRow {

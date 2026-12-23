@@ -3,6 +3,7 @@
 import numpy as np
 
 from ..audio import FRAME_MS, SIZE, Endpoint, Silero
+from ..melody import intervals
 from ..whistle import Whistles
 
 
@@ -177,6 +178,22 @@ class SpeechInput:
                 return ("whistle_retry", ms, pattern, None)
             self.waiting_until = ms + 300
         return ("whistle", ms, pattern, None)
+
+    def progress(self):
+        """Share released relative steps and pause fraction, never audio or pitch."""
+        if not self.whistles or self.serial is not None:
+            return None
+        melody = self.whistles.melody
+        if (
+            not melody
+            or melody.finished
+            or melody.reason
+            or len(melody.notes) < 2
+            or not self.settings.whistle.guidance
+            or not self.settings.whistle.patterns
+        ):
+            return None
+        return intervals(melody.notes), melody.quiet / melody.pause
 
     def push(self, ms, frame):
         if self.whistles and (event := self.listen_whistles(ms, frame)):

@@ -202,7 +202,16 @@ def test_whistle_worker_does_not_open_models_or_expose_samples(monkeypatch, rate
     workers.mic(mic, None, ACTIVE, "whistle")
     assert mic.closed
     assert mic.events[0] == ("microphone", "generated input")
-    assert {e[0] for e in mic.events} == {"microphone", "level", "whistle"}
+    assert {e[0] for e in mic.events} == {
+        "microphone",
+        "level",
+        "whistle",
+        "whistle_progress",
+    }
+    hints = [ev[2] for ev in mic.events if ev[0] == "whistle_progress"]
+    assert hints[-1] is None
+    assert {step for step, _ in hints[:-1]} == {"up", "up-down"}
+    assert all(0 <= fraction < 1 for _, fraction in hints[:-1])
     (event,) = [e for e in mic.events if e[0] == "whistle"]
     assert event[2:] == ("up-down", None)
     with pytest.raises(ValueError, match="Enable whistles"):
@@ -404,3 +413,46 @@ def test_worker_acknowledges_only_after_discarding_the_idle_queue(monkeypatch):
     workers.stream_microphone(mic, "default", audio)
     assert ("armed", 8) in mic.events
     assert len(vad.frames) == 1 and not vad.frames[0].any()
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_live_hints_are_read_only_and_never_resolve_ambiguous_prefixes(quick):
+    from ambient.desktop.whistles import example
+    from ambient.melody import guide
+
+    patterns = {"point": "up-down", "focus": "up-down-up", "pause": "up-same"}
+    assert not guide("", patterns)
+    assert not guide("down", patterns)
+    assert guide("up", patterns)["detail"] == "3 possible tunes"
+    assert guide("up-down", patterns)["title"] == "Pause for Move pointer"
+    assert guide("up-down", patterns)["detail"] == "Or keep going"
+    assert guide("up-down-up", patterns)["complete"]
+    assert guide("up-down", {"point": "up-down-up"})["detail"] == "Next · Up"
+    assert not guide("up-down-up-same", patterns)
+    for enabled in (False, True):
+        options = Settings.read(
+            {
+                "desktop": {"whistle": True},
+                "whistle": {
+                    "mode": "melodies",
+                    "patterns": patterns,
+                    "guidance": enabled,
+                    "quick_notes": quick,
+                },
+            }
+        )
+        audio = SpeechInput(None, None, options)
+        steps = set()
+        for i, block in enumerate(
+            example("up-down-up", options.whistle).reshape(-1, SIZE)
+        ):
+            assert audio.push(i * FRAME_MS, block) is None
+            if info := audio.progress():
+                steps.add(info[0])
+        assert steps == ({"up", "up-down"} if enabled else set())
+        assert not run(audio, np.zeros((11, SIZE)), 2000)
+        assert bool(audio.progress()) == enabled
+        assert run(audio, np.zeros((1, SIZE)), 2352) == [
+            ("whistle", 2384, "up-down-up", None)
+        ]
+        assert audio.progress() is None

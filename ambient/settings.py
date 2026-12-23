@@ -95,6 +95,7 @@ class Whistle:
     high_hz: int = 4000
     pause_ms: int = 384
     quick_notes: bool = False
+    guidance: bool = True
     patterns: dict = dataclasses.field(default_factory=dict)
 
     def __post_init__(self):

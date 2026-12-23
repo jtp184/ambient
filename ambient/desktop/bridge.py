@@ -291,6 +291,7 @@ class Bridge(QObject):
             else 0,
             "fps": fps,
             "level": self.devices.level,
+            "tune": self.whistles.hint,
             "testSeconds": max(0, (self.whistles.deadline - now_ms() + 999) // 1000),
             "frame": self.images.version if self.images.preview else 0,
             "armed": session.armed,
@@ -367,6 +368,7 @@ class Bridge(QObject):
         self.close_lens()
 
     def stop_speech(self):
+        self.whistles.hint = {}
         self.whistle_after = now_ms()
         if self.devices.mic and not self.devices.testing:
             try:
@@ -628,25 +630,30 @@ class Bridge(QObject):
             return
         self.whistle_after = now_ms()
         arm = self.session.arm(self.whistle_after, source)
+        self.whistles.hint = {}
         self.devices.send("mic", (*arm, True) if after_melody else arm)
         self.clear_message()
 
+    def accepts_whistles(self, stamp):
+        return (
+            self.devices.mic
+            and self.devices.mic_mode in ("voice", "whistle")
+            and not (self.practice or self.guide or self.proposal or self.capturing)
+            and self.tracker
+            and 0
+            <= now_ms() - stamp
+            <= min(300, self.session.router.settings.gaze.stale_ms)
+            and stamp >= max(self.whistle_after, self.hush_until, self.ignore_until)
+        )
+
     def whistle(self, stamp, pattern, serial, *, retry=False):
-        now = now_ms()
         session = self.session
-        if (
-            not self.devices.mic
-            or self.devices.mic_mode not in ("voice", "whistle")
-            or self.practice
-            or self.guide
-            or self.proposal
-            or self.capturing
-            or not self.tracker
-            or not 0 <= now - stamp <= min(300, session.router.settings.gaze.stale_ms)
-            or stamp < max(self.whistle_after, self.hush_until, self.ignore_until)
-            or (serial is not None and serial != session.serial)
+        if not self.accepts_whistles(stamp) or (
+            serial is not None and serial != session.serial
         ):
             return
+        now = now_ms()
+        self.whistles.hint = {}
         meaning = session.whistle_meaning(pattern)
         busy = self.aim or session.armed or session.pending or session.router.speech
         if retry:
@@ -670,6 +677,9 @@ class Bridge(QObject):
                 self.show(Result("Voice is off. Start voice to speak a command."))
         elif meaning == "lens":
             self.zoom(at=stamp)
+        elif meaning == "toggle":
+            if not self.lens and (self.compact or self.window.property("canHide")):
+                self.operate("toggle")
         else:
             result = session.melody(now, stamp, pattern, lens=bool(self.lens))
             if result:
@@ -758,6 +768,9 @@ class Bridge(QObject):
                 self.action("cancel")
             elif self.devices.hands and self.session.thumbs_up(now_ms(), stamp, label):
                 self.action("confirm")
+            return
+        elif kind == "whistle_progress":
+            self.whistles.progress(*data)
             return
         elif kind in ("whistle", "whistle_retry"):
             self.whistle(*data, retry=kind == "whistle_retry")

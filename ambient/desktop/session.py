@@ -234,7 +234,7 @@ class Session:
         command = self.whistle_meaning(pattern)
         if (
             command not in COMMANDS
-            or command in ("arm", "cancel", "lens", "mic_off")
+            or command in ("arm", "cancel", "lens", "mic_off", "toggle")
             or self.armed
             or self.router.speech
             or self.pending

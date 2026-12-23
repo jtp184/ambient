@@ -4,6 +4,7 @@ import "Style.js" as S
 Item {
     id: root
     required property string pattern
+    property int heard: notes.length
     readonly property var notes: {
         let keys = [0]
         if (pattern) {
@@ -29,14 +30,15 @@ Item {
                 visible: index+1 < root.notes.length
                 readonly property real delta: (modelData - (root.notes[index+1] || 0)) * root.unit
                 y: -1; width: Math.sqrt(root.stepWidth**2 + delta**2); height: 2
-                color: "#649486"; radius: 1
+                color: index + 1 < root.heard ? "#649486" : "#445460"; radius: 1
                 transformOrigin: Item.Left
                 rotation: Math.atan2(delta, root.stepWidth)*180/Math.PI
             }
             Rectangle {
                 x: -4; y: -4; width: 8; height: 8; radius: 4
-                color: index === 0 ? S.surface : S.accent
-                border.color: S.accent; border.width: 2
+                color: index === 0 || index >= root.heard ? S.surface : S.accent
+                border.color: index < root.heard ? S.accent : index === root.heard ? S.text : "#637482"
+                border.width: 2
             }
         }
     }
