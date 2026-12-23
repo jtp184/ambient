@@ -260,6 +260,12 @@ ColumnLayout {
                 current: root.prefs.timing.arm_ms
             }
             ScaleRow {
+                title: "Pause to finish a command"
+                detail: "Allow longer gaps between words. Changing this turns off the mic."
+                key: "timing.command_pause_ms"; low: 160; high: 960; step: 32
+                current: root.prefs.timing.command_pause_ms
+            }
+            ScaleRow {
                 title: "Time to confirm"
                 key: "timing.confirm_ms"; low: 1000; high: Math.max(10000, current); step: 500
                 current: root.prefs.timing.confirm_ms

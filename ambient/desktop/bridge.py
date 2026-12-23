@@ -12,6 +12,7 @@ from ..settings import CHOICES
 from . import displays, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
+from .notes import NotesController
 from .playback import Playback
 from .practice import Practice
 from .preferences import Preferences, calibration_path, load_map, store_map
@@ -71,6 +72,7 @@ class Bridge(QObject):
         self.timer.timeout.connect(self.pump)
         self.timer.start(100)
         self._playback = Playback(self)
+        self._notes = NotesController(self)
         self.refresh_live()
         app = QGuiApplication.instance()
         app.screenAdded.connect(self.layout_changed)
@@ -85,6 +87,10 @@ class Bridge(QObject):
     @Property(QObject, constant=True)
     def playback(self):
         return self._playback
+
+    @Property(QObject, constant=True)
+    def notes(self):
+        return self._notes
 
     def new_session(self):
         return Session(self.prefs, QCursor.setPos, self.own_windows)
@@ -187,6 +193,7 @@ class Bridge(QObject):
             "level": prefs.router.level,
             "options": asdict(options),
             "feedback": asdict(settings.feedback),
+            "notes": asdict(settings.notes),
             "appearance": asdict(settings.appearance),
             "compact": self.compact,
             "whistle": self.whistles.settings(),
@@ -298,6 +305,8 @@ class Bridge(QObject):
             "level": self.devices.level,
             "tune": self.whistles.hint,
             "testSeconds": max(0, (self.whistles.deadline - now_ms() + 999) // 1000),
+            "noteSeconds": max(0, (self.notes.deadline - now_ms() + 999) // 1000),
+            "finishing": self.notes.finishing,
             "frame": self.images.version if self.images.preview else 0,
             "armed": session.armed,
             "preparing": session.armed and self.mic_ready != session.serial,
@@ -366,7 +375,7 @@ class Bridge(QObject):
     def stop_speech(self):
         self.whistles.hint = {}
         self.whistle_after = now_ms()
-        if self.devices.mic and not self.devices.testing:
+        if self.devices.mic and self.devices.mic_mode in ("voice", "whistle"):
             try:
                 self.devices.send("mic", "cancel")
             except OSError:
@@ -423,6 +432,7 @@ class Bridge(QObject):
         self.aim = ""
         self.overlay_focus.release()
         self.devices.stop("camera")
+        self.notes.reset()
         self.playback.close()
         self.whistles.reset()
         self.enable_keys()
@@ -714,6 +724,9 @@ class Bridge(QObject):
             self.session.observe(ms, self.lens.project(point) if self.lens else point)
 
     def handle(self, kind, data):
+        if kind in ("note", "notes_decoding", "notes_done"):
+            self.notes.handle(kind, data)
+            return
         if kind == "frame":
             self.frame(*data)
             return
@@ -736,6 +749,7 @@ class Bridge(QObject):
                 self.stop()
             if channel == "mic":
                 self.cancel()
+                self.notes.cancel()
                 if self.whistles.deadline:
                     self.whistles.finish()
             self.show(Result(reason, "error"))
@@ -750,7 +764,7 @@ class Bridge(QObject):
                 self.whistles.finish()
             return
         elif kind == "microphone":
-            if self.devices.testing:
+            if self.devices.testing or self.devices.dictating:
                 self.clear_message()
             elif self.devices.mic_mode == "whistle":
                 self.show(Result("Whistles on. Voice recognition is off."))
@@ -817,6 +831,7 @@ class Bridge(QObject):
                 self.handle(kind, data)
             now = now_ms()
             self.whistles.tick(now)
+            self.notes.tick(now)
             if self.tracker:
                 self.tracker.expire(now)
             if self.aim and now >= self.aim_until:
@@ -853,6 +868,7 @@ class Bridge(QObject):
             raise ValueError("Finish practice or calibration before hiding Ambient.")
         # Releasing or reclaiming an i3 tile can move every target. Never
         # carry an aim, speech request or confirmation across that change.
+        self.notes.cancel()
         self.cancel()
         self.clear_message()
         if self.mirror:
@@ -864,6 +880,12 @@ class Bridge(QObject):
 
     def operate(self, action):
         self.playback.arm_after = False
+        if self.devices.dictating:
+            if action in ("cancel", "mic", "mic-off", "whistle-mic"):
+                self.notes.cancel()
+                return
+            if action not in ("stop", "show", "hide", "toggle", "dismiss"):
+                return
         if action == "mic-off":
             if self.devices.testing:
                 self.whistles.finish()
@@ -1117,7 +1139,12 @@ class Bridge(QObject):
 
     @Slot(str, "QVariant")
     def edit(self, key, value):
-        if self.settings_error or self.practice or self.devices.testing:
+        if (
+            self.settings_error
+            or self.practice
+            or self.devices.testing
+            or self.devices.dictating
+        ):
             return
         try:
             # QML's Math.round still crosses the QVariant boundary as a double.
@@ -1125,7 +1152,7 @@ class Bridge(QObject):
                 value = int(value)
             was_on = "camera" in self.devices.active
             self.prefs.edit({key: value})
-            if key.startswith(("appearance.", "feedback.")):
+            if key.startswith(("appearance.", "feedback.", "notes.")):
                 if key.startswith("feedback."):
                     self.playback.stop()
                 self.stateChanged.emit()
@@ -1152,6 +1179,7 @@ class Bridge(QObject):
             if key.startswith("whistle.") or key in (
                 "desktop.microphone",
                 "desktop.whistle",
+                "timing.command_pause_ms",
                 "controls.triggers",
                 "controls.rising",
                 "controls.falling",

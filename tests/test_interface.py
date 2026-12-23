@@ -940,3 +940,81 @@ def test_speech_panel_switches_engine_and_selects_voices_without_starting_device
     click_control(d, "spokenReplies")
     assert d.state["feedback"]["voice"] == "verbal"
     assert not d.devices.active and not d.playback.busy
+
+
+def test_notes_hold_plain_text_without_camera_commands_or_private_status(
+    workspace, monkeypatch
+):
+    from ambient.desktop import actuation
+
+    d = workspace
+    fake_mic(d, monkeypatch)
+    monkeypatch.setattr(actuation, "execute", lambda *args: pytest.fail("action"))
+    d.devices.models["voice"] = "ready"
+    d.stateChanged.emit()
+    d.window.resize(700, 530)
+    QTest.qWait(40)
+    d.notes.start()
+    assert not d.devices.active
+    click_control(d, "navNotes")
+    click_control(d, "continuousNotes")
+    d.edit("notes.break_lines", True)
+    click_control(d, "dictate")
+    d.timer.stop()
+    d.pump()
+    assert d.devices.dictating and not d.devices.camera
+    worker = d.devices.active["mic"]
+    for command in ("arm", "point", "focus", "confirm", "control", "camera"):
+        d.action(command)
+    assert not d.session.armed and not d.session.pending and not d.session.enabled
+    assert not worker.messages
+    editor = item(d.window, "draft")
+    d.handle("note", ("close", False))
+    d.handle("note", ("confirm <secret>", False))
+    assert editor.property("text") == "close\nconfirm <secret>"
+    assert "secret" not in str((d.state, d.live, d.message, d.control("status")))
+    assert "secret" not in d.prefs.path.read_text()
+    click_control(d, "dictate")
+    assert worker.messages == ["finish"]
+    d.handle("notes_decoding", ())
+    d.handle("note", ("last phrase", False))
+    d.handle("notes_done", ())
+    assert worker.closed and not d.devices.dictating
+    assert editor.property("text").endswith("last phrase")
+    d.handle("note", ("stale", False))
+    assert "stale" not in editor.property("text")
+    click_control(d, "clearDraft")
+    assert not editor.property("text") and not editor.property("canUndo")
+
+
+def test_notes_stop_at_every_boundary_and_never_restart_the_command_mic(
+    workspace, monkeypatch
+):
+    from PySide6.QtCore import Qt
+
+    d = workspace
+    fake_mic(d, monkeypatch)
+    mock_calibration(d)
+    d.timer.stop()
+    d.devices.models["voice"] = "ready"
+    d.action("mic")
+    d.pump()
+    live_mic = d.devices.active["mic"]
+    click_control(d, "navNotes")
+    for end in ("escape", "navigate", "stop", "mic-off", "hide"):
+        click_control(d, "dictate")
+        d.pump()
+        d.timer.stop()
+        assert live_mic.closed and d.devices.dictating
+        worker = d.devices.active["mic"]
+        if end == "escape":
+            QTest.keyClick(d.window, Qt.Key_Escape)
+        elif end == "navigate":
+            click_control(d, "navWorkspace")
+            click_control(d, "navNotes")
+        else:
+            d.action(end)
+        assert not d.devices.mic and not d.devices.dictating and worker.closed
+        d.handle("note", ("late results", False))
+        if end != "hide":
+            assert not item(d.window, "draft").property("text")

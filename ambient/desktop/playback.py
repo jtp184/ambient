@@ -128,7 +128,11 @@ class Playback(QObject):
             self.desk.action("arm")
 
     def feedback(self, result):
-        if self.desk.devices.testing or self.kind == "reading":
+        if (
+            self.desk.devices.testing
+            or self.desk.devices.dictating
+            or self.kind == "reading"
+        ):
             return
         if self.settings.voice == "verbal" and (line := reply(result)):
             self.speak(line, "reply")
@@ -149,7 +153,13 @@ class Playback(QObject):
     @Slot(str)
     def read(self, text):
         d = self.desk
-        if d.settings_error or d.guide or d.practice or d.devices.testing:
+        if (
+            d.settings_error
+            or d.guide
+            or d.practice
+            or d.devices.testing
+            or d.devices.dictating
+        ):
             return
         if d.session.pending or d.session.armed or d.session.router.speech or d.aim:
             d.show(Result("Finish or cancel your command first."))

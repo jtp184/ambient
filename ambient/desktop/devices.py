@@ -114,7 +114,7 @@ class Devices:
             timeout = {
                 "models": 90000,
                 "camera": 2500 if self.camera else 20000,
-                "mic": 3000 if self.mic else 20000,
+                "mic": 3000 if self.mic and not self.dictating else 20000,
             }.get(channel, 10000)
             try:
                 for msg in worker.events(timeout):

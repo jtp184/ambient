@@ -209,7 +209,7 @@ Item {
         objectName: "marker"
         flags: root.passive
         transientParent: null
-        visible: root.shell.camera && !root.overlay && root.live.valid && root.prefs.options.show_marker
+        visible: root.shell.camera && !root.shell.dictating && !root.overlay && root.live.valid && root.prefs.options.show_marker
                  && (!root.prefs.appearance.marker_on_demand || root.requesting)
         color: "transparent"
         width: 38; height: 38

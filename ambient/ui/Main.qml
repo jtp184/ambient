@@ -14,7 +14,7 @@ ApplicationWindow {
     width: Math.min(1112, Screen.desktopAvailableWidth - 52)
     height: Math.min(776, Screen.desktopAvailableHeight - 52)
     property string page: "Workspace"
-    readonly property var pages: ["Workspace", "Calibration", "Commands", "Settings"]
+    readonly property var pages: ["Workspace", "Calibration", "Commands", "Notes", "Settings"]
     readonly property bool narrow: width < 910
     readonly property var prefs: desk.state
     readonly property var live: desk.live
@@ -28,8 +28,9 @@ ApplicationWindow {
     readonly property bool camera: prefs.camera === "on"
     readonly property bool micOn: prefs.mic === "on"
     readonly property bool testing: prefs.micMode === "practice"
+    readonly property bool dictating: prefs.micMode === "notes"
     readonly property bool whistlesOnly: prefs.micMode === "whistle"
-    readonly property bool voice: micOn && !testing && !whistlesOnly
+    readonly property bool voice: micOn && prefs.micMode === "voice"
     readonly property string armHint: live.preparing ? "Getting ready…" : (live.armedByWhistle ? "Whistle heard   ·   " : "") +
         "Speak now   ·   " + live.armSeconds + "s"
     readonly property bool busy: prefs.camera === "starting"
@@ -103,8 +104,12 @@ ApplicationWindow {
     onActiveChanged: if (!active) {
         dropAim()
         if (testing) desk.whistles.finish()
+        if (dictating) desk.notes.cancel()
     }
-    onPageChanged: dropAim()
+    onPageChanged: {
+        dropAim()
+        if (page !== "Notes" && dictating) desk.notes.cancel()
+    }
     Shortcut {
         sequences: ["Return", "Enter"]
         enabled: root.active && !!root.live.aim && root.page === "Workspace" && !consent.visible && !download.visible
@@ -115,7 +120,7 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !consent.visible && !download.visible && !recovery.visible
         onActivated: {
-            if (root.testing || root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
+            if (root.testing || root.dictating || root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
             else if (root.audio.busy) desk.playback.stop()
             else desk.action("dismiss")
         }
@@ -241,6 +246,7 @@ ApplicationWindow {
                 border.color: S.divider
                 RowLayout {
                     id: modes
+                    enabled: !root.dictating
                     anchors.centerIn: parent
                     spacing: 1
                     ActionButton {
@@ -270,6 +276,7 @@ ApplicationWindow {
             Workspace { shell: root }
             Calibration { shell: root }
             Commands { shell: root }
+            Notes { shell: root }
             SettingsPage { shell: root }
         }
     }
@@ -288,7 +295,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "cameraDock"
                 glyph: "camera"; small: true; quiet: true
-                enabled: !root.testing
+                enabled: !root.testing && !root.dictating
                 tint: root.camera ? S.accent : S.sub
                 text: root.camera ? "Camera on" : root.busy ? "Starting…" : "Camera off"
                 help: root.activeCapture ? "Stop camera and microphone" : "Set up or start the camera"
@@ -300,6 +307,7 @@ ApplicationWindow {
                 glyph: root.live.listening ? "voice" : "mic"; small: true; quiet: true
                 tint: root.micOn ? S.accent : S.sub
                 text: root.prefs.mic === "starting" ? "Starting mic…" :
+                      root.dictating ? (root.live.finishing ? "Finishing…" : "Dictating · " + root.live.noteSeconds + "s") :
                       root.testing ? "Mic test · " + root.live.testSeconds + "s" :
                       root.micOn && root.audio.blocked ? "Mic paused" :
                       root.whistlesOnly ? "Whistles only" : root.voice ? "Mic on" : "Mic off"
