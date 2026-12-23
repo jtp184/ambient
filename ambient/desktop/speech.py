@@ -1,5 +1,7 @@
 """Bounded, explicitly armed speech recognition for the desktop session."""
 
+from collections import deque
+
 import numpy as np
 
 from ..audio import FRAME_MS, SIZE, Endpoint, Silero
@@ -103,6 +105,7 @@ class SpeechInput:
         self.trailing = False
         self.gap_floor = 0.006**2
         self.pause_peak = 0.0
+        self.bend_tail = deque(maxlen=3)
         self.waiting_until = None
         if self.detector:
             self.detector.reset()
@@ -152,6 +155,13 @@ class SpeechInput:
 
     def listen_whistles(self, ms, frame):
         pattern = self.whistles.push(frame)
+        if self.detector and self.whistles.bends and self.serial is None:
+            # Eight quiet half-frames release a bend. Check the final three
+            # full blocks for speech beginning before the ready signal.
+            self.bend_tail.append(float(np.mean(frame**2)))
+            if pattern in ("arch", "dip"):
+                self.pause_peak = max(self.bend_tail)
+                self.gap_floor = 0.006**2
         if self.waiting_until is not None and ms > self.waiting_until:
             self.waiting_until = None
         if self.waiting_until is not None:

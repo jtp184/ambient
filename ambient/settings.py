@@ -91,6 +91,8 @@ class Appearance:
 @dataclass(frozen=True)
 class Whistle:
     mode: str = "glides"
+    arch: str = "arm"
+    dip: str = "cancel"
     low_hz: int = 1000
     high_hz: int = 4000
     pause_ms: int = 384
@@ -105,8 +107,12 @@ class Whistle:
             )
 
     def meaning(self, pattern, controls):
+        if pattern in ("arch", "dip"):
+            if self.mode != "bends":
+                return "ignore"
+            return self.arch if pattern == "arch" else self.dip
         if pattern in ("rise", "fall"):
-            if self.mode == "melodies":
+            if self.mode not in ("glides", "both"):
                 return "ignore"
             return controls.rising if pattern == "rise" else controls.falling
         if pattern and self.mode != "glides":
@@ -136,7 +142,9 @@ CHOICES = {
         "bottom",
         "bottom-right",
     ),
-    "mode": ("glides", "both", "melodies"),
+    "mode": ("glides", "both", "melodies", "bends"),
+    "arch": ("arm", "cancel", "lens", "toggle", "mic_off", "ignore"),
+    "dip": ("arm", "cancel", "lens", "toggle", "mic_off", "ignore"),
     "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
     "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
     "framing": ("wide", "center", "close"),

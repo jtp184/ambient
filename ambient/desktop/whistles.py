@@ -34,7 +34,14 @@ def example(pattern, options):
     """Make a quiet reference inside the chosen band, with no file on disk."""
     low, high = options.low_hz, options.high_hz
     key = sqrt(low * high)
-    if pattern in ("rise", "fall"):
+    if pattern in ("arch", "dip"):
+        depth = min(5.5, 0.85 * 12 * log2(high / low))
+        if depth < 4:
+            raise ValueError("Widen your pitch range for a clear bend.")
+        t = np.linspace(0, 2 * np.pi, 15 * SIZE)
+        sign = -1 if pattern == "arch" else 1
+        pitches = key * 2 ** (sign * depth * np.cos(t) / 24)
+    elif pattern in ("rise", "fall"):
         depth = min(0.16 * key, 0.6 * min(key - low, high - key))
         if pattern == "fall":
             depth = -depth
@@ -138,7 +145,7 @@ class Coach:
         if pattern:
             self.pattern = pattern
             self.recent.appendleft(pattern)
-            if pattern not in ("rise", "fall"):
+            if pattern not in ("rise", "fall", "arch", "dip"):
                 self.last_tune = pattern
         if not previous and melody.finished:
             if (
@@ -179,6 +186,8 @@ class Coach:
             tip = "Try a higher pitch or lower the minimum below."
         elif hz > glide.high:
             tip = "Try a lower pitch or raise the maximum below."
+        elif self.whistles.bends and reason in ("reverse", "jump", "unsteady"):
+            tip = "Sweep up and back or down and back in one breath. Finish near your starting pitch."
         elif reason and reason != "glide":
             tip = TIPS[reason]
         elif melody.quiet:

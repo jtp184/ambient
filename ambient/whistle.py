@@ -6,10 +6,12 @@ from math import log
 import numpy as np
 
 from .audio import FRAME_MS, SIZE
+from .bends import Bends
 
 WINDOW = np.hanning(SIZE)
 HALF_WINDOW = np.hanning(SIZE // 2)
 BIN_HZ = 16000 / SIZE
+HALF_THRESHOLD = 0.45
 
 
 def pitch(frame, threshold=0.35):
@@ -53,16 +55,19 @@ def _pitch(power, threshold):
     return _frequency(power, _dominant(power, 1, threshold), 1)
 
 
+def _weights(scale, low):
+    # Reduce rumble by at most 15 dB when following an existing pitch.
+    hz = np.fft.rfftfreq(SIZE // scale, 1 / 16000)
+    return np.clip((hz / min(900, low)) ** 4, 10**-1.5, 1)
+
+
 class NotePitch:
     """Distinguish an interrupted note from a break covered by another sound."""
 
     def __init__(self, quick, low):
         self.scale = 2 if quick else 1
-        self.threshold = 0.45 if quick else 0.35
-        # Reduce rumble by at most 15 dB when following an existing note.
-        # Starting a note and detecting a glide require the original spectrum.
-        hz = np.fft.rfftfreq(SIZE // self.scale, 1 / 16000)
-        self.weights = np.clip((hz / min(900, low)) ** 4, 10**-1.5, 1)
+        self.threshold = HALF_THRESHOLD if quick else 0.35
+        self.weights = _weights(self.scale, low)
         self.reset()
 
     def reset(self):
@@ -172,13 +177,18 @@ class Contours:
 
 
 class Whistles:
-    """Recognize glides and articulated melodies in the same stream."""
+    """Use one continuous gesture family alongside articulated melodies."""
 
     def __init__(self, options, *, practice=False):
         from .melody import Melody
 
         self.glides = Contours(low=options.low_hz, high=options.high_hz)
-        self.use_glides = practice or options.mode != "melodies"
+        self.bends = (
+            Bends(options.low_hz, options.high_hz) if options.mode == "bends" else None
+        )
+        if self.bends:
+            self.bend_weights = _weights(2, options.low_hz)
+        self.use_glides = not self.bends and (practice or options.mode != "melodies")
         self.quick = options.quick_notes
         self.pitches = ()
         self.melody = (
@@ -190,6 +200,8 @@ class Whistles:
 
     def reset(self):
         self.glides.reset()
+        if self.bends:
+            self.bends.reset()
         self.pitches = ()
         if self.melody:
             self.reader.reset()
@@ -203,6 +215,8 @@ class Whistles:
             glide.locked = True
             glide.reason = "interrupted"
         melody = self.melody
+        if self.bends and (gap or self.bends.peaks):
+            self.bends.reset(interrupted=True)
         if self.reader:
             self.reader.reset()
         if melody and (
@@ -226,20 +240,39 @@ class Whistles:
             glide = None
         if not self.melody:
             return glide
-        if self.quick:
+        if self.quick or self.bends:
             # Short attacks need twice the time resolution. Keep the original
             # 32 ms spectrum for the smoother glide estimate in both modes.
-            spectra = (
+            halves = (
                 abs(np.fft.rfft(frame[: SIZE // 2] * HALF_WINDOW)) ** 2,
                 abs(np.fft.rfft(frame[SIZE // 2 :] * HALF_WINDOW)) ** 2,
             )
-        else:
-            spectra = (power,)
+            peaks = [_dominant(s, 2, HALF_THRESHOLD) for s in halves]
+            if self.bends:
+                # A bend cannot be a suffix of an unfinished melody. Inspect
+                # both half frames before the note reader advances this block.
+                for spectrum, half_peak in zip(halves, peaks, strict=True):
+                    if (
+                        half_peak is not None
+                        and not self.bends.peaks
+                        and not self.melody.finished
+                        and (self.melody.notes or self.melody.reason)
+                    ):
+                        self.bends.blocked = True
+                    clear = half_peak is not None
+                    if not clear and self.bends.peaks and not self.bends.blocked:
+                        half_peak = _dominant(
+                            spectrum * self.bend_weights, 2, HALF_THRESHOLD
+                        )
+                    gesture = self.bends.observe(
+                        _frequency(spectrum, half_peak, 2), clear=clear
+                    )
+                    if gesture:
+                        glide = gesture
+        spectra = zip(halves, peaks, strict=True) if self.quick else ((power, peak),)
         pattern = None
         pitches = []
-        for spectrum in spectra:
-            if self.quick:
-                peak = _dominant(spectrum, 2, self.reader.threshold)
+        for spectrum, peak in spectra:
             hz = self.reader.push(spectrum, peak)
             pitches.append(hz)
             pattern = self.note(hz) or pattern
