@@ -37,7 +37,8 @@ Section {
         }
         TuneLine {
             Layout.preferredWidth: 91
-            pattern: root.reference === "rise" ? "up" : root.reference === "fall" ? "down" : root.reference
+            pattern: root.reference === "rise" ? "up" : root.reference === "fall" ? "down" :
+                     root.reference === "arch" ? "up-down" : root.reference === "dip" ? "down-up" : root.reference
         }
         Copy {
             objectName: "repeatResult"

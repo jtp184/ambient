@@ -22,6 +22,16 @@ Practice leaves live devices off. To return to work, start the camera again and 
 - **Final pause** defaults to 384 ms and can range from 256 to 800 ms. Shorten it to finish sooner. Lengthen it if the app splits your tune. Keep ordinary gaps shorter than the final pause. The detector rounds up to a whole 32 ms block, or 16 ms for quick notes.
 - **Up** and **Down** describe changes from the previous note. Try about two to four semitones. **Same** means release and repeat that pitch. The app ignores the starting key. Loudness, exact rests and the size of a clear step are not separate commands.
 
+## One breath, two directions
+
+Choose **Live whistles → Recognize → Bends + melodies**. This replaces one-way glides and keeps your separate-note tunes. Choose **Try** beside Arch or Dip for the shape and an optional sound example. No live activation is needed to practice.
+
+- **Arch** goes up, then returns to the starting pitch. By default it arms one voice command. Wait for **Speak now**.
+- **Dip** goes down and back. By default it cancels. Either bend can also open the lens, toggle the panel, turn off the mic or do nothing.
+- Whistle one continuous sound for about half a second. Try moving about five semitones each way. Return near your starting pitch and leave a short pause. Avoid steps or a second turn. The detector waits for about 0.13 s of release. Leave the full melody pause between attempts.
+
+For a quiet workflow without speech recognition, assign Arch to **Precision lens** and Dip to **Cancel**, turn on live whistles after calibrating and choose **Start whistles only**. Look at a small target, arch once, then look inside the lens and press G or use a Point melody. Stay in Preview while learning.
+
 ## Make a vocabulary
 
 [See the six-note editor](screenshots/whistles.png).
@@ -51,7 +61,7 @@ The guide works with the panel hidden. Turn it off under **Live whistles** for a
 
 ## Use it live
 
-1. Start the camera, calibrate, and stay in **Preview**. Return to **Commands → Whistles → Live whistles**. Choose **Glides only**, **Glides + melodies** or **Melodies only**. Turn on live whistles. Quiet disables live use.
+1. Start the camera, calibrate, and stay in **Preview**. Return to **Commands → Whistles → Live whistles**. Choose **Glides only**, **Glides + melodies**, **Bends + melodies** or **Melodies only**. Turn on live whistles. Quiet disables live use.
 2. Choose **Start whistles only** to skip speech models, or **Use with voice** for spoken commands. Turning on the preference by itself never starts a microphone. With the default glides, rise means Speak once and fall means Cancel. Either can be reassigned or ignored. Speak once needs voice.
 3. Look at the target and whistle. Keep looking through the closing pause. For a direct melody shortcut, the target is taken at the end of that pause. For Speak once, wait for **Speak now**, then say a command. Gaze at speech onset supplies the target. If you start too early, a quiet-pause check may ask you to try again.
 4. Preview shows proposed desktop actions. The lens can open in Preview and temporarily holds a screen crop in memory. In **Control**, look back at the proposed target and confirm explicitly. Whistles can never confirm. A melody cannot type or close a window. Spoken typing and closing have separate permission and confirmation requirements.

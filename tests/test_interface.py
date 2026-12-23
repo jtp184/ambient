@@ -795,3 +795,28 @@ def test_live_guide_is_transient_and_panel_melody_cannot_act(workspace, monkeypa
     desk.handle("whistle_progress", (clock, ("up-down", 0.25)))
     desk.pump()
     assert not desk.live["tune"]
+
+
+def test_bend_settings_show_the_active_examples_without_activating_a_mic(workspace):
+    from PySide6.QtCore import Qt
+
+    desk = workspace
+    desk.window.resize(980, 780)
+    click_control(desk, "navCommands")
+    click_control(desk, "tabWhistles")
+    click_control(desk, "toLive")
+    mode = item(desk.window, "whistleMode")
+    mode.forceActiveFocus()
+    QTest.keyClick(desk.window, Qt.Key_End)
+    QTest.qWait(60)
+    assert desk.state["whistle"]["mode"] == "bends"
+    assert item(desk.window, "archMeaning").property("currentText") == "Speak once"
+    dip = item(desk.window, "dipMeaning")
+    dip.forceActiveFocus()
+    QTest.keyClick(desk.window, Qt.Key_Down)
+    QTest.qWait(60)
+    assert desk.state["whistle"]["dip"] == "lens"
+    item(desk.window, "try-dip").click()
+    QTest.qWait(40)
+    assert "down and back" in item(desk.window, "whistleFeedback").property("text")
+    assert not desk.devices.active and not desk.session.options.whistle

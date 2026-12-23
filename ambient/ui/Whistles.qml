@@ -13,13 +13,15 @@ PageScroll {
     readonly property bool testing: shell.testing
     readonly property bool allowed: prefs.triggers.includes("whistle")
     readonly property bool configured: allowed && prefs.options.whistle
+    readonly property bool bends: settings.mode === "bends"
     readonly property bool mic: prefs.mic !== "off"
     readonly property bool recorded: !!trace.trace && !!trace.trace.length
     readonly property bool example: !testing && !recorded
     property bool findRange: false
-    property string selected: "up-down"
+    property string selected: bends ? "arch" : "up-down"
+    onBendsChanged: selected = bends ? "arch" : "up-down"
     readonly property var examples: {
-        const choices = ["rise", "fall", "up-down", "down-up", "up-same-down", "down-down"]
+        const choices = (bends ? ["arch", "dip"] : ["rise", "fall"]).concat(["up-down", "down-up", "up-same-down", "down-down"])
         for (const p of [selected, tune, ...Object.values(settings.patterns)])
             if (p && !choices.includes(p)) choices.push(p)
         return choices
@@ -35,15 +37,20 @@ PageScroll {
         if (!example) {
             if (findRange && testing)
                 return "Hold each note steady. Wait a second between notes."
-            if (!heard) return result.tip || "Try a smooth glide or 3–7 short, separate notes."
+            if (!heard) return result.tip || (bends ? "Sweep up and back, or down and back. Pause briefly to finish." :
+                                                    "Try a smooth glide or 3–7 short, separate notes.")
             const key = settings.commands.find(c => settings.patterns[c.id] === heard)
-            const mapping = heard === "rise" ? settings.rising : heard === "fall" ? settings.falling : (key ? key.id : "")
+            const mapping = heard === "rise" ? settings.rising : heard === "fall" ? settings.falling :
+                            ["arch", "dip"].includes(heard) ? settings[heard] : (key ? key.id : "")
             const action = settings.commands.find(c => c.id === mapping)
             const description = mapping === "ignore" ? "Ignored" : (action ? action.name : "Unassigned")
-            const enabled = heard.includes("-") ? settings.mode !== "glides" : settings.mode !== "melodies"
-            return S.tune(heard) + "  →  " + description + (!enabled ? "  ·  " + (heard.includes("-") ? "Melodies off" : "Glides off") : "") +
+            const enabled = heard.includes("-") ? settings.mode !== "glides" :
+                            ["arch", "dip"].includes(heard) ? bends : ["glides","both"].includes(settings.mode)
+            return S.tune(heard) + "  →  " + description + (!enabled ? "  ·  Off in this mode" : "") +
                    (testing && result.tip ? "    " + result.tip : "")
         }
+        if (selected === "arch" || selected === "dip")
+            return "In one breath, sweep " + (selected === "arch" ? "up" : "down") + " and back to your starting pitch in about half a second. Pause briefly."
         if (selected === "rise" || selected === "fall")
             return "Start anywhere in your range. Glide " + (selected === "rise" ? "up" : "down") + " smoothly for about half a second."
         return "Start in your range. Whistle " + (selected.split("-").length + 1) + " steady notes with a small gap between them. Pause to finish."
@@ -110,7 +117,7 @@ PageScroll {
             Item { Layout.fillWidth: true }
             Copy {
                 Layout.fillWidth: false; size: 13; color: S.sub
-                text: root.result.hz ? (root.result.notes.length && !["rise","fall"].includes(root.heard) ? root.result.notes.length + (root.result.notes.length === 1 ? " note   ·   " : " notes   ·   ") : "") +
+                text: root.result.hz ? (root.result.notes.length && !["rise","fall","arch","dip"].includes(root.heard) ? root.result.notes.length + (root.result.notes.length === 1 ? " note   ·   " : " notes   ·   ") : "") +
                         (root.result.duration / 1000).toFixed(2) + " s" : ""
             }
         }
@@ -169,11 +176,12 @@ PageScroll {
         }
         OptionRow {
             title: "Recognize"
-            detail: "Glides are continuous. Melodies use separate notes and a final pause."
+            detail: root.bends ? "Arch up and back, or dip down and back, in one breath. Both wait for a short pause." :
+                    "Try Bends for a quick out-and-back whistle. Melodies use separate notes."
             Picker {
                 objectName: "whistleMode"; Accessible.name: "Whistle mode"
-                readonly property var values: ["glides","both","melodies"]
-                model: ["Glides only","Glides + melodies","Melodies only"]
+                readonly property var values: ["glides","both","melodies","bends"]
+                model: ["Glides only","Glides + melodies","Melodies only","Bends + melodies"]
                 currentIndex: values.indexOf(root.settings.mode)
                 onActivated: i => desk.edit("whistle.mode",values[i])
             }
@@ -189,18 +197,30 @@ PageScroll {
             }
         }
         Repeater {
-            model: ["rising","falling"]
+            model: root.bends ? ["arch","dip"] : ["rising","falling"]
             OptionRow {
                 required property string modelData
                 visible: root.settings.mode !== "melodies"
-                title: S.label(modelData) + " glide"
+                title: S.label(modelData) + (root.bends ? "" : " glide")
+                detail: root.bends ? (modelData === "arch" ? "Low to high to low" : "High to low to high") : ""
+                ActionButton {
+                    visible: root.bends
+                    text: "Try"; small: true; quiet: true
+                    objectName: "try-" + modelData
+                    onClicked: {
+                        root.coach.clear()
+                        root.selected = modelData
+                        root.findRange = false
+                        root.jump(practice)
+                    }
+                }
                 Picker {
                     objectName: modelData + "Meaning"
                     Accessible.name: S.label(modelData) + " glide"
-                    readonly property var values: ["arm","cancel","ignore"]
-                    model: ["Speak once","Cancel","Ignore"]
+                    readonly property var values: root.bends ? ["arm","cancel","lens","toggle","mic_off","ignore"] : ["arm","cancel","ignore"]
+                    model: values.map(k => k === "ignore" ? "Ignore" : root.settings.commands.find(c => c.id === k).name)
                     currentIndex: values.indexOf(root.settings[modelData])
-                    onActivated: i => desk.edit("controls." + modelData, values[i])
+                    onActivated: i => desk.edit((root.bends ? "whistle." : "controls.") + modelData, values[i])
                 }
             }
         }

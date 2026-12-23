@@ -21,10 +21,13 @@ function key(command) { return command.replace("Return","Enter").replace("Escape
 
 function tune(value) { return value ? value.split("-").map(label).join(" · ") : "" }
 function whistleSummary(options) {
-    const actions = {arm: "Speak once", cancel: "Cancel", ignore: "Ignore"}
+    const actions = {arm: "Speak once", cancel: "Cancel", ignore: "Ignore", lens: "Precision lens",
+                     toggle: "Hide or show panel", mic_off: "Turn off mic"}
     const count = Object.values(options.patterns).filter(p => p).length
     const melodies = count === 1 ? "1 melody" : count + " melodies"
     const glides = "Rise → " + actions[options.rising] + "   ·   Fall → " + actions[options.falling]
+    if (options.mode === "bends")
+        return "Arch → " + actions[options.arch] + "   ·   Dip → " + actions[options.dip] + "   ·   " + melodies
     return options.mode === "melodies" ? melodies : options.mode === "glides" ? glides : glides + "   ·   " + melodies
 }
 
