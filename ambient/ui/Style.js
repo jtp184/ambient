@@ -19,7 +19,18 @@ const red = "#ffac9f"
 function label(value) { return value.charAt(0).toUpperCase() + value.slice(1) }
 function key(command) { return command.replace("Return","Enter").replace("Escape","Esc") }
 
+function tune(value) { return value ? value.split("-").map(label).join(" · ") : "" }
+function whistleSummary(options) {
+    const actions = {arm: "Speak once", cancel: "Cancel", ignore: "Ignore"}
+    const count = Object.values(options.patterns).filter(p => p).length
+    const melodies = count === 1 ? "1 melody" : count + " melodies"
+    const glides = "Rise → " + actions[options.rising] + "   ·   Fall → " + actions[options.falling]
+    return options.mode === "melodies" ? melodies : options.mode === "glides" ? glides : glides + "   ·   " + melodies
+}
+
 const icons = ({
+        "play": "M7 4l12 8-12 8V4z",
+        "undo": "M9 4L3 10l6 6M4 10h10a6 6 0 0 1 0 12h-3",
         "Workspace": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
         "Calibration": "M9 3H5q-2 0-2 2v4M15 3h4q2 0 2 2v4M3 15v4q0 2 2 2h4M21 15v4q0 2-2 2h-4M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10M12 12h.01",
         "Commands": "M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM7 9h.01M12 9h.01M17 9h.01M7 12h.01M12 12h.01M17 12h.01M9 15h6",

@@ -25,18 +25,28 @@ ApplicationWindow {
     readonly property string feedback: (msg.kind === "preview" ? "Preview  ·  " :
                                         msg.kind === "done" ? "Sent  ·  " : "") + msg.text
     readonly property bool camera: prefs.camera === "on"
-    readonly property bool voice: prefs.mic === "on"
+    readonly property bool micOn: prefs.mic === "on"
+    readonly property bool testing: prefs.micMode === "practice"
+    readonly property bool whistlesOnly: prefs.micMode === "whistle"
+    readonly property bool voice: micOn && !testing && !whistlesOnly
+    readonly property string armHint: (live.armedByWhistle ? "Whistle heard   ·   " : "") +
+        "Speak now   ·   " + live.armSeconds + "s"
     readonly property bool busy: prefs.camera === "starting"
     readonly property bool activeCapture: camera || busy || prefs.mic !== "off"
     readonly property bool calibrating: desk.guideState.active
     readonly property string modifier: prefs.options.modifiers
     property int settingsIndex: 0
+    property int commandIndex: 0
     font.family: S.font
     font.pixelSize: 14
 
     function go(section) {
         if (page === "Calibration" && section !== page && prefs.mirror) desk.action("mirror")
         page = section
+    }
+    function whistles() {
+        commandIndex = 2
+        go("Commands")
     }
     function settings(index) {
         settingsIndex = index
@@ -76,7 +86,10 @@ ApplicationWindow {
     function dropAim() {
         if (live && live.aim) desk.action("dismiss")
     }
-    onActiveChanged: if (!active) dropAim()
+    onActiveChanged: if (!active) {
+        dropAim()
+        if (testing) desk.whistles.finish()
+    }
     onPageChanged: dropAim()
     Shortcut {
         sequences: ["Return", "Enter"]
@@ -88,7 +101,7 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !consent.visible && !download.visible && !recovery.visible
         onActivated: {
-            if (root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
+            if (root.testing || root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
             else desk.action("dismiss")
         }
     }
@@ -252,6 +265,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "cameraDock"
                 glyph: "camera"; small: true; quiet: true
+                enabled: !root.testing
                 tint: root.camera ? S.accent : S.sub
                 text: root.camera ? "Camera on" : root.busy ? "Starting…" : "Camera off"
                 help: root.activeCapture ? "Stop camera and microphone" : "Set up or start the camera"
@@ -261,13 +275,15 @@ ApplicationWindow {
             ActionButton {
                 objectName: "micDock"
                 glyph: root.live.listening ? "voice" : "mic"; small: true; quiet: true
-                tint: root.voice ? S.accent : S.sub
-                text: root.voice ? "Mic on" : root.prefs.mic === "starting" ? "Loading…" : "Mic off"
-                help: root.voice ? "Stop microphone" : "Set up voice commands"
+                tint: root.micOn ? S.accent : S.sub
+                text: root.prefs.mic === "starting" ? "Starting mic…" :
+                      root.testing ? "Mic test · " + root.live.testSeconds + "s" :
+                      root.whistlesOnly ? "Whistles only" : root.voice ? "Mic on" : "Mic off"
+                help: root.prefs.mic !== "off" ? "Stop microphone" : "Set up voice commands"
                 onClicked: root.voiceAction()
             }
             Row {
-                visible: root.voice
+                visible: root.micOn
                 spacing: 3
                 Repeater {
                     model: 7
@@ -297,7 +313,7 @@ ApplicationWindow {
                 visible: root.activeCapture
                 glyph: "stop"; text: "Stop all"; small: true
                 danger: true
-                help: root.shortKey("stop")
+                help: root.testing ? "End practice and clear results" : root.shortKey("stop")
                 onClicked: desk.action("stop")
             }
             ActionButton {
@@ -414,6 +430,7 @@ ApplicationWindow {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
             text: "Shortcuts can move your pointer or focus a window at your gaze. "
                   + (root.prefs.options.confirm_speech ? "Spoken actions need confirmation. " : "Hotkey voice commands can run immediately. ")
+                  + (root.prefs.options.whistle ? "Whistled actions require confirmation. " : "")
                   + "Looking alone never takes an action."
         }
         Copy {

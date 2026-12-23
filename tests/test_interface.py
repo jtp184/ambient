@@ -435,3 +435,87 @@ def test_practice_is_an_exclusive_mic_session_with_no_live_commands(
     assert not desk.whistles.trace
     desk.handle("whistle_test", ({"pattern": "up-down"},))
     assert not desk.whistles.trace
+
+
+def click_control(desk, name):
+    from PySide6.QtCore import Qt
+
+    control = item(desk.window, name)
+    position = control.mapToScene(control.boundingRect().center()).toPoint()
+    QTest.mouseClick(desk.window, Qt.LeftButton, Qt.NoModifier, position)
+    QTest.qWait(40)
+
+
+def test_whistle_page_guards_navigation_cancel_and_uses_detected_tune(
+    workspace, monkeypatch
+):
+    from PySide6.QtCore import Qt
+
+    desk = workspace
+    fake_mic(desk, monkeypatch)
+    desk.window.resize(1050, 800)
+    QTest.qWait(40)
+    click_control(desk, "navCommands")
+    click_control(desk, "tabWhistles")
+    for control in ("tabVoice", "navWorkspace", "micDock", "stop", "Escape"):
+        click_control(desk, "whistleTest")
+        worker = desk.devices.active["mic"]
+        desk.pump()
+        QTest.qWait(40)
+        assert desk.devices.testing
+        assert "Up · Down" in item(desk.window, "whistleFeedback").property("text")
+        if control == "Escape":
+            QTest.keyClick(desk.window, Qt.Key_Escape)
+        else:
+            click_control(desk, control)
+        assert not desk.devices.testing and worker.closed
+        if control == "navWorkspace":
+            click_control(desk, "navCommands")
+        if control == "tabVoice":
+            click_control(desk, "tabWhistles")
+    assert "Ready" not in item(desk.window, "whistleFeedback").property("text")
+    click_control(desk, "assignHeard")
+    assert item(desk.window, "melodyDraft").property("text") == "Up · Down"
+    click_control(desk, "saveMelody")
+    assert desk.prefs.router.settings.whistle.patterns == {"point": "up-down"}
+    assert not desk.session.enabled and not desk.devices.mic
+    assert desk.prefs.router.settings.desktop.whistle is False
+    assert not desk.whistles.bind("lens", "up-down")
+    assert "already assigned" in desk.message["text"]
+
+
+def test_tab_and_backtab_reveal_controls_and_edit_a_melody_at_minimum_size(workspace):
+    from PySide6.QtCore import Qt
+
+    desk = workspace
+    window = desk.window
+    window.resize(700, 530)
+    QTest.qWait(40)
+    click_control(desk, "navCommands")
+    click_control(desk, "tabWhistles")
+    page = item(window, "whistlePage")
+    item(window, "whistleTest").forceActiveFocus(Qt.TabFocusReason)
+    for key, last in ((Qt.Key_Tab, "quickNotes"), (Qt.Key_Backtab, "whistleTest")):
+        for _ in range(40):
+            QTest.keyClick(window, key)
+            QTest.qWait(20)
+            focus = window.activeFocusItem()
+            y = focus.mapToItem(page, focus.boundingRect().topLeft()).y()
+            assert 0 <= y <= page.height() - focus.height(), (focus.objectName(), y)
+            if focus.objectName() == last:
+                break
+        else:
+            pytest.fail(f"Did not reach {last}")
+    click_control(desk, "toMelodies")
+    for step in ("stepUp", "stepSame", "stepDown", "undoStep", "stepUp"):
+        click_control(desk, step)
+    assert item(window, "melodyDraft").property("text") == "Up · Same · Up"
+    picker = item(window, "melodyCommand")
+    picker.forceActiveFocus(Qt.TabFocusReason)
+    QTest.keyClick(window, Qt.Key_Down)
+    QTest.qWait(50)
+    desk.stateChanged.emit()
+    QTest.qWait(30)
+    assert picker.property("currentText") == "Focus window"
+    click_control(desk, "saveMelody")
+    assert desk.prefs.router.settings.whistle.patterns == {"focus": "up-same-up"}

@@ -98,7 +98,7 @@ Item {
                             ["point", "Point", "point"],
                             ["lens", root.width < 680 ? "Lens" : "Precision lens", "lens"],
                             ["focus", root.width < 680 ? "Focus" : "Focus window", "focus"],
-                            ["arm", root.shell.voice ? "Speak" : root.prefs.models.voice === "ready" ? "Turn on mic" : "Set up voice", "voice"]
+                            ["arm", root.shell.whistlesOnly ? "Whistles" : root.shell.voice ? "Speak" : root.prefs.models.voice === "ready" ? "Turn on mic" : "Set up voice", "voice"]
                         ]
                         Button {
                             id: quick
@@ -126,12 +126,14 @@ Item {
                                 Copy {
                                     Layout.leftMargin: 8; Layout.fillWidth: true
                                     text: quick.aiming ? "Enter   ·   Esc to cancel" :
+                                          quick.modelData[0] === "arm" && root.shell.whistlesOnly ? "Shortcuts" :
                                           quick.modelData[0] === "arm" && !root.shell.voice ? "Optional" : root.shell.shortKey(quick.modelData[0])
                                     color: quick.aiming ? S.accent : S.dim; size: 12
                                 }
                             }
                             onClicked: {
                                 if (!root.ready || root.prefs.review) root.shell.go("Calibration")
+                                else if (modelData[0] === "arm" && root.shell.whistlesOnly) root.shell.whistles()
                                 else if (modelData[0] === "arm" && !root.shell.voice) root.shell.voiceAction()
                                 else if (modelData[0] === "arm") desk.action("arm")
                                 else desk.action(quick.aiming ? "cancel" : "aim-" + modelData[0])

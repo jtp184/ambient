@@ -68,7 +68,7 @@ ColumnLayout {
             Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
             OptionRow {
                 title: "Microphone"
-                detail: root.shell.voice ? root.prefs.micName : "Refresh to list available inputs."
+                detail: root.shell.micOn ? root.prefs.micName : "Refresh to list available inputs."
                 glyph: "mic"
                 Picker {
                     objectName: "microphoneInput"
@@ -231,7 +231,11 @@ ColumnLayout {
             }
             OptionRow {
                 title: "Whistle activation"
-                detail: root.prefs.triggers.includes("whistle") ? "With the mic on, a rising whistle arms and a falling whistle cancels by default. Always asks for confirmation." : "Whistles are disabled in this profile."
+                detail: root.prefs.triggers.includes("whistle") ? S.whistleSummary(root.prefs.whistle) + ". Test the mic and edit shortcuts in Commands." : "Live whistles are disabled in this profile. You can still practice."
+                ActionButton {
+                    objectName: "whistleSetup"; text: "Whistles"; small: true; glyph: "voice"
+                    onClicked: root.shell.whistles()
+                }
                 Toggle {
                     objectName: "whistle"; Accessible.name: "Whistle activation"
                     enabled: root.prefs.triggers.includes("whistle")

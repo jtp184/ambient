@@ -7,7 +7,7 @@ ColumnLayout {
     id: root
     required property var shell
     readonly property var prefs: shell.prefs
-    property int tab: 0
+    readonly property int tab: shell.commandIndex
     readonly property var hotkeys: [
         ["point", "Move pointer", "Move to your gaze without clicking.", "point"],
         ["lens", "Precision lens", "Enlarge one frozen area. Press Z again for up to 16×, then G to point or F to focus. Esc closes it.", "lens"],
@@ -60,7 +60,7 @@ ColumnLayout {
         return items
     }
     spacing: 16
-    Tabs { names: ["Keyboard", "Voice", "Custom phrases"]; index: root.tab; onChoose: i => root.tab = i }
+    Tabs { names: ["Keyboard", "Voice", "Whistles", "Custom phrases"]; index: root.tab; onChoose: i => root.shell.commandIndex = i }
     PageScroll {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -134,8 +134,8 @@ ColumnLayout {
                 glyph: "voice"
                 ActionButton {
                     small: true
-                    text: root.shell.voice ? "Turn off mic" : "Set up voice"
-                    onClicked: if (root.shell.voice) desk.action("mic"); else root.shell.settings(0)
+                    text: root.shell.micOn ? "Turn off mic" : "Set up voice"
+                    onClicked: if (root.shell.micOn) desk.action("mic"); else root.shell.settings(0)
                 }
             }
             Copy {
@@ -164,10 +164,15 @@ ColumnLayout {
             ActionButton { text: "Action permissions"; small: true; glyph: "shield"; onClicked: root.shell.settings(2) }
         }
     }
+    Whistles {
+        shell: root.shell
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        visible: root.tab === 2
+    }
     PageScroll {
         Layout.fillWidth: true; Layout.fillHeight: true
         Layout.minimumHeight: 0
-        visible: root.tab === 2
+        visible: root.tab === 3
         Section {
             heading: "Add a spoken shortcut"
             description: "Choose a phrase, a display nickname or a workspace name. The same confirmation rules apply to every shortcut."

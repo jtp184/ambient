@@ -1,0 +1,255 @@
+import QtQuick
+import QtQuick.Layouts
+import "Style.js" as S
+
+PageScroll {
+    id: root
+    objectName: "whistlePage"
+    required property var shell
+    readonly property var prefs: shell.prefs
+    readonly property var settings: prefs.whistle
+    readonly property var coach: desk.whistles
+    readonly property var trace: coach.trace
+    readonly property bool testing: shell.testing
+    readonly property bool allowed: prefs.triggers.includes("whistle")
+    readonly property bool configured: allowed && prefs.options.whistle
+    readonly property bool mic: prefs.mic !== "off"
+    readonly property bool recorded: !!trace.trace && !!trace.trace.length
+    readonly property bool example: !testing && !recorded
+    readonly property var examples: ["rise", "fall", "up-down", "down-up", "up-same-down", "down-down"]
+    readonly property string selected: examples[sample.currentIndex] || "up-down"
+    readonly property var result: {
+        // Invalidate the reference when the user changes pitch range or timing.
+        const options = settings
+        return example && visible && options ? coach.preview(selected) : trace
+    }
+    readonly property string heard: result.pattern || ""
+    readonly property string tune: trace.lastTune || ""
+    readonly property string guidance: {
+        if (!example) {
+            if (!heard) return result.tip || "Try a smooth glide or 3–7 short, separate notes."
+            const key = settings.commands.find(c => settings.patterns[c.id] === heard)
+            const mapping = heard === "rise" ? settings.rising : heard === "fall" ? settings.falling : (key ? key.id : "")
+            const action = settings.commands.find(c => c.id === mapping)
+            const description = mapping === "ignore" ? "Ignored" : (action ? action.name : "Unassigned")
+            const enabled = heard.includes("-") ? settings.mode !== "glides" : settings.mode !== "melodies"
+            return S.tune(heard) + "  →  " + description + (!enabled ? "  ·  " + (heard.includes("-") ? "Melodies off" : "Glides off") : "") +
+                   (testing && result.tip ? "    " + result.tip : "")
+        }
+        if (selected === "rise" || selected === "fall")
+            return "Start anywhere in your range. Glide " + (selected === "rise" ? "up" : "down") + " smoothly for about half a second."
+        return "Start anywhere. Whistle " + (selected.split("-").length + 1) + " steady notes with a small gap between them. Pause to finish."
+    }
+    function jump(item) {
+        item.forceActiveFocus(Qt.OtherFocusReason)
+        contentY = Math.max(0, Math.min(item.y, contentHeight - height))
+    }
+    onVisibleChanged: {
+        if (!visible && testing) coach.finish()
+        if (visible) contentY = 0
+    }
+    Section {
+        id: practice
+        gap: 12
+        edge: root.testing ? S.accent : S.divider
+        RowLayout {
+            Layout.fillWidth: true
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 5
+                Copy { Layout.fillWidth: true; strong: true; size: 18; text: root.testing ? "Practicing   ·   " + root.shell.live.testSeconds + "s" : "Practice whistles" }
+                Copy {
+                    Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap; color: S.sub
+                    text: root.testing ? "Mic only. Speech, camera and actions are off. Esc stops practice." :
+                        (root.shell.activeCapture ? "Practice stops the camera, voice and Control. " : "") +
+                        "Use your mic for " + root.settings.seconds + " seconds. No actions or saved audio."
+                }
+            }
+            ActionButton {
+                objectName: "whistleTest"
+                glyph: root.testing ? "stop" : "mic"
+                text: root.testing ? "Stop practice" : "Start practice"
+                primary: !root.testing; danger: root.testing
+                enabled: !root.prefs.review
+                onClicked: if (root.testing) root.coach.finish(); else root.coach.start()
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true; spacing: 10
+            Copy { text: root.example ? "Example" : root.testing ? "Live pitch" : "Last attempt"; size: 13; strong: true; color: S.sub }
+            Picker {
+                id: sample; objectName: "whistleExample"
+                visible: root.example
+                Accessible.name: "Whistle example"
+                model: ["Rising glide", "Falling glide", "Up · Down", "Down · Up", "Up · Same · Down", "Down · Down"]
+                currentIndex: 2; implicitWidth: 180; implicitHeight: 36
+            }
+            ActionButton {
+                objectName: "playWhistle"
+                visible: root.example && root.settings.player
+                enabled: !root.mic && !root.result.error
+                text: "Play"; small: true; glyph: "play"
+                onClicked: root.coach.play(root.selected)
+            }
+            ActionButton {
+                objectName: "clearWhistle"
+                visible: root.recorded && !root.testing
+                small: true; quiet: true; text: "Clear"; glyph: "close"
+                help: "Clear practice results and return to examples"
+                onClicked: root.coach.clear()
+            }
+            Item { Layout.fillWidth: true }
+            Copy {
+                Layout.fillWidth: false; size: 13; color: S.sub
+                text: root.result.hz ? (root.result.notes.length && !["rise","fall"].includes(root.heard) ? root.result.notes.length + (root.result.notes.length === 1 ? " note   ·   " : " notes   ·   ") : "") +
+                        (root.result.duration / 1000).toFixed(2) + " s" : ""
+            }
+        }
+        WhistlePlot {
+            objectName: "pitchPlot"
+            Layout.fillWidth: true; Layout.preferredHeight: root.shell.height < 650 ? 106 : 145
+            result: root.result
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Copy {
+                objectName: "whistleFeedback"
+                Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap
+                text: root.guidance; color: root.heard && !root.example ? S.accent : S.sub
+            }
+            Copy {
+                visible: !root.example && !!root.result.hz
+                text: (root.result.hz || 0) + " Hz"; strong: true; color: S.accent
+            }
+        }
+        Copy {
+            visible: !root.example && !!root.trace.recent && root.trace.recent.length > 1
+            Layout.fillWidth: true; wrapMode: Text.Wrap; size: 12; color: S.dim
+            text: "Recent    " + (root.trace.recent || []).map(S.tune).join("     /     ")
+        }
+        RowLayout {
+            visible: !root.testing
+            Layout.fillWidth: true; spacing: 6
+            ActionButton {
+                objectName: "assignHeard"
+                visible: !!root.tune; text: "Use last tune"; glyph: "plus"; small: true
+                onClicked: editor.load(root.tune, "")
+            }
+            ActionButton { objectName: "toLive"; text: "Live whistles"; small: true; quiet: true; onClicked: root.jump(livePanel) }
+            ActionButton { objectName: "toMelodies"; text: "Melodies"; small: true; quiet: true; onClicked: root.jump(editor) }
+            ActionButton { objectName: "toRange"; text: "Pitch & timing"; small: true; quiet: true; onClicked: root.jump(tuning) }
+        }
+    }
+    Section {
+        id: livePanel
+        visible: !root.testing
+        OptionRow {
+            title: "Live whistles"
+            detail: root.allowed ? S.whistleSummary(root.settings) + ". Whistled desktop actions always ask for confirmation." :
+                "Disabled in this profile. Choose a profile that allows whistles to use them live."
+            Toggle {
+                objectName: "liveWhistles"; Accessible.name: "Live whistles"
+                enabled: root.allowed; checked: root.configured
+                onToggled: desk.edit("desktop.whistle", checked)
+            }
+        }
+        OptionRow {
+            title: "Recognize"
+            detail: "Glides are continuous. Melodies use separate notes and a final pause."
+            Picker {
+                objectName: "whistleMode"; Accessible.name: "Whistle mode"
+                readonly property var values: ["glides","both","melodies"]
+                model: ["Glides only","Glides + melodies","Melodies only"]
+                currentIndex: values.indexOf(root.settings.mode)
+                onActivated: i => desk.edit("whistle.mode",values[i])
+            }
+        }
+        Repeater {
+            model: ["rising","falling"]
+            OptionRow {
+                required property string modelData
+                visible: root.settings.mode !== "melodies"
+                title: S.label(modelData) + " glide"
+                Picker {
+                    objectName: modelData + "Meaning"
+                    Accessible.name: S.label(modelData) + " glide"
+                    readonly property var values: ["arm","cancel","ignore"]
+                    model: ["Speak once","Cancel","Ignore"]
+                    currentIndex: values.indexOf(root.settings[modelData])
+                    onActivated: i => desk.edit("controls." + modelData, values[i])
+                }
+            }
+        }
+        Copy {
+            visible: root.settings.mode !== "glides" && editor.empty
+            Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.amber
+            text: "Assign a melody below to use it live."
+        }
+        Copy {
+            visible: root.configured
+            Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub
+            text: (!root.shell.camera || !root.prefs.calibrated ? "Start the camera and calibrate before going live. " : "") +
+                "Whistles only skips the voice model. Choose voice for Speak once. Look at your target until the request appears."
+        }
+        RowLayout {
+            visible: root.configured
+            Layout.fillWidth: true; spacing: 10
+            ActionButton {
+                visible: !root.mic && (!root.shell.camera || !root.prefs.calibrated)
+                text: "Camera setup"; small: true; glyph: "camera"; onClicked: root.shell.go("Calibration")
+            }
+            ActionButton {
+                objectName: "whistleMic"
+                visible: root.mic || (root.shell.camera && root.prefs.calibrated)
+                glyph: root.mic ? "stop" : "mic"; small: true
+                text: root.mic ? "Turn off mic" : "Start whistles only"
+                onClicked: desk.action("whistle-mic")
+            }
+            ActionButton {
+                visible: !root.mic && root.shell.camera && root.prefs.calibrated
+                text: "Use with voice"; small: true; glyph: "voice"
+                onClicked: root.shell.voiceAction()
+            }
+        }
+    }
+    MelodyEditor {
+        id: editor
+        objectName: "melodies"
+        visible: !root.testing
+        prefs: root.prefs
+        lastTune: root.tune
+        onReveal: root.jump(editor)
+    }
+    Section {
+        id: tuning
+        visible: !root.testing
+        heading: "Pitch & timing"
+        description: "Choose a comfortable range. A wider range can also pick up more background sounds."
+        ScaleRow {
+            title: "Lowest pitch"; suffix: " Hz"; key: "whistle.low_hz"
+            low: 500; high: root.settings.high_hz - 500; step: 50; current: root.settings.low_hz
+        }
+        ScaleRow {
+            title: "Highest pitch"; suffix: " Hz"; key: "whistle.high_hz"
+            low: root.settings.low_hz + 500; high: 5000; step: 50; current: root.settings.high_hz
+        }
+        ScaleRow {
+            title: "Final pause"; key: "whistle.pause_ms"
+            detail: "Shorter gaps join notes. A longer pause finishes the melody."
+            low: 256; high: 800; step: 32; current: root.settings.pause_ms
+        }
+        OptionRow {
+            title: "Quick notes"
+            detail: "For short, distinct chirps. Try notes of 0.1–0.3 s instead of 0.2–0.4 s."
+            Toggle {
+                objectName: "quickNotes"; Accessible.name: "Quick notes"
+                checked: root.settings.quick_notes
+                onToggled: desk.edit("whistle.quick_notes", checked)
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            ActionButton { text: "Back to practice"; small: true; glyph: "voice"; onClicked: root.jump(practice) }
+            ActionButton { text: "Microphone settings"; small: true; quiet: true; onClicked: root.shell.settings(0) }
+        }
+    }
+}

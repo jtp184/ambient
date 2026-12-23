@@ -173,7 +173,7 @@ Item {
                     Layout.fillWidth: true; size: 13; color: root.live.confirm ? S.amber : S.sub
                     wrapMode: Text.Wrap; elide: Text.ElideNone
                     text: root.live.confirm ? root.live.prompt + "    ·    Look back and press Enter" + root.gestureHint + "    ·    " + root.live.remaining + "s" :
-                          root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
+                          root.live.armed ? root.shell.armHint : root.live.listening ? "Listening…" :
                           !root.live.ready ? root.live.status :
                           "Z   " + (root.live.zoomed ? "Zoom out" : "Zoom in") + "       G   Point       F   Focus"
                 }
@@ -220,7 +220,7 @@ Item {
         readonly property string hint: root.live.aim ?
             root.shell.aimLabel + "    ·    " + (root.live.ready ? "Enter" : root.live.status) +
             "    ·    Esc cancels    ·    " + root.live.aimSeconds + "s" :
-            root.live.armed ? "Speak now" : root.live.listening ? "Listening…" :
+            root.live.armed ? root.shell.armHint : root.live.listening ? "Listening…" :
             root.live.confirm ? root.live.prompt + "    ·    Look back and " + root.shell.commandHint("confirm") + root.gestureHint +
                                 "    ·    " + root.live.remaining + "s    ·    Cancel with " + root.shell.shortKey("cancel") :
             root.shell.feedback || (root.prefs.control ? "Control" : "Preview")
@@ -248,7 +248,7 @@ Item {
                 width: parent.width - 26
                 spacing: 10
                 Glyph { name: "camera"; width: 16; color: S.accent }
-                Glyph { name: "mic"; width: 16; color: root.live.listening ? S.amber : S.accent; visible: root.shell.voice }
+                Glyph { name: "mic"; width: 16; color: root.live.listening ? S.amber : S.accent; visible: root.shell.micOn }
                 Copy { text: "Ambient"; size: 13; strong: true }
                 Rectangle { height: 13; width: 1; color: S.line }
                 Copy {
