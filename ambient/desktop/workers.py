@@ -320,8 +320,11 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                         # Audio queued while idle belongs to the previous state.
                         queued = stream.read_available
                         if queued:
-                            stream.read(queued)
-                        audio.arm(*cmd)
+                            discarded, _ = stream.read(queued)
+                            audio.discarded(discarded)
+                            del discarded
+                        ready = audio.arm(*cmd)
+                        pipe.send(("armed" if ready else "early", cmd[0]))
                 data, overflow = stream.read(block)
                 stamp = now_ms()
                 queued = stream.read_available

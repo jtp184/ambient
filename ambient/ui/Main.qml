@@ -29,7 +29,7 @@ ApplicationWindow {
     readonly property bool testing: prefs.micMode === "practice"
     readonly property bool whistlesOnly: prefs.micMode === "whistle"
     readonly property bool voice: micOn && !testing && !whistlesOnly
-    readonly property string armHint: (live.armedByWhistle ? "Whistle heard   ·   " : "") +
+    readonly property string armHint: live.preparing ? "Getting ready…" : (live.armedByWhistle ? "Whistle heard   ·   " : "") +
         "Speak now   ·   " + live.armSeconds + "s"
     readonly property bool busy: prefs.camera === "starting"
     readonly property bool activeCapture: camera || busy || prefs.mic !== "off"

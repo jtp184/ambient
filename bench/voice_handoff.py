@@ -53,12 +53,14 @@ def replay(audio, whistle, speech, rate, gap_ms, lag):
     armed = None
     pending = None
     onset = None
+    after_melody = False
     for i, offset in enumerate(range(0, len(samples) - block + 1, block)):
         stamp = round(1000 * (offset + block) / rate)
         if pending is not None and i >= pending:
             pending = None
             frames.reset()
-            audio.arm(1, armed + SETTINGS.timing.arm_ms)
+            if not audio.arm(1, armed + SETTINGS.timing.arm_ms, after_melody):
+                return "whistle_retry", None, None
         for ms, frame in frames.timed(samples[offset : offset + block], stamp):
             event = audio.push(ms, frame)
             if not event:
@@ -68,6 +70,7 @@ def replay(audio, whistle, speech, rate, gap_ms, lag):
                     return "unexpected whistle", None, None
                 pending = i + 1 + lag
                 armed = stamp + FRAME_MS * lag
+                after_melody = event[2] == "up-down"
             elif event[0] == "onset":
                 onset = ms - start
             elif event[0] == "final":

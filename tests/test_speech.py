@@ -347,3 +347,60 @@ def test_suggestions_do_not_depend_on_unstable_or_sub_band_tones():
     assert held_pitch([5100] * 15, 32) is None
     assert suggested_band([510, 4960]) == [500, 5000]
     assert suggested_band([550, 850]) == []
+
+
+@pytest.mark.parametrize("quick", [False, True])
+@pytest.mark.parametrize("length", [256, 385, 800])
+def test_an_arming_melody_needs_a_quiet_release_through_the_worker_handoff(
+    quick, length
+):
+    from ambient.desktop.whistles import example
+
+    settings = Settings.read(
+        {
+            "desktop": {"whistle": True},
+            "whistle": {
+                "mode": "both",
+                "patterns": {"arm": "up-down"},
+                "quick_notes": quick,
+                "pause_ms": length,
+            },
+        }
+    )
+    vad = Score()
+    audio = SpeechInput(Endpoint(vad), pytest.fail, settings)
+    tune = example("up-down", settings.whistle).reshape(-1, SIZE)
+    silence = np.zeros(((length + 31) // 32, SIZE))
+    noisy = silence.copy()
+    noisy[3:6] = np.random.default_rng(0).normal(0, 0.03, (3, SIZE))
+    assert not run(audio, tune)
+    assert run(audio, noisy)[0][0] == "whistle_retry"
+    assert not vad.frames and audio.serial is None
+    for method in ("queued", "read", "cancel", "quiet"):
+        assert not run(audio, tune)
+        events = run(audio, silence)
+        assert len(events) == 1 and events[0][0] == "whistle"
+        if method == "queued":
+            audio.discarded(noisy[3])
+        elif method == "read":
+            assert not run(audio, noisy[3:4], events[0][1])
+        elif method == "cancel":
+            audio.cancel()
+        assert audio.arm(42, 5000, True) is (method == "quiet")
+        assert not vad.frames
+    assert run(audio, [np.ones(SIZE)]) == [("onset", 32, 42)]
+    assert len(vad.frames) == 1
+
+
+def test_worker_acknowledges_only_after_discarding_the_idle_queue(monkeypatch):
+    vad = Score()
+    audio = SpeechInput(Endpoint(vad), pytest.fail, ACTIVE)
+    mic = Microphone(np.r_[np.ones(SIZE), np.zeros(SIZE)], 16000)
+    monkeypatch.setitem(sys.modules, "sounddevice", mic)
+    commands = [(8, workers.now_ms() + 2000)]
+    mic.poll = lambda: bool(commands) or not mic.data
+    mic.recv = lambda: commands.pop() if commands else "stop"
+    mic.read_available = SIZE
+    workers.stream_microphone(mic, "default", audio)
+    assert ("armed", 8) in mic.events
+    assert len(vad.frames) == 1 and not vad.frames[0].any()

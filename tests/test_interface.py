@@ -552,3 +552,41 @@ def test_quiet_practice_keeps_voice_off_and_explicitly_applies_a_range(
     assert desk.prefs.router.settings.whistle.low_hz == 500
     assert desk.prefs.router.settings.whistle.high_hz == 3600
     assert desk.prefs.config.select("base")[0].settings.whistle.low_hz == 1000
+
+
+def test_arming_prompt_waits_for_the_current_worker_and_ignores_stale_retries(
+    workspace, monkeypatch
+):
+    from ambient.desktop import bridge
+
+    desk = workspace
+    mock_calibration(desk)
+    desk.edit("desktop.whistle", True)
+    desk.edit("whistle.mode", "both")
+    desk.edit("whistle.patterns.arm", "up-down")
+    desk.devices.mic = "test"
+    desk.devices.mic_mode = "voice"
+    sent = []
+    monkeypatch.setattr(desk.devices, "send", lambda _, cmd: sent.append(cmd))
+    clock = bridge.now_ms() + 5
+    monkeypatch.setattr(bridge, "now_ms", lambda: clock)
+    desk.handle("whistle_retry", (clock, "up-down", None))
+    assert not sent and "quiet pause" in desk.message["text"]
+    desk.handle("whistle", (clock, "up-down", None))
+    serial, _, after_melody = sent.pop()
+    assert after_melody
+    desk.handle("armed", (serial - 1,))
+    desk.refresh_live()
+    assert desk.live["preparing"] and "Speak now" not in desk.window.property("armHint")
+    desk.handle("armed", (serial,))
+    desk.refresh_live()
+    assert not desk.live["preparing"] and "Speak now" in desk.window.property("armHint")
+    desk.cancel()
+    desk.handle("whistle", (clock, "up-down", None))
+    desk.handle("early", (serial,))
+    assert desk.session.armed
+    desk.handle("early", (desk.session.serial,))
+    assert not desk.session.armed and "quiet pause" in desk.message["text"]
+    desk.devices.mic_mode = "whistle"
+    desk.handle("whistle", (clock, "rise", None))
+    assert not desk.session.armed and "Voice is off" in desk.message["text"]

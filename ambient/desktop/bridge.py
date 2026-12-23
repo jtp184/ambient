@@ -22,6 +22,7 @@ from .workers import now_ms
 from .x11 import OverlayFocus
 
 ERRORS = (OSError, ValueError, TypeError, RuntimeError, KeyError)
+WHISTLE_AGAIN = "Try again with a quiet pause. Wait for “Speak now”."
 
 
 class Bridge(QObject):
@@ -55,6 +56,7 @@ class Bridge(QObject):
         self.rounds = {}
         self.aim = ""
         self.aim_until = self.whistle_after = 0
+        self.mic_ready = None
         self.report = {}
         self.lens_until = self.hush_until = self.ignore_until = 0
         self.mirror = self.capturing = False
@@ -289,6 +291,7 @@ class Bridge(QObject):
             "testSeconds": max(0, (self.whistles.deadline - now_ms() + 999) // 1000),
             "frame": self.images.version if self.images.preview else 0,
             "armed": session.armed,
+            "preparing": session.armed and self.mic_ready != session.serial,
             "listening": bool(session.router.speech),
             "armedByWhistle": session.router.trigger == "whistle",
             "armSeconds": max(
@@ -607,7 +610,7 @@ class Bridge(QObject):
             self.lens = None
             self.reset_gaze()
 
-    def arm(self, source):
+    def arm(self, source, *, after_melody=False):
         if self.capturing or self.practice:
             return
         if not self.devices.mic:
@@ -622,10 +625,10 @@ class Bridge(QObject):
             return
         self.whistle_after = now_ms()
         arm = self.session.arm(self.whistle_after, source)
-        self.devices.send("mic", arm)
+        self.devices.send("mic", (*arm, True) if after_melody else arm)
         self.clear_message()
 
-    def whistle(self, stamp, pattern, serial):
+    def whistle(self, stamp, pattern, serial, *, retry=False):
         now = now_ms()
         session = self.session
         if (
@@ -643,6 +646,10 @@ class Bridge(QObject):
             return
         meaning = session.whistle_meaning(pattern)
         busy = self.aim or session.armed or session.pending or session.router.speech
+        if retry:
+            if not busy and meaning == "arm" and self.devices.mic_mode == "voice":
+                self.show(Result(WHISTLE_AGAIN))
+            return
         if meaning == "cancel":
             if busy or self.lens:
                 self.cancel()
@@ -651,7 +658,10 @@ class Bridge(QObject):
         if busy or meaning == "ignore":
             return
         if meaning == "arm":
-            self.arm("whistle")
+            if self.devices.mic_mode == "voice":
+                self.arm("whistle", after_melody=pattern not in ("rise", "fall"))
+            else:
+                self.show(Result("Voice is off. Start voice to speak a command."))
         elif meaning == "lens":
             self.zoom(at=stamp)
         else:
@@ -743,8 +753,16 @@ class Bridge(QObject):
             elif self.devices.hands and self.session.thumbs_up(now_ms(), stamp, label):
                 self.action("confirm")
             return
-        elif kind == "whistle":
-            self.whistle(*data)
+        elif kind in ("whistle", "whistle_retry"):
+            self.whistle(*data, retry=kind == "whistle_retry")
+            return
+        elif kind in ("armed", "early"):
+            if data[0] == self.session.serial and self.session.armed:
+                if kind == "armed":
+                    self.mic_ready = data[0]
+                else:
+                    self.session.cancel()
+                    self.show(Result(WHISTLE_AGAIN))
             return
         elif kind == "onset":
             stamp, serial = data

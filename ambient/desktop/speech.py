@@ -100,15 +100,23 @@ class SpeechInput:
         self.serial = None
         self.onset = False
         self.trailing = False
+        self.gap_floor = 0.006**2
+        self.pause_peak = 0.0
+        self.waiting_until = None
         if self.detector:
             self.detector.reset()
         if self.whistles:
             self.whistles.interrupt(gap=gap)
 
-    def arm(self, serial, deadline):
+    def arm(self, serial, deadline, after_melody=False):
+        interrupted = after_melody and (
+            self.waiting_until is None or self.noisy_pause()
+        )
         self.cancel()
         if not self.detector:
             raise ValueError("Turn on voice to speak a command.")
+        if interrupted:
+            return False
         self.serial = serial
         self.deadline = deadline
         if self.whistles:
@@ -116,16 +124,63 @@ class SpeechInput:
                 self.whistles.glides.reason in ("rise", "fall")
                 and self.whistles.glides.locked
             )
+        return True
+
+    def noisy_pause(self):
+        return self.pause_peak > max(0.004**2, 9 * self.gap_floor)
+
+    def discarded(self, frame):
+        """Check energy while the GUI accepts a melody. Keep no audio."""
+        if self.waiting_until is not None:
+            self.pause_peak = max(self.pause_peak, float(np.mean(frame**2)))
+
+    def check_pause(self, melody, frame):
+        # An utterance begun before the final pause ends could leave just
+        # its last word for the decoder. Compare block energy to the gaps
+        # between notes, without retaining samples or starting speech VAD.
+        if not melody.notes:
+            self.gap_floor = 0.006**2
+        if melody.quiet * melody.frame_ms < 64:
+            self.pause_peak = 0.0
+        elif melody.notes and not melody.reason:
+            energy = float(np.mean(frame**2))
+            if len(melody.notes) < 3:
+                self.gap_floor = min(self.gap_floor, energy)
+            else:
+                self.pause_peak = max(self.pause_peak, energy)
+
+    def listen_whistles(self, ms, frame):
+        pattern = self.whistles.push(frame)
+        if self.waiting_until is not None and ms > self.waiting_until:
+            self.waiting_until = None
+        if self.waiting_until is not None:
+            self.discarded(frame)
+        elif (
+            self.detector
+            and self.serial is None
+            and self.whistles.melody
+            and self.settings.whistle.patterns.get("arm")
+            and (pattern or not self.whistles.melody.finished)
+        ):
+            self.check_pause(self.whistles.melody, frame)
+        if not pattern:
+            return None
+        meaning = self.settings.whistle.meaning(pattern, self.settings.controls)
+        if meaning == "cancel":
+            serial = self.serial
+            self.cancel()
+            return ("whistle", ms, pattern, serial)
+        if meaning == "ignore" or self.serial is not None:
+            return None
+        if self.detector and meaning == "arm" and pattern not in ("rise", "fall"):
+            if self.noisy_pause():
+                return ("whistle_retry", ms, pattern, None)
+            self.waiting_until = ms + 300
+        return ("whistle", ms, pattern, None)
 
     def push(self, ms, frame):
-        if self.whistles and (pattern := self.whistles.push(frame)):
-            meaning = self.settings.whistle.meaning(pattern, self.settings.controls)
-            if meaning == "cancel":
-                serial = self.serial
-                self.cancel()
-                return ("whistle", ms, pattern, serial)
-            if meaning != "ignore" and self.serial is None:
-                return ("whistle", ms, pattern, None)
+        if self.whistles and (event := self.listen_whistles(ms, frame)):
+            return event
         if self.serial is None:
             return None
         serial = self.serial
