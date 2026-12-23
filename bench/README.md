@@ -134,3 +134,18 @@ To reconstruct the sample, use the [benchmark labels and available WAVs at this 
 Use `--six-notes` on `bench.melodies` or `bench.whistle_conditions --esc50 …` to exercise the longer set. For example, `python -m bench.melodies --six-notes --mode melodies --seed 18400 --count 200` makes 200 trials for each binding. The six-note mixture challenge assigns one of eight melodies to each background, with glides disabled. Use `--quick` to change the examples and the recognition timing together.
 
 For a separate group run `python -m bench.song_whistles --held --fetch` (149 MB). The [second manifest](held_songs.json) follows the same order, excludes all 64 participants above and takes seven new whistlers per song without requiring a paired hum. Neither manifest includes recordings or personal attributes.
+
+### Whistle bends
+
+Run the generated tests by themselves with `python -m bench.bends`. To reproduce the December 23 comparison, prepare the optional audio collections above and run
+
+```sh
+python -m bench.bends --count 500 --seed 18424 --examples .lab \
+    --songs .lab/whistles/mlend --esc .lab/whistles/esc50.zip --folds 3 4 5 \
+    --speech .lab/whistles/test-clean.tar.gz
+python -m bench.bends --count 0 --quick --seed 18424 --examples .lab \
+    --songs .lab/whistles/mlend --esc .lab/whistles/esc50.zip --folds 3 4 5
+python -m bench.voice_handoff .lab --gestures arch --gaps 0 96 192 256 384 --lag 1
+```
+
+The first two commands count Arch and Dip only, with no melodies assigned. Quick notes shares the half-frame pitch reader and uses a different melody boundary. Each example is shifted by 0–504 samples in steps of 8. The gap in the third command starts at the end of the generated whistle. Its 128 ms release is part of that gap. See the [results and caveats](../docs/research/whistles.md#single-breath-bends).

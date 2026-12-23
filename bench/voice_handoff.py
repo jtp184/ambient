@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -66,11 +67,11 @@ def replay(audio, whistle, speech, rate, gap_ms, lag):
             if not event:
                 continue
             if event[0] == "whistle":
-                if event[2] not in ("rise", "up-down") or armed is not None:
+                if event[2] not in ("rise", "up-down", "arch") or armed is not None:
                     return "unexpected whistle", None, None
                 pending = i + 1 + lag
                 armed = stamp + FRAME_MS * lag
-                after_melody = event[2] == "up-down"
+                after_melody = event[2] != "rise"
             elif event[0] == "onset":
                 onset = ms - start
             elif event[0] == "final":
@@ -98,13 +99,16 @@ def run(args):
         for phrase in (*PHRASES, *NEGATIVES)
     ]
     for gesture in args.gestures:
-        whistle = example(gesture, SETTINGS.whistle)
+        opts = SETTINGS
+        if gesture == "arch":
+            opts = replace(SETTINGS, whistle=replace(SETTINGS.whistle, mode="bends"))
+        whistle = example(gesture, opts.whistle)
         for rate in args.rates:
             for gap in args.gaps:
                 counts = Counter()
                 offsets = []
                 for phrase, expected, speech in fixtures:
-                    audio = SpeechInput(ep, decode, SETTINGS)
+                    audio = SpeechInput(ep, decode, opts)
                     outcome, text, onset = replay(
                         audio, whistle, speech, rate, gap, args.lag
                     )
@@ -151,7 +155,7 @@ if __name__ == "__main__":
     p.add_argument(
         "--gestures",
         nargs="+",
-        choices=("rise", "up-down"),
+        choices=("rise", "up-down", "arch"),
         default=["rise", "up-down"],
     )
     p.add_argument("--lag", type=int, default=1, choices=range(4))

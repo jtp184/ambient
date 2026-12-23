@@ -92,3 +92,26 @@ All 264 early melody starts in that matrix requested a retry. With 512 ms of spa
 ### At the desk
 
 Try one personally chosen sound, one short preset and one six-note preset. Repeat each five times, then after a break without the chart. Include ordinary conversation, music and spontaneous whistling. Count intended attempts, unheard attempts, wrong bindings, retries, time to the first usable response and effort separately. Use Preview and dummy targets. Stop if the person wants a break. No audio recording is needed.
+
+## Single-breath bends
+
+An Arch sweeps up and back. A Dip sweeps down and back. The [new recognizer](../../ambient/bends.py) waits for the return and 128 ms of release instead of deciding during the first leg. This is an opt-in alternative to glides. It reuses the pitch spectra at 16 ms intervals and can work alongside separate-note melodies. A partial melody suppresses a bend starting inside it.
+
+Engineering choices for this trial include 14–48 tonal observations, one possible missing observation, a turn in the middle half of the phrase and two sweeps of 3–10 semitones each. The first and last three observations must have median smoothed pitches within 2.5 semitones. Both legs must be smooth enough to reject steps, multiple turns and trills. No absolute key is required.
+
+On the first 800 generated mixtures per level (ESC-50 folds 1–2, seed 18423), the initial detector got 499 at +10 dB and 189 at equal RMS. Allowing the same limited rumble attenuation used for notes while **following** a bend raised those counts to 560 and 278. Half the observed frames still need a clear peak without that aid. Relaxing peak dominance in an exploratory replay also admitted interfering sounds near the edges of a whistle and reduced hits at +10 dB. We kept the original peak thresholds.
+
+Results from [the replay commands](../../bench/README.md#whistle-bends), 23 December 2026. Counts below refer to bends alone, with melodies unassigned.
+
+| Input | Result |
+| --- | --- |
+| 500 generated sweeps, seed 18424 | 492 hits, 8 misses. Median delay from the end of the signal to the triggering block was 133 ms, p95 148 ms. Device and GUI queues add delay. |
+| 500 each of shallow, short, long, stepped, double-turn, incomplete, one-way and separated sweeps | 0 bend events in 4,000 trials. |
+| Eight public examples, 64 alignments each | The reversal (498167) registered as Dip at 60 alignments. The other clips, including the joined low–high–low with a second turn, yielded no bends. These clips informed development. |
+| 64 MLEnd hums, 64 paired whistles and 56 additional whistles | 0 clips with bends. The original glides often matched these songs. This collection has been inspected before. |
+| ESC-50 folds 3–5, unmodified | 0 bend events in 1,200 five-second clips. |
+| Separate mixtures, seed 18424, same folds, +10 dB | 863/1,200 correct with standard timing and 817 with quick notes. The remainder were misses. |
+| Same mixtures at equal RMS | 416 correct, 782 misses and 2 outside the timing window with standard timing. Quick notes yielded 388 correct, 810 misses and 2 timing errors. Neither level produced the opposite bend or multiple bends. |
+| LibriSpeech test-clean, standard timing | 0 bends in 2,620 read-speech recordings. |
+
+In the generated Arch-to-speech handoff with Piper, one block of GUI delay and 192–384 ms gaps, 10 of 11 commands parsed correctly and 10 of 11 negatives were ignored at each tested device rate. “Scroll up” could decode as “Grow up”. “Type of material” matches the typing grammar. It requires permission and explicit confirmation. Speaking through the release usually caused a retry or missed activation. Wait for **Speak now**. None of these replays tested a physical microphone, a live user, downstream speech actions or resistance to audio playback in the room.
