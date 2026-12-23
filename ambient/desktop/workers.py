@@ -253,6 +253,12 @@ def microphones(pipe):
 def mic(pipe, root, settings, mode, deadline=0):
     from .speech import SpeechInput, endpoint, recognizer
 
+    if mode == "notes":
+        from .dictation import dictate
+
+        require_models(root, "voice")
+        dictate(pipe, root, settings, deadline)
+        return
     if mode == "practice":
         from .whistles import TEST_MS, Coach
 
@@ -261,7 +267,11 @@ def mic(pipe, root, settings, mode, deadline=0):
         audio = Coach(settings.whistle)
     elif mode == "voice":
         require_models(root, "voice")
-        audio = SpeechInput(endpoint(root), recognizer(root), settings)
+        audio = SpeechInput(
+            endpoint(root, pause_ms=settings.timing.command_pause_ms),
+            recognizer(root),
+            settings,
+        )
     elif mode == "whistle":
         audio = SpeechInput(None, None, settings)
         if not audio.whistles:
@@ -271,12 +281,7 @@ def mic(pipe, root, settings, mode, deadline=0):
     stream_microphone(pipe, settings.desktop.microphone, audio, deadline)
 
 
-def stream_microphone(pipe, chosen, audio, deadline=0):
-    import numpy as np
-    import sounddevice as sd
-
-    from .speech import AudioFrames
-
+def input_stream(sd, chosen):
     device = None
     if chosen != "default":
         matches = [
@@ -287,20 +292,31 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
         if len(matches) != 1:
             raise ValueError("Choose a connected, unique microphone in Settings.")
         device = matches[0]
+    info = sd.query_devices(device, "input")
+    rate = int(info["default_samplerate"])
+    block = round(rate * 0.032)
+    stream = sd.InputStream(
+        device=device,
+        channels=1,
+        samplerate=rate,
+        dtype="float32",
+        blocksize=block,
+        latency="low",
+    )
+    return stream, info["name"], rate, block
+
+
+def stream_microphone(pipe, chosen, audio, deadline=0):
+    import numpy as np
+    import sounddevice as sd
+
+    from .speech import AudioFrames
+
     try:
-        info = sd.query_devices(device, "input")
-        rate = int(info["default_samplerate"])
+        source, name, rate, block = input_stream(sd, chosen)
         frames = AudioFrames(rate)
-        block = round(rate * 0.032)
-        with sd.InputStream(
-            device=device,
-            channels=1,
-            samplerate=rate,
-            dtype="float32",
-            blocksize=block,
-            latency="low",
-        ) as stream:
-            pipe.send(("microphone", info["name"]))
+        with source as stream:
+            pipe.send(("microphone", name))
             last_meter = 0
             previous = None
             suspended = False

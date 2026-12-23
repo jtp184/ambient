@@ -35,7 +35,7 @@ def recognizer(directory, kind="base"):
     return decode
 
 
-def endpoint(directory, preroll=15):
+def detector(directory):
     import onnxruntime as ort
 
     opts = ort.SessionOptions()
@@ -43,7 +43,13 @@ def endpoint(directory, preroll=15):
     session = ort.InferenceSession(
         str(directory / "vad.onnx"), opts, providers=["CPUExecutionProvider"]
     )
-    return Endpoint(Silero(session), preroll=preroll)
+    return Silero(session)
+
+
+def endpoint(directory, preroll=15, *, pause_ms=320):
+    return Endpoint(
+        detector(directory), preroll=preroll, quiet=round(pause_ms / FRAME_MS)
+    )
 
 
 class AudioFrames:

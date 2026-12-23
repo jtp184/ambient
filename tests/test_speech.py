@@ -480,3 +480,78 @@ def test_playback_drains_and_isolates_mic_then_requires_fresh_audio(monkeypatch)
     assert ("early", 5) in mic.events and not score.frames
     assert [e[2] for e in mic.events if e[0] == "whistle"] == ["up-down"]
     assert not commands
+
+
+@pytest.mark.parametrize("rate", (16000, 44100, 48000))
+def test_draft_transcribes_commands_as_words_and_closes_before_last_result(
+    monkeypatch, rate
+):
+    from ambient.desktop import dictation
+
+    block = round(rate * 0.032)
+    samples = np.concatenate([np.ones(block * 8), np.zeros(block * 30)]).astype("f")
+    mic = Microphone(samples, rate)
+
+    class Energy(Score):
+        def __call__(self, frame):
+            return float(np.mean(frame) > 0.3)
+
+    monkeypatch.setitem(sys.modules, "sounddevice", mic)
+    monkeypatch.setattr(workers, "require_models", lambda *args: None)
+    monkeypatch.setattr(dictation, "detector", lambda _: Energy())
+    monkeypatch.setattr(
+        dictation, "recognizer", lambda _: lambda audio: "close  confirm  type hello"
+    )
+    monkeypatch.setattr(dictation, "now_ms", lambda: 1000)
+    workers.mic(mic, None, ACTIVE, "notes", 16000)
+    assert mic.closed
+    assert [e for e in mic.events if e[0] != "level"] == [
+        ("microphone", "generated input"),
+        ("notes_decoding",),
+        ("note", "close confirm type hello", False),
+        ("notes_done",),
+    ]
+
+
+def test_draft_timeout_finish_cancel_and_continuous_phrases(monkeypatch):
+    from ambient.desktop import dictation
+
+    class Scheduled(Microphone):
+        def recv(self):
+            return command
+
+    monkeypatch.setattr(dictation, "detector", lambda _: Score())
+    monkeypatch.setattr(dictation, "recognizer", lambda _: lambda audio: "words")
+    monkeypatch.setattr(dictation, "now_ms", lambda: 1000)
+    settings = Settings.read({"notes": {"continuous": True, "note_pause_ms": 256}})
+    samples = np.repeat([1.0] * 5 + [0.0] * 10 + [1.0] * 5, SIZE)
+    for command, count in (("finish", 2), ("stop", 1)):
+        mic = Scheduled(samples, 16000)
+        monkeypatch.setitem(sys.modules, "sounddevice", mic)
+        dictation.dictate(mic, None, settings, 61000)
+        assert mic.closed
+        if command == "stop":
+            assert ("notes_done",) not in mic.events
+        received = sum(e[0] == "note" for e in mic.events)
+        # Stop drops the partial phrase and any undelivered results.
+        assert received == count if command == "finish" else received <= 1
+    for expiry in [0, 1000, 61001]:
+        with pytest.raises(ValueError, match="timed out"):
+            dictation.dictate(mic, None, settings, expiry)
+
+
+def test_draft_bounds_silence_impulses_and_long_speech():
+    from ambient.desktop.dictation import Phrases
+
+    notes = Phrases(Score(), ACTIVE.notes)
+    silence = np.zeros(SIZE, dtype="f")
+    voiced = np.ones(SIZE, dtype="f")
+    for frame in [silence] * 100 + [voiced] * 3 + [silence] * 30:
+        assert notes.push(frame) is None
+    for frame in [voiced] * 312:
+        if result := notes.push(frame):
+            break
+    assert result[1] and len(result[0]) == 312 * SIZE
+    assert not notes.flush()
+    with pytest.raises(ValueError, match="interrupted"):
+        notes.push(np.full(SIZE, np.nan))

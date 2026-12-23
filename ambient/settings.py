@@ -30,6 +30,7 @@ class Gaze:
 class Timing:
     arm_ms: int = 2000
     speech_ms: int = 5000
+    command_pause_ms: int = 320
     confirm_ms: int = 3000
     approval_ms: int = 10000
     quiet_ms: int = 1500
@@ -60,6 +61,14 @@ class Feedback:
     speaker: int = 21
     speed: int = 100
     volume: int = 65
+
+
+@dataclass(frozen=True)
+class Notes:
+    continuous: bool = False
+    break_lines: bool = False
+    note_pause_ms: int = 576
+    duration_s: int = 60
 
 
 @dataclass(frozen=True)
@@ -164,6 +173,9 @@ CHOICES = {
     "confirm_actions": ACTIONS,
 }
 LIMITS = {
+    "command_pause_ms": (160, 960),
+    "note_pause_ms": (256, 1280),
+    "duration_s": (15, 120),
     "speaker": (0, 903),
     "speed": (75, 150),
     "volume": (1, 100),
@@ -235,6 +247,7 @@ class Settings:
     timing: Timing = Timing()
     controls: Controls = Controls()
     feedback: Feedback = Feedback()
+    notes: Notes = Notes()
     desktop: Desktop = Desktop()
     appearance: Appearance = Appearance()
     whistle: Whistle = Whistle()

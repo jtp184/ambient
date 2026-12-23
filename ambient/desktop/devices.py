@@ -51,12 +51,19 @@ class Devices:
     def testing(self):
         return self.mic_mode == "practice"
 
+    @property
+    def dictating(self):
+        return self.mic_mode == "notes"
+
     def start_mic(self, settings, mode="voice", deadline=0):
         if "mic" in self.active:
             raise ValueError("Turn off the microphone before switching inputs.")
         if mode == "practice":
             if self.camera or "camera" in self.active or not deadline:
                 raise ValueError("Stop the camera before whistle practice.")
+        elif mode == "notes":
+            if not deadline:
+                raise ValueError("Dictation needs a time limit.")
         elif not self.camera:
             raise ValueError("Start your camera first.")
         if mode == "whistle" and not (

@@ -113,6 +113,7 @@ class Config:
                         "require_window",
                         "gaze",
                         "feedback",
+                        "notes",
                         "vocabulary",
                         "timing",
                         "controls",
