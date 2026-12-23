@@ -77,3 +77,30 @@ Recommendation: Piper for confirmations and short replies, Kokoro optional for l
 - [TTS speed benchmark (Mac CPU)](https://5uck1ess.github.io/tts-bench/mac-default/speed.html)
 - [Piper vs Kokoro](https://www.codesota.com/text-to-speech/piper-vs-kokoro)
 - [Picovoice TTS benchmark](https://picovoice.ai/docs/benchmark/tts/)
+
+## Short replies and reading aloud
+
+Ambient uses eSpeak NG for English pronunciation. For a quick system voice
+it can produce the waveform itself. For neural reading, the optional
+[sherpa-onnx conversion](https://k2-fsa.github.io/sherpa/onnx/tts/all/English/vits-piper-en_US-libritts_r-medium.html)
+of [Piper LibriTTS-R medium](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/libritts_r/medium/MODEL_CARD)
+provides 904 speaker IDs at 22.05 kHz. The app fetches the int8 release
+and verifies the model and token table individually. It uses the
+[external phoneme interface for sherpa-onnx 2.0.4](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/python-api-examples/test-offline-tts-piper-phonemize.py).
+The older example relying on the bundled eSpeak data produced empty
+audio in this version.
+
+Run this after getting the voice and speech groups. It opens no audio device.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python -m bench.replies --speakers 0 1 2 3 12 21 33 77 100 223 343 444 577 654 787 826 903
+```
+
+One CPU run loaded the model in 1.10 s. Rendering took 0.19–0.21 s per
+second of output. The mean for two short prompts ranged from 173 to 244 ms
+by speaker versus 8 ms for the system voice. This excludes process startup,
+audio device latency and room acoustics. Moonshine Base transcribed all
+five rendered lines exactly after case and punctuation normalization for
+IDs 21, 77, 100, 223 and 826. The other sampled IDs scored two to four.
+This is a small preset selection experiment on clean synthetic English.
+Generation can vary and a human listening test is still needed.

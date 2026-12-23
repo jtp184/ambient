@@ -21,7 +21,7 @@ class Devices:
     def scan(self):
         self.cameras = workers.cameras()
         self.models = {}
-        for group in ("gaze", "voice", "hands"):
+        for group in ("gaze", "voice", "hands", "speech"):
             status = models.verify(self.root, models.GROUPS[group]).values()
             self.models[group] = (
                 "mismatch"

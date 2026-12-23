@@ -56,6 +56,10 @@ class Controls:
 class Feedback:
     voice: str = "silent"
     target: str = "os"
+    engine: str = "system"
+    speaker: int = 21
+    speed: int = 100
+    volume: int = 65
 
 
 @dataclass(frozen=True)
@@ -151,6 +155,7 @@ CHOICES = {
     "rising": ("arm", "cancel", "ignore"),
     "falling": ("arm", "cancel", "ignore"),
     "voice": ("silent", "verbal"),
+    "engine": ("system", "neural"),
     "target": ("os", "agent"),
     "triggers": Controls.triggers,
     "approval_triggers": Controls.triggers,
@@ -159,6 +164,9 @@ CHOICES = {
     "confirm_actions": ACTIONS,
 }
 LIMITS = {
+    "speaker": (0, 903),
+    "speed": (75, 150),
+    "volume": (1, 100),
     "low_hz": (500, 4500),
     "high_hz": (1000, 5000),
     "pause_ms": (256, 800),

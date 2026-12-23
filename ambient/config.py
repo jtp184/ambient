@@ -28,6 +28,9 @@ cues = false
 triggers = ["hotkey"]
 gestures = false
 
+[profiles.quiet.feedback]
+voice = "silent"
+
 [profiles.careful.controls]
 confirm_actions = ["focus", "move", "point", "workspace", "scroll", "play", "pause"]
 """

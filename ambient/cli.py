@@ -47,7 +47,10 @@ def main():
         "operation", choices=("check", "get", "path"), default="check", nargs="?"
     )
     models.add_argument(
-        "group", choices=("gaze", "voice", "hands", "all"), default="gaze", nargs="?"
+        "group",
+        choices=("gaze", "voice", "hands", "speech", "all"),
+        default="gaze",
+        nargs="?",
     )
     models.add_argument("--directory", type=Path, help="override AMBIENT_MODELS")
     commands.add_parser("doctor", help="list available device hints")

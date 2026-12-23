@@ -10,7 +10,13 @@ from pathlib import Path
 
 FILES = json.loads(Path(__file__).with_name("assets.json").read_text())
 ASR = {key for key in FILES if key.startswith("sherpa-")}
-GROUPS = {"gaze": {"face.task"}, "voice": ASR | {"vad.onnx"}, "hands": {"gesture.task"}}
+SPEECH_MODEL = "vits-piper-en_US-libritts_r-medium-int8"
+GROUPS = {
+    "gaze": {"face.task"},
+    "voice": ASR | {"vad.onnx"},
+    "hands": {"gesture.task"},
+    "speech": {key for key in FILES if key.startswith(SPEECH_MODEL + "/")},
+}
 GROUPS["all"] = set.union(*GROUPS.values())
 
 
