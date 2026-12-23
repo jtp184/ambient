@@ -78,6 +78,7 @@ bindsym $mod+f exec --no-startup-id ambient control focus
 bindsym $mod+space exec --no-startup-id ambient control arm
 bindsym --release $mod+Return exec --no-startup-id ambient control confirm
 bindsym $mod+Escape exec --no-startup-id ambient control cancel
+bindsym $mod+m exec --no-startup-id ambient control mic-off
 bindsym $mod+p exec --no-startup-id ambient control stop
 ```
 

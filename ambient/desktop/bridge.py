@@ -650,6 +650,9 @@ class Bridge(QObject):
             if not busy and meaning == "arm" and self.devices.mic_mode == "voice":
                 self.show(Result(WHISTLE_AGAIN))
             return
+        if meaning == "mic_off":
+            self.operate("mic-off")
+            return
         if meaning == "cancel":
             if busy or self.lens:
                 self.cancel()
@@ -828,6 +831,16 @@ class Bridge(QObject):
             self.error(exc)
 
     def operate(self, action):
+        if action == "mic-off":
+            if self.devices.testing:
+                self.whistles.finish()
+            elif self.devices.mic or "mic" in self.devices.active:
+                self.cancel()
+                self.devices.stop("mic")
+                self.show(Result("Microphone off"))
+                self.stateChanged.emit()
+                self.refresh_live()
+            return
         if self.settings_error and action not in (
             "show",
             "stop",
@@ -894,19 +907,18 @@ class Bridge(QObject):
                 self.model = self.map_path = None
                 self.devices.start_camera(self.prefs.router)
         elif action in ("mic", "whistle-mic"):
-            self.cancel()
             if "mic" in self.devices.active:
-                self.devices.stop("mic")
-                self.clear_message()
-            else:
-                if self.speaker.state() != QProcess.ProcessState.NotRunning:
-                    raise ValueError("Let playback finish before starting the mic.")
-                if action == "whistle-mic" and not self.tracker:
-                    raise ValueError("Calibrate your gaze before using live whistles.")
-                self.devices.start_mic(
-                    self.prefs.router.settings,
-                    "whistle" if action == "whistle-mic" else "voice",
-                )
+                self.operate("mic-off")
+                return
+            self.cancel()
+            if self.speaker.state() != QProcess.ProcessState.NotRunning:
+                raise ValueError("Let playback finish before starting the mic.")
+            if action == "whistle-mic" and not self.tracker:
+                raise ValueError("Calibrate your gaze before using live whistles.")
+            self.devices.start_mic(
+                self.prefs.router.settings,
+                "whistle" if action == "whistle-mic" else "voice",
+            )
         elif action == "mirror":
             self.set_mirror(not self.mirror)
         elif action in ("calibrate", "detailed", "recenter", "check"):

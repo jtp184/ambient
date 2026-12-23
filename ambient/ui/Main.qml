@@ -279,7 +279,7 @@ ApplicationWindow {
                 text: root.prefs.mic === "starting" ? "Starting mic…" :
                       root.testing ? "Mic test · " + root.live.testSeconds + "s" :
                       root.whistlesOnly ? "Whistles only" : root.voice ? "Mic on" : "Mic off"
-                help: root.prefs.mic !== "off" ? "Stop microphone" : "Set up voice commands"
+                help: root.prefs.mic !== "off" ? "Stop microphone   ·   " + root.shortKey("mic-off") : "Set up voice commands"
                 onClicked: root.voiceAction()
             }
             Row {

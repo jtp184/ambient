@@ -166,7 +166,7 @@ class SpeechInput:
         if not pattern:
             return None
         meaning = self.settings.whistle.meaning(pattern, self.settings.controls)
-        if meaning == "cancel":
+        if meaning in ("cancel", "mic_off"):
             serial = self.serial
             self.cancel()
             return ("whistle", ms, pattern, serial)

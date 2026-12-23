@@ -590,3 +590,37 @@ def test_arming_prompt_waits_for_the_current_worker_and_ignores_stale_retries(
     desk.devices.mic_mode = "whistle"
     desk.handle("whistle", (clock, "rise", None))
     assert not desk.session.armed and "Voice is off" in desk.message["text"]
+
+
+def test_turning_off_the_mic_by_key_or_melody_keeps_gaze_and_never_reopens_it(
+    workspace, monkeypatch
+):
+    from ambient.desktop import bridge
+    from ambient.desktop.controls import ACTIONS, KEYS
+
+    assert "mic-off" in ACTIONS and KEYS["m"] == "mic-off" and "mic" not in ACTIONS
+    desk = workspace
+    mock_calibration(desk)
+    camera = desk.devices.camera
+    desk.edit("desktop.whistle", True)
+    desk.edit("whistle.mode", "both")
+    desk.edit("whistle.patterns.mic_off", "up-down")
+    monkeypatch.setattr(
+        desk.devices, "start_mic", lambda *_: pytest.fail("opened a mic")
+    )
+    for method in ("shortcut", "tune"):
+        desk.devices.mic = "test"
+        desk.devices.mic_mode = "voice"
+        desk.session.enabled = True
+        desk.arm("hotkey")
+        assert desk.session.armed
+        if method == "shortcut":
+            desk.shortcut(KEYS["m"])
+        else:
+            desk.handle("whistle", (bridge.now_ms(), "up-down", desk.session.serial))
+        status = desk.control("mic-off")
+        assert (
+            not status["microphone"] and not status["armed"] and not status["listening"]
+        )
+        assert status["control"] and desk.devices.camera == camera and desk.tracker
+        assert status["mic_mode"] == ""

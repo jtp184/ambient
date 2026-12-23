@@ -15,6 +15,7 @@ COMMANDS = {
     "point": "Move pointer",
     "focus": "Focus window",
     "display": "Focus display",
+    "mic_off": "Turn off mic",
     "scroll_up": "Scroll up",
     "scroll_down": "Scroll down",
     "pause": "Pause media",

@@ -16,6 +16,7 @@ ACTIONS = (
     "display",
     "confirm",
     "cancel",
+    "mic-off",
     "stop",
 )
 KEYS = {
@@ -26,6 +27,7 @@ KEYS = {
     "d": "display",
     "Return": "confirm",
     "Escape": "cancel",
+    "m": "mic-off",
     "p": "stop",
 }
 

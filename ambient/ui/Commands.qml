@@ -16,6 +16,7 @@ ColumnLayout {
         ["arm", "Speak once", "Start one command with the microphone on.", "mic"],
         ["confirm", "Confirm", "Look at the original target and confirm before time runs out.", "check"],
         ["cancel", "Cancel", "Dismiss a command or close the lens.", "close"],
+        ["mic-off", "Turn off mic", "Stop voice and whistles. Keep gaze tracking on.", "mic"],
         ["stop", "Stop all", "Turn off the camera and microphone. Return to Preview.", "stop"]
     ]
     readonly property var labels: prefs.screens.map(s => s.label)

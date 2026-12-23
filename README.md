@@ -60,6 +60,7 @@ For a one-key alternative, choose **Point**, **Precision lens** or **Focus windo
 | Ctrl+Alt+F / D | Focus the window / display under your gaze |
 | Ctrl+Alt+Space | Arm one voice command with the microphone on |
 | Ctrl+Alt+Enter / Esc | Confirm / cancel |
+| Ctrl+Alt+M | Turn off the microphone and keep gaze tracking on |
 | Ctrl+Alt+P | Stop camera and microphone |
 
 In the lens, look at the enlarged target, wait for the ring to settle and press **G** to point. Use **Z** for another zoom, **F** to focus or **Esc** to leave. The lens freezes one crop in memory and closes after ten seconds of inactivity.
