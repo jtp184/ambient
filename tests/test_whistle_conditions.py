@@ -57,3 +57,19 @@ def test_audio_handoff_discards_idle_blocks_and_reports_onset_from_signal(
     kind, text, onset = replay(audio, tone, speech, rate, 640, 1)
     assert kind == "final" and text == "point here"
     assert 0 <= onset <= 64
+
+
+def test_song_counts_distinct_clips_and_multiple_events_separately():
+    from ambient.desktop.whistles import example
+    from ambient.settings import Whistle
+    from bench.song_whistles import FILES, PAIRS, summarize
+
+    assert len(PAIRS) == 64 and len(FILES) == 128
+    assert all(len(pair) == 2 for pair in PAIRS)
+    options = Whistle(mode="both")
+    signal = example("up-down", options)
+    clip = np.r_[signal, np.zeros(16000), signal]
+    seconds, counts = summarize([clip, np.zeros(16000)], {"both": options})
+    assert seconds == pytest.approx(2 + len(signal) / 8000)
+    assert counts["both"]["any pattern"] == counts["both"]["starter melodies"] == 1
+    assert counts["both"]["glides"] == 0 and counts["both"]["up-down"] == 2

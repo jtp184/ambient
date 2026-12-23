@@ -124,3 +124,9 @@ python -m bench.voice_handoff .lab --espeak --gaps 0 128 256 384 512 --lag 2
 ```
 
 `--lag` controls how many 32 ms device reads pass before the arm reaches the worker. Gaps run from the end of the example to the start of the synthesized clip, which can include initial silence. The onset measure is the time from the first 10 ms speech bin over 5% of peak RMS to the detector's onset block end. It only includes attempts that reached onset. Check the transcripts for unintended parses, particularly when speech starts during the closing pause. Counts exclude target checks, action permissions and confirmation.
+
+### Accidental shortcuts during songs
+
+Run `python -m bench.song_whistles --fetch` once to get 128 WAVs (312 MB) from [Queen Mary University of London’s MLEnd Hums and Whistles](https://mlenddatasets.github.io/hums_whistles/). Drop `--fetch` for local replays. The [pair manifest](song_pairs.json) lists file names, sizes and SHA-256 digests only. Each row pairs one hum with one whistle by the same participant for the same song. No demographic files are needed.
+
+To reconstruct the sample, use the [benchmark labels and available WAVs at this revision](https://github.com/MLEndDatasets/HumsAndWhistles/tree/96d9a5a4ea06fb722518757428e43fc7637f5f92). For each song in lexical order, take the first available take for each interpretation in CSV order. Sort participants by SHA-256 of the UTF-8 string `184:{Song}:{Interpreter}` in ascending byte order. Take the first eight with both interpretations, skipping participants already selected for another song. The replay mixes channels to mono and resamples to 16 kHz. It counts clips with any detected pattern, at least one glide or a starter melody separately from the number of individual events. These people were performing music. A matching shape is a potential accidental command.
