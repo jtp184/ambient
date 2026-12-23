@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 from PySide6.QtCore import Property, QObject, QProcess, Signal, Slot
 
-from ..melody import COMMANDS, STARTERS
+from ..melody import COMMANDS, SIX_NOTES, STARTERS, caution
 from .session import Result
 from .whistles import TEST_MS, demonstrate, example, example_wav
 from .workers import now_ms
@@ -29,6 +29,7 @@ class WhistleControls(QObject):
             "falling": settings.controls.falling,
             "commands": [{"id": k, "name": v} for k, v in COMMANDS.items()],
             "starters": STARTERS,
+            "sixNotes": SIX_NOTES,
             "player": bool(self.player),
             "seconds": TEST_MS // 1000,
         }
@@ -121,10 +122,16 @@ class WhistleControls(QObject):
             return False
         return self.save_patterns({action: pattern})
 
-    @Slot()
-    def starters(self):
+    @Slot(str, str, result=str)
+    def warning(self, pattern, action):
+        return caution(
+            pattern, action, self.desk.prefs.router.settings.whistle.patterns
+        )
+
+    @Slot(bool)
+    def starters(self, six_notes):
         if not any(self.desk.prefs.router.settings.whistle.patterns.values()):
-            self.save_patterns(STARTERS)
+            self.save_patterns(SIX_NOTES if six_notes else STARTERS)
 
     @Slot()
     def applyRange(self):

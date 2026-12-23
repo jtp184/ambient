@@ -624,3 +624,36 @@ def test_turning_off_the_mic_by_key_or_melody_keeps_gaze_and_never_reopens_it(
         )
         assert status["control"] and desk.devices.camera == camera and desk.tracker
         assert status["mic_mode"] == ""
+
+
+def test_six_note_collection_is_opt_in_and_preserves_custom_assignments(workspace):
+    from PySide6.QtCore import Qt
+
+    from ambient.melody import SIX_NOTES
+
+    desk = workspace
+    window = desk.window
+    click_control(desk, "navCommands")
+    click_control(desk, "tabWhistles")
+    click_control(desk, "toMelodies")
+    selector = item(window, "melodySet")
+    selector.forceActiveFocus(Qt.TabFocusReason)
+    QTest.keyClick(window, Qt.Key_Down)
+    QTest.qWait(40)
+    assert selector.property("currentText") == "Six notes"
+    assert not desk.prefs.router.settings.whistle.patterns
+    item(window, "addStarters").click()
+    QTest.qWait(40)
+    assert desk.prefs.router.settings.whistle.patterns == SIX_NOTES
+    assert not desk.prefs.router.settings.desktop.whistle
+    assert selector.property("currentText") == "Assigned (8)"
+    item(window, "loadMelody-lens").click()
+    QTest.qWait(50)
+    assert (
+        item(window, "melodyDraft").property("text") == "Up · Up · Same · Down · Down"
+    )
+    desk.whistles.starters(False)
+    assert desk.prefs.router.settings.whistle.patterns == SIX_NOTES
+    item(window, "removeMelody-lens").click()
+    assert not desk.prefs.router.settings.whistle.patterns.get("lens")
+    assert desk.prefs.router.settings.whistle.patterns["arm"] == SIX_NOTES["arm"]

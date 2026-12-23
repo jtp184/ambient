@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from ambient.desktop.whistles import example
-from ambient.melody import STARTERS
+from ambient.melody import SIX_NOTES, STARTERS
 from ambient.settings import Whistle
 from ambient.whistle import Whistles
 from bench.whistle_trials import background, detect
@@ -85,13 +85,11 @@ def score(events, key, choices, start, end):
     return "unassigned"
 
 
-def mixtures(path, folds, levels, quick, factory=Whistles):
+def mixtures(path, folds, levels, quick, factory=Whistles, *, six_notes=False):
     """One cyclically assigned example per environmental clip at each level."""
-    options = Whistle(mode="both", quick_notes=quick)
-    phrases = {
-        pattern: example(pattern, options)
-        for pattern in ("rise", "fall", *STARTERS.values())
-    }
+    options = Whistle(mode="melodies" if six_notes else "both", quick_notes=quick)
+    patterns = SIX_NOTES.values() if six_notes else ("rise", "fall", *STARTERS.values())
+    phrases = {pattern: example(pattern, options) for pattern in patterns}
     choices = list(phrases)
     rng = np.random.default_rng(184)
     counts = {db: Counter() for db in levels}
@@ -133,10 +131,17 @@ if __name__ == "__main__":
         "--levels", type=int, nargs="+", choices=range(-20, 41), default=[20, 10, 0]
     )
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument(
+        "--six-notes",
+        action="store_true",
+        help="Mix eight six-note melodies with glides off",
+    )
     args = parser.parse_args()
     if not (args.speech or args.esc50):
         parser.error("Choose --speech or --esc50")
     if args.speech:
         negatives(args.speech)
     if args.esc50:
-        mixtures(args.esc50, args.folds, args.levels, args.quick)
+        mixtures(
+            args.esc50, args.folds, args.levels, args.quick, six_notes=args.six_notes
+        )

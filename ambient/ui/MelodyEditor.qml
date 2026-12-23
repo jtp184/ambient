@@ -10,7 +10,10 @@ Section {
     readonly property var commands: options.commands
     readonly property var bindings: commands.filter(c => options.patterns[c.id])
     readonly property bool empty: !bindings.length
-    readonly property var rows: empty ? commands.filter(c => options.starters[c.id]) : bindings
+    property int collection: -1
+    readonly property int shown: collection < 0 ? (empty ? 1 : 0) : collection
+    readonly property var chart: shown === 1 ? options.starters : shown === 2 ? options.sixNotes : options.patterns
+    readonly property var rows: commands.filter(c => chart[c.id])
     property string commandId: "point"
     readonly property var selected: commands.find(c => c.id === commandId) || commands[0]
     readonly property string existing: options.patterns[selected.id] || ""
@@ -18,6 +21,8 @@ Section {
     readonly property string pattern: steps.join("-")
     readonly property bool valid: steps.length >= 2 && steps.some(step => step !== "same")
     readonly property var conflict: pattern && bindings.find(c => c.id !== selected.id && options.patterns[c.id] === pattern)
+    readonly property string warning: valid && !conflict && bindings.length && existing !== pattern ?
+        desk.whistles.warning(pattern, selected.id) : ""
     readonly property string issue: {
         if (conflict) return "Already assigned to " + conflict.name + ". Choose a different melody."
         if (!steps.length) return "Start on any note. Add 2–6 steps for the following notes."
@@ -37,6 +42,7 @@ Section {
     onPrefsChanged: {
         if (prefs.profile !== profile) {
             steps = []
+            collection = -1
             profile = prefs.profile
         }
     }
@@ -99,6 +105,11 @@ Section {
             }
         }
     }
+    Copy {
+        objectName: "melodyWarning"
+        Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13
+        visible: !!root.warning; text: root.warning; color: S.amber
+    }
     RowLayout {
         Layout.fillWidth: true; spacing: 12
         Picker {
@@ -114,7 +125,10 @@ Section {
             text: root.existing ? "Replace" : "Assign"
             primary: true
             enabled: root.valid && !root.conflict && root.pattern !== root.existing
-            onClicked: if (desk.whistles.bind(root.selected.id, root.pattern)) root.steps = []
+            onClicked: if (desk.whistles.bind(root.selected.id, root.pattern)) {
+                root.steps = []
+                root.collection = -1
+            }
         }
         ActionButton {
             objectName: "rehearseTune"; text: "Practice"; small: true
@@ -130,33 +144,48 @@ Section {
     Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
     RowLayout {
         Layout.fillWidth: true
-        Copy {
-            Layout.fillWidth: true; strong: true; wrapMode: Text.Wrap
-            text: root.empty ? "Suggested melodies" : "Assigned in " + S.label(root.prefs.profile)
+        Picker {
+            objectName: "melodySet"
+            Accessible.name: "Browse melody shortcuts"
+            model: ["Assigned (" + root.bindings.length + ")", "Short tunes", "Six notes"]
+            currentIndex: root.shown
+            onActivated: i => root.collection = i
         }
+        Item { Layout.fillWidth: true }
         ActionButton {
             objectName: "addStarters"
-            visible: root.empty; glyph: "plus"; text: "Add all six"; small: true
-            onClicked: desk.whistles.starters()
+            visible: root.empty && root.shown !== 0; glyph: "plus"
+            text: "Assign all " + root.rows.length; small: true
+            onClicked: {
+                desk.whistles.starters(root.shown === 2)
+                root.collection = -1
+            }
         }
+    }
+    Copy {
+        Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub
+        text: root.shown === 2 ? "Each tune has six notes. One missed or changed note can’t match another tune in this set. Try Melodies only if you whistle songs often." :
+              root.shown === 1 ? "Start with three or four notes. Choose Try to edit or practice a tune before assigning it." :
+              root.empty ? "Choose Short tunes or Six notes to explore some ideas." : "Assigned in " + S.label(root.prefs.profile)
     }
     Repeater {
         model: root.rows
         RowLayout {
             required property var modelData
-            readonly property string tune: (root.empty ? root.options.starters : root.options.patterns)[modelData.id]
+            readonly property string tune: root.chart[modelData.id] || ""
             Layout.fillWidth: true; spacing: 12
             TuneLine { pattern: tune || ""; Layout.preferredWidth: 76 }
             Copy { Layout.fillWidth: true; text: S.tune(tune); strong: true; color: S.accent; wrapMode: Text.Wrap }
             Copy { Layout.preferredWidth: 125; wrapMode: Text.Wrap; color: S.sub; text: modelData.name }
             ActionButton {
-                small: true; text: root.empty ? "Try" : "Edit"
+                objectName: "loadMelody-" + modelData.id
+                small: true; text: root.shown === 0 ? "Edit" : "Try"
                 help: "Load " + modelData.name + " into the editor"
                 onClicked: root.load(tune, modelData.id)
             }
             ActionButton {
                 objectName: "removeMelody-" + modelData.id
-                visible: !root.empty
+                visible: root.shown === 0
                 glyph: "close"; small: true; quiet: true
                 help: "Remove melody for " + modelData.name
                 onClicked: desk.whistles.bind(modelData.id, "")

@@ -32,6 +32,40 @@ STARTERS = {
     "cancel": "down-same-down",
 }
 
+# Mirrored pairs with five intervals each. Dropping one note makes the
+# phrase too short, and one altered pitch affects at most two intervals.
+SIX_NOTES = {
+    "lens": "up-up-same-down-down",
+    "point": "down-down-same-up-up",
+    "focus": "up-down-up-up-down",
+    "cancel": "down-up-down-down-up",
+    "scroll_up": "up-same-up-same-up",
+    "scroll_down": "down-same-down-same-down",
+    "arm": "same-up-up-up-same",
+    "mic_off": "same-down-down-down-same",
+}
+
+
+def caution(pattern, action, patterns):
+    """Explain a near match while editing. Live recognition stays exact."""
+    steps = pattern.split("-")
+    for key, other in patterns.items():
+        if not other or key == action or pattern == other:
+            continue
+        name = COMMANDS[key]
+        if pattern.startswith(other + "-"):
+            return f"A long pause after note {other.count('-') + 2} would match {name}."
+        if other.startswith(pattern + "-"):
+            return f"{name} starts with this tune. Keep gaps short when whistling it."
+        rival = other.split("-")
+        if len(steps) == len(rival):
+            changed = [
+                i for i, (a, b) in enumerate(zip(steps, rival, strict=True)) if a != b
+            ]
+            if changed[-1] - changed[0] <= 1:
+                return f"Close to {name}. One pitch can affect both steps around it."
+    return ""
+
 
 def check_patterns(patterns):
     """One unambiguous melody per action. An empty string mutes an inherited tune."""

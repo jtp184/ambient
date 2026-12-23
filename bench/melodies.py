@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ambient.melody import STARTERS, STEPS
+from ambient.melody import SIX_NOTES, STARTERS, STEPS
 from ambient.settings import Whistle
 from ambient.whistle import Whistles
 from bench.whistle_trials import background, detect, examples
@@ -43,12 +43,12 @@ def phrase(
     return samples + rng.normal(0, noise, len(samples))
 
 
-def trials(count, seed, low, high, quick=False):
+def trials(count, seed, low, high, quick=False, tunes=STARTERS):
     rng = np.random.default_rng(seed)
     timing = {"length": (0.08, 0.28), "gap": (0.08, 0.25)} if quick else {}
     for _ in range(count):
         # Same notes differ by up to a quarter-semitone in either direction.
-        for name, pattern in STARTERS.items():
+        for name, pattern in tunes.items():
             notes = score(pattern, rng.uniform(2, 5, 6)) + rng.uniform(
                 -0.12, 0.12, len(pattern.split("-")) + 1
             )
@@ -89,11 +89,12 @@ def every_shape():
 
 
 def run(args):
+    tunes = SIX_NOTES if args.six_notes else STARTERS
     options = Whistle(
         mode=args.mode,
         low_hz=args.low,
         high_hz=args.high,
-        patterns=STARTERS,
+        patterns=tunes,
         quick_notes=args.quick,
     )
 
@@ -102,7 +103,7 @@ def run(args):
 
     rows = {}
     for name, expected, samples in trials(
-        args.count, args.seed, args.low, args.high, args.quick
+        args.count, args.seed, args.low, args.high, args.quick, tunes
     ):
         results = [event for event, _ in detect(samples, factory)]
         if results == ([expected] if expected else []):
@@ -150,7 +151,7 @@ def run(args):
             total += 1
             if events:
                 triggered += 1
-                mapped += int(any(kind in STARTERS.values() for kind, _ in events))
+                mapped += int(any(kind in tunes.values() for kind, _ in events))
                 categories.update((name, kind) for kind, _ in events)
         print(
             "ESC-50",
@@ -159,7 +160,7 @@ def run(args):
             total,
             "triggered",
             triggered,
-            "starter melodies",
+            "assigned melodies",
             mapped,
             "events",
             dict(categories),
@@ -174,6 +175,7 @@ if __name__ == "__main__":
     parser.add_argument("--low", type=int, default=1000)
     parser.add_argument("--high", type=int, default=4000)
     parser.add_argument("--all-shapes", action="store_true")
+    parser.add_argument("--six-notes", action="store_true")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--clips", type=Path)
     parser.add_argument("--esc50", type=Path)
@@ -181,8 +183,9 @@ if __name__ == "__main__":
         "--folds", type=int, nargs="+", default=[1, 2], choices=range(1, 6)
     )
     opts = parser.parse_args()
-    if not 500 <= opts.low <= opts.high / 2.1 <= 5000 / 2.1:
+    ratio = 2.7 if opts.six_notes else 2.1
+    if not 500 <= opts.low <= opts.high / ratio <= 5000 / ratio:
         parser.error(
-            "These synthetic trials need a high/low ratio of at least 2.1 within 500–5000 Hz."
+            f"These synthetic trials need a high/low ratio of at least {ratio} within 500–5000 Hz."
         )
     run(opts)

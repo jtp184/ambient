@@ -208,3 +208,47 @@ def test_faint_continuation_alone_cannot_build_a_valid_note():
         d.observe(1800, clear=clear)
     assert not events(d, [None] * 4 + list(notes(1400, 1800)) + [None] * 24)
     assert d.reason == "masked"
+
+
+def test_six_note_set_separates_the_one_edit_variants_of_each_tune():
+    from ambient.melody import SIX_NOTES, STEPS, caution
+
+    def neighbors(tune):
+        for i, _ in enumerate(tune):
+            yield tune[:i] + tune[i + 1 :]
+            for step in STEPS:
+                yield (*tune[:i], step, *tune[i + 1 :])
+                yield (*tune[:i], step, *tune[i:])
+        for step in STEPS:
+            yield (*tune, step)
+
+    assert len(SIX_NOTES) == 8
+    used = set()
+    for command, pattern in SIX_NOTES.items():
+        steps = pattern.split("-")
+        assert len(steps) == 5 and not caution(pattern, command, SIX_NOTES)
+        nearby = set(neighbors(tuple(steps)))
+        assert used.isdisjoint(nearby)
+        used.update(nearby)
+
+
+def test_editor_warns_about_early_pauses_and_neighboring_tunes():
+    from ambient.melody import caution
+
+    assert "note 3" in caution("up-down-same-up", "focus", {"lens": "up-down"})
+    assert "Precision lens" in caution("down-down", "point", {"lens": "up-down"})
+    assert "starts with" in caution("down-up", "cancel", {"point": "down-up-up"})
+    assert not caution("up-down-down", "point", {"point": "up-down"})
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_six_note_examples_work_in_both_timing_modes(quick):
+    from ambient.desktop.whistles import demonstrate
+    from ambient.melody import SIX_NOTES
+
+    opts = Whistle(mode="melodies", quick_notes=quick, patterns=SIX_NOTES)
+    for command, pattern in SIX_NOTES.items():
+        result = demonstrate(pattern, opts)
+        assert result["pattern"] == pattern
+        assert len(result["notes"]) == 6
+        assert opts.meaning(pattern, Settings().controls) == command
