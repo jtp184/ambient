@@ -49,12 +49,15 @@ Each display earns its own level of control. **Pointer** allows a direct pointer
 
 ## Everyday controls
 
+**Hide panel** or **Ctrl+H** releases Ambient’s tile. A small dock keeps the input indicators and Stop within reach. Click its arrow for quick controls. Click its Ambient symbol or launch Ambient again to bring the panel back. Choose a display, position and automatic hiding in **Settings → Appearance**. `ambient desktop --compact` opens just the dock with inputs off.
+
 Global shortcuts are active while the camera is running on X11. Open **Commands** to see conflicts or change the modifier keys.
 
 For a one-key alternative, choose **Point**, **Precision lens** or **Focus window** in the Workspace. Keep Ambient in front, look at the target and press **Enter** within ten seconds. **Esc** cancels. Switching apps or letting the timer run out also cancels. Your profile’s confirmation rules still apply.
 
 | Shortcut | What it does |
 | --- | --- |
+| Ctrl+Alt+H | Hide or show the panel |
 | Ctrl+Alt+G | Move the pointer to the settled gaze point |
 | Ctrl+Alt+Z | Open the precision lens, zoom in again or step back |
 | Ctrl+Alt+F / D | Focus the window / display under your gaze |

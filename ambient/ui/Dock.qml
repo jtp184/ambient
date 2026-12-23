@@ -1,0 +1,202 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+import "Style.js" as S
+
+// A real, unmanaged window. It can release an i3 tile and still be used
+// with no system tray. Only its visible shape takes pointer input.
+Window {
+    id: dock
+    required property var shell
+    required property bool suppressed
+    objectName: "dock"
+    title: "Ambient dock"
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint
+           | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+    transientParent: null
+    visible: shell.prefs.compact && !suppressed
+    color: "transparent"
+    property bool expanded: false
+    readonly property var appearance: shell.prefs.appearance
+    readonly property string position: appearance.dock_position
+    readonly property bool bottom: position.startsWith("bottom")
+    readonly property var display: shell.prefs.screens.find(s => s.name === appearance.dock_screen)
+        || shell.prefs.screens.reduce((a, b) => a.width*a.height >= b.width*b.height ? a : b)
+    readonly property bool icons: appearance.compact_icons && !expanded
+    readonly property string mode: shell.prefs.control ? "Control" : shell.camera ? "Preview" :
+                                   shell.busy ? "Starting" : "Ambient"
+    readonly property color signalColor: shell.live.confirm || shell.prefs.control ? S.amber : S.accent
+    readonly property string devices: (shell.camera ? "Camera on" : shell.busy ? "Starting camera" : "Camera off") +
+        "   ·   " + (shell.prefs.mic === "starting" ? "Starting mic" :
+                     shell.whistlesOnly ? "Whistles only" : shell.micOn ? "Mic on" : "Mic off")
+
+    width: expanded ? 288 : head.implicitWidth + 12
+    height: 44 + (expanded ? body.implicitHeight + 20 : 0)
+    x: display.x + (position.endsWith("left") ? 16 : position.endsWith("right") ?
+        display.width - width - 16 : Math.round((display.width - width) / 2))
+    y: display.y + (bottom ? display.height - height - 14 : 14)
+    onWidthChanged: if (visible) desk.mask(dock)
+    onHeightChanged: if (visible) desk.mask(dock)
+    onVisibleChanged: {
+        expanded = false
+        if (visible) desk.mask(dock)
+    }
+    Timer {
+        running: dock.expanded && !hover.hovered
+        interval: 4000
+        onTriggered: dock.expanded = false
+    }
+    Rectangle {
+        anchors.fill: parent
+        radius: 18
+        color: S.rail
+        border.color: hover.hovered ? dock.signalColor : "#47545c"
+        HoverHandler { id: hover }
+        RowLayout {
+            id: head
+            width: parent.width - 12
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: dock.expanded && dock.bottom ? parent.height - 44 : 0
+            height: 44
+            spacing: 2
+            Button {
+                id: restore
+                objectName: "dockRestore"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                implicitWidth: mark.implicitWidth + 18
+                Accessible.name: "Open Ambient · " + dock.mode + " · " + dock.devices
+                hoverEnabled: true
+                ToolTip.visible: hovered && !dock.expanded
+                ToolTip.delay: 450
+                ToolTip.text: "Show panel   ·   " + dock.devices
+                background: Rectangle { radius: 13; color: restore.hovered ? S.raised : "transparent" }
+                contentItem: Item {
+                    Row {
+                        id: mark
+                        anchors.left: parent.left; anchors.leftMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24; height: 24
+                            sourceSize: Qt.size(48,48)
+                            source: "ambient.svg"
+                        }
+                        Copy {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !dock.icons
+                            text: dock.mode
+                            size: 13; strong: true
+                            color: shell.prefs.control ? S.amber : S.text
+                        }
+                        Glyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: shell.camera || shell.busy
+                            name: "camera"; width: 16
+                            color: shell.busy || shell.prefs.control ? S.amber : S.accent
+                        }
+                        Glyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: shell.prefs.mic !== "off"
+                            name: "mic"; width: 16
+                            color: shell.micOn ? S.accent : S.amber
+                        }
+                    }
+                }
+                onClicked: desk.action("show")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            Rectangle { width: 1; height: 15; color: S.line }
+            ActionButton {
+                objectName: "dockStop"
+                visible: shell.activeCapture
+                quiet: true; small: true; danger: true
+                glyph: "stop"
+                help: "Stop all   ·   " + shell.shortKey("stop")
+                onClicked: desk.action("stop")
+            }
+            ActionButton {
+                objectName: "dockExpand"
+                quiet: true; small: true; glyph: "down"
+                tint: S.sub
+                rotation: dock.bottom === dock.expanded ? 0 : 180
+                help: dock.expanded ? "Collapse dock" : "Quick controls"
+                onClicked: dock.expanded = !dock.expanded
+            }
+        }
+        ColumnLayout {
+            id: body
+            visible: dock.expanded
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: dock.bottom ? 14 : 48
+            width: parent.width - 28
+            spacing: 10
+            Rectangle {
+                Layout.fillWidth: true
+                radius: 10; color: S.surface
+                implicitHeight: summary.implicitHeight + 20
+                ColumnLayout {
+                    id: summary
+                    anchors.centerIn: parent
+                    width: parent.width - 22; spacing: 5
+                    Copy { text: dock.devices; size: 13; strong: true }
+                    Copy {
+                        Layout.fillWidth: true; size: 12; color: S.sub
+                        text: S.label(shell.prefs.profile) + (shell.camera ? "   ·   " + shell.live.status : "   ·   " + "No tracking")
+                    }
+                }
+            }
+            RowLayout {
+                visible: shell.prefs.mic !== "off"
+                spacing: 6
+                ActionButton {
+                    objectName: "dockArm"
+                    Layout.fillWidth: true; small: true
+                    visible: shell.voice && shell.prefs.calibrated && shell.prefs.triggers.includes("hotkey")
+                    enabled: !shell.live.confirm && !shell.live.armed && !shell.live.listening
+                    glyph: "voice"; text: "Speak once"
+                    onClicked: { dock.expanded = false; desk.action("arm") }
+                }
+                ActionButton {
+                    objectName: "dockMute"
+                    Layout.fillWidth: true; small: true
+                    text: "Mic off"; glyph: "muted"
+                    onClicked: desk.action("mic-off")
+                }
+            }
+            ActionButton {
+                objectName: "dockCancel"
+                visible: shell.live.confirm || shell.live.armed || shell.live.listening
+                Layout.fillWidth: true; small: true; glyph: "close"
+                text: "Cancel request"
+                onClicked: desk.action("cancel")
+            }
+            ActionButton {
+                visible: shell.prefs.control
+                Layout.fillWidth: true; small: true
+                glyph: "eye"; text: "Switch to Preview"
+                onClicked: desk.action("preview")
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 6
+                ActionButton {
+                    Layout.fillWidth: true; small: true; primary: true
+                    text: "Open panel"; glyph: "panel"
+                    onClicked: desk.action("show")
+                }
+                ActionButton {
+                    small: true; glyph: "Settings"
+                    help: "Dock settings"
+                    onClicked: { desk.action("show"); shell.settings(4) }
+                }
+                ActionButton {
+                    objectName: "dockQuit"
+                    small: true; quiet: true; glyph: "power"; danger: true
+                    help: "Quit Ambient and stop all inputs"
+                    onClicked: Qt.quit()
+                }
+            }
+        }
+    }
+}

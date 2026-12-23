@@ -6,7 +6,7 @@ import "Style.js" as S
 ApplicationWindow {
     id: root
     objectName: "main"
-    visible: true
+    visible: !prefs.compact
     title: "Ambient"
     color: S.base
     minimumWidth: 700
@@ -82,7 +82,20 @@ ApplicationWindow {
         target: desk
         function onNavigate(section) { root.go(section) }
     }
-    onClosing: Qt.quit()
+    readonly property bool canHide: !testing && !calibrating && !prefs.settingsError
+        && !consent.visible && !download.visible
+    onClosing: event => {
+        if (prefs.appearance.close_to_dock && activeCapture && canHide && !prefs.compact) {
+            event.accepted = false
+            desk.action("hide")
+        } else Qt.quit()
+    }
+    Shortcut {
+        sequence: "Ctrl+H"
+        enabled: root.active && root.canHide
+        autoRepeat: false
+        onActivated: desk.action("hide")
+    }
     function dropAim() {
         if (live && live.aim) desk.action("dismiss")
     }
@@ -211,6 +224,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: root.page
                 size: 27; strong: true; font.letterSpacing: -0.6
+            }
+            ActionButton {
+                objectName: "hidePanel"
+                small: true; quiet: true
+                glyph: "dock"; text: root.narrow ? "" : "Hide panel"
+                tint: S.sub; enabled: root.canHide
+                help: "Hide panel and keep the floating dock   ·   Ctrl+H"
+                onClicked: desk.action("hide")
             }
             Rectangle {
                 implicitWidth: modes.implicitWidth + 8

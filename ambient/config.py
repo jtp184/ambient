@@ -114,6 +114,7 @@ class Config:
                         "timing",
                         "controls",
                         "desktop",
+                        "appearance",
                         "whistle",
                     ),
                 )

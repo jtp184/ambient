@@ -16,9 +16,14 @@ ColumnLayout {
     spacing: 16
 
     Tabs {
-        names: ["Devices", "Tracking", "Actions", "Profiles"]
+        names: ["Devices", "Tracking", "Actions", "Profiles", "Appearance"]
         index: root.tab
         onChoose: i => root.shell.settingsIndex = i
+    }
+    Appearance {
+        visible: root.tab === 4
+        shell: root.shell
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
     }
     PageScroll {
         visible: root.tab === 0

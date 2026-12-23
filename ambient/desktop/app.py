@@ -15,7 +15,7 @@ from .displays import Images
 UI = Path(__file__).resolve().parent.parent / "ui"
 
 
-def launch(path, profile):
+def launch(path, profile, *, compact=False):
     if not any(
         os.environ.get(k) for k in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
     ):
@@ -24,6 +24,7 @@ def launch(path, profile):
         )
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(["ambient"])
+    app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Ambient")
     app.setDesktopFileName("ambient")
     app.setWindowIcon(QIcon(str(UI / "ambient.svg")))
@@ -31,6 +32,7 @@ def launch(path, profile):
     images = Images()
     engine.addImageProvider("session", images)
     bridge = Bridge(path, profile, images)
+    bridge.compact = compact and not bridge.settings_error
     try:
         controls = ControlSocket(bridge.control)
     except FileExistsError:

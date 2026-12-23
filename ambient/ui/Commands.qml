@@ -9,6 +9,7 @@ ColumnLayout {
     readonly property var prefs: shell.prefs
     readonly property int tab: shell.commandIndex
     readonly property var hotkeys: [
+        ["toggle", "Hide or show panel", "Keep a small dock on screen while using other apps. Ctrl+H also hides the active panel.", "dock"],
         ["point", "Move pointer", "Move to your gaze without clicking.", "point"],
         ["lens", "Precision lens", "Enlarge one frozen area. Press Z again for up to 16×, then G to point or F to focus. Esc closes it.", "lens"],
         ["focus", "Focus window", "Select the i3 window under your gaze.", "focus"],

@@ -33,6 +33,9 @@ def main():
     desktop = commands.add_parser("desktop", help="open the camera and gaze workspace")
     desktop.add_argument("--config", metavar="FILE", help="personal TOML path")
     desktop.add_argument("--profile", help="initial profile")
+    desktop.add_argument(
+        "--compact", action="store_true", help="show the floating dock with sensors off"
+    )
     launcher = commands.add_parser(
         "launcher", help="add or remove Ambient in your application menu"
     )
@@ -97,6 +100,7 @@ def main():
             return launch(
                 locate(getattr(a, "config", None), creating=True),
                 getattr(a, "profile", None),
+                compact=getattr(a, "compact", False),
             )
         except ImportError as exc:
             p.error(

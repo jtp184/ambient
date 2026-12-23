@@ -3,7 +3,7 @@
 import re
 
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QGuiApplication, QImage, QRegion
+from PySide6.QtGui import QGuiApplication, QImage, QPainterPath, QRegion
 from PySide6.QtQuick import QQuickImageProvider
 
 from .actuation import i3
@@ -87,7 +87,13 @@ class Images(QQuickImageProvider):
 
 def overlay_mask(window):
     # X11 without a compositor displays transparent window backgrounds as
-    # opaque rectangles. Keep only a thin annulus around the actual target.
+    # opaque rectangles. Shape the outside of controls and leave targets clear.
+    if window.objectName() in ("dock", "status"):
+        radius = min(18, window.height() / 2)
+        path = QPainterPath()
+        path.addRoundedRect(0, 0, window.width(), window.height(), radius, radius)
+        window.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        return
     if window.objectName() == "marker":
         ellipse = QRegion.RegionType.Ellipse
         outer = QRegion(1, 1, 36, 36, ellipse)

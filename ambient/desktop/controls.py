@@ -9,6 +9,8 @@ from pathlib import Path
 ACTIONS = (
     "status",
     "show",
+    "hide",
+    "toggle",
     "arm",
     "point",
     "lens",
@@ -20,6 +22,7 @@ ACTIONS = (
     "stop",
 )
 KEYS = {
+    "h": "toggle",
     "space": "arm",
     "g": "point",
     "z": "lens",

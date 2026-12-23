@@ -49,6 +49,7 @@ class Bridge(QObject):
         self.devices = Devices()
         self._whistles = WhistleControls(self)
         self.window = self.keys = None
+        self.compact = False
         self.overlay_focus = OverlayFocus()
         self.map_path = self.model = self.tracker = None
         self.guide = self.proposal = self.lens = None
@@ -181,6 +182,8 @@ class Bridge(QObject):
             "profiles": ["base", *prefs.config.profiles],
             "level": prefs.router.level,
             "options": asdict(options),
+            "appearance": asdict(settings.appearance),
+            "compact": self.compact,
             "whistle": self.whistles.settings(),
             "timing": asdict(settings.timing),
             "triggers": list(settings.controls.triggers),
@@ -830,6 +833,22 @@ class Bridge(QObject):
         except ERRORS as exc:
             self.error(exc)
 
+    def panel(self, compact):
+        if compact == self.compact:
+            return
+        if compact and (self.guide or self.practice or self.devices.testing):
+            raise ValueError("Finish practice or calibration before hiding Ambient.")
+        # Releasing or reclaiming an i3 tile can move every target. Never
+        # carry an aim, speech request or confirmation across that change.
+        self.cancel()
+        self.clear_message()
+        if self.mirror:
+            self.set_mirror(False)
+        self.reset_gaze()
+        self.compact = compact
+        self.refresh_live()
+        self.stateChanged.emit()
+
     def operate(self, action):
         if action == "mic-off":
             if self.devices.testing:
@@ -858,12 +877,17 @@ class Bridge(QObject):
             else:
                 action = self.aim
         self.aim = ""
+        if action == "toggle":
+            action = "show" if self.compact else "hide"
         if action == "show":
             if self.practice:
                 self.finish_practice()
+            self.panel(False)
             self.window.showNormal()
             self.window.raise_()
             self.window.requestActivate()
+        elif action == "hide":
+            self.panel(True)
         elif action == "stop":
             self.stop()
             self.clear_message()
@@ -948,6 +972,8 @@ class Bridge(QObject):
                 if not self.state["canEnable"]:
                     raise ValueError("Check your calibration before enabling control.")
                 self.session.enabled = True
+                if self.prefs.router.settings.appearance.hide_on_control:
+                    self.panel(True)
             self.show(
                 Result(
                     "Desktop control enabled"
@@ -1036,6 +1062,7 @@ class Bridge(QObject):
             self.error(exc)
             return {"error": str(exc)}
         return {
+            "compact": self.compact,
             "camera": self.devices.camera is not None,
             "microphone": self.devices.mic is not None,
             "mic_mode": self.devices.mic_mode,
@@ -1081,6 +1108,9 @@ class Bridge(QObject):
                 value = int(value)
             was_on = "camera" in self.devices.active
             self.prefs.edit({key: value})
+            if key.startswith("appearance."):
+                self.stateChanged.emit()
+                return
             self.cancel()
             previous = self.session.enabled
             if key in (

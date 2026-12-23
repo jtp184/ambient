@@ -12,6 +12,22 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
+## Background controls
+
+**Settings → Appearance** positions the dock independently for each profile. The dock stays on the largest display by default and falls back to it if your chosen display is disconnected. Its arrow opens controls for muting the mic, cancelling a request, returning to Preview and quitting. Stopping leaves the idle dock available. The global shortcut to show the panel only works with the camera on. The Ambient symbol, a second launch and `ambient control show` also work with the camera off.
+
+Hiding or showing a tiled panel can move other windows. Switching between the dock and the panel clears the old gaze target and cancels the current request. It leaves the sensors and your Preview or Control choice alone. The alignment mirror closes when you hide the panel. Finish practice or calibration first.
+
+```toml
+[appearance]
+dock_screen = "auto"         # or a connected display name such as DP-2
+dock_position = "top-right"  # top-left, top, top-right, bottom-left, bottom, bottom-right
+compact_icons = false
+hide_on_control = false
+close_to_dock = false        # optional during capture, closing normally quits
+marker_on_demand = false     # limit the tracking ring to active requests
+```
+
 ## Profiles
 
 **Base** supplies shared settings. **Quiet** limits arming to the hotkey and disables gestures, whistles and tones. **Careful** adds confirmation to routine actions, including direct pointing and focusing. Create a profile to inherit Base and customize only what differs. Lists replace inherited lists. Choose **Make default** to start with that profile. Switching stops the camera and microphone. Enabling Control is always a separate choice.
@@ -98,6 +114,7 @@ For profile-specific phrases use `[profiles.reading.vocabulary.phrases]`. Matchi
 The default modifier pair is Ctrl+Alt. Choose Super+Alt or Super+Shift in **Commands → Keyboard** if a shortcut conflicts. To supply your own i3 bindings, disable Ambient’s shortcuts there and bind the same actions through the local socket. Use absolute paths if i3 does not inherit your shell’s PATH.
 
 ```i3
+bindsym $mod+h exec --no-startup-id ambient control toggle
 bindsym $mod+g exec --no-startup-id ambient control point
 bindsym $mod+z exec --no-startup-id ambient control lens
 bindsym $mod+f exec --no-startup-id ambient control focus
@@ -108,7 +125,7 @@ bindsym $mod+m exec --no-startup-id ambient control mic-off
 bindsym $mod+p exec --no-startup-id ambient control stop
 ```
 
-`ambient control display` focuses the gazed output. `show` brings Ambient forward. `status` prints JSON without gaze coordinates, titles or transcripts. Commands require a running instance. Other processes running as your user can issue these shortcuts. The socket has no operation to start sensors, grant control, supply text or inject arbitrary input.
+`ambient control display` focuses the gazed output. `hide`, `show` and `toggle` control panel visibility. `status` prints JSON including `compact`, without gaze coordinates, titles or transcripts. Commands require a running instance. Other processes running as your user can issue these shortcuts. The socket has no operation to start sensors, grant control, supply text or inject arbitrary input.
 
 ## Storage and advanced settings
 

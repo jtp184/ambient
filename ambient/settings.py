@@ -79,6 +79,16 @@ class Desktop:
 
 
 @dataclass(frozen=True)
+class Appearance:
+    dock_position: str = "top-right"
+    dock_screen: str = "auto"
+    compact_icons: bool = False
+    hide_on_control: bool = False
+    close_to_dock: bool = False
+    marker_on_demand: bool = False
+
+
+@dataclass(frozen=True)
 class Whistle:
     mode: str = "glides"
     low_hz: int = 1000
@@ -117,6 +127,14 @@ ACTIONS = (
     "workspace",
 )
 CHOICES = {
+    "dock_position": (
+        "top-left",
+        "top",
+        "top-right",
+        "bottom-left",
+        "bottom",
+        "bottom-right",
+    ),
     "mode": ("glides", "both", "melodies"),
     "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
     "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
@@ -178,7 +196,7 @@ def section(cls, values, path):
                     f"{path}{key} expects unique entries from {CHOICES[key]}"
                 )
             value = tuple(value)
-        elif key in ("camera", "microphone"):
+        elif key in ("camera", "microphone", "dock_screen"):
             if (
                 not isinstance(value, str)
                 or not value.strip()
@@ -201,6 +219,7 @@ class Settings:
     controls: Controls = Controls()
     feedback: Feedback = Feedback()
     desktop: Desktop = Desktop()
+    appearance: Appearance = Appearance()
     whistle: Whistle = Whistle()
 
     @classmethod
@@ -229,7 +248,7 @@ def reference():
                 continue
             elif field.type is bool:
                 allowed = "true or false"
-            elif field.name in ("camera", "microphone"):
+            elif field.name in ("camera", "microphone", "dock_screen"):
                 allowed = "local device name"
             else:
                 allowed = ", ".join(CHOICES[field.name])

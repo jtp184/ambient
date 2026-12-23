@@ -13,8 +13,11 @@ Item {
     readonly property var msg: shell.msg
     readonly property string gestureHint: live.canGesture ? " or hold a thumbs-up" : ""
     readonly property bool overlay: guide.active || live.lens || live.capturing
+    readonly property bool requesting: !!live.aim || live.armed || live.listening || live.confirm
     readonly property int floating: Qt.Tool | Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowStaysOnTopHint
     readonly property int passive: floating | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+
+    Dock { id: dock; shell: root.shell; suppressed: root.overlay }
 
     Instantiator {
         model: root.guide.active ? root.prefs.screens : []
@@ -206,6 +209,7 @@ Item {
         flags: root.passive
         transientParent: null
         visible: root.shell.camera && !root.overlay && root.live.valid && root.prefs.options.show_marker
+                 && (!root.prefs.appearance.marker_on_demand || root.requesting)
         color: "transparent"
         width: 38; height: 38
         x: root.live.x - 19; y: root.live.y - 19
@@ -227,15 +231,22 @@ Item {
         readonly property var display: root.live.display
         readonly property bool overWindow: outline.visible && outline.width > 48
         readonly property real center: overWindow ? outline.x + outline.width / 2 : display.x + display.width / 2
-        visible: root.shell.camera && !root.overlay && (!root.shell.active || (root.prefs.linux && !!root.live.aim) || root.live.armed || root.live.listening || root.live.confirm)
+        visible: !root.overlay && (root.prefs.compact ?
+                   (root.requesting || !!root.msg.text) :
+                   (root.shell.camera && (!root.shell.active || (root.prefs.linux && !!root.live.aim) || root.live.armed || root.live.listening || root.live.confirm)))
         width: Math.min(display.width - 28, overWindow ? Math.max(360, outline.width - 50) : 760, Math.max(164, caption.implicitWidth + 33))
         height: Math.max(38, caption.implicitHeight + 18)
         x: Math.max(display.x + 14, Math.min(center - width/2, display.x + display.width - width - 14))
-        y: overWindow ? Math.max(display.y + 14, Math.min(outline.y + outline.height * 0.22 - height/2, display.y + display.height - height - 14)) : display.y + 14
-        color: S.rail
+        readonly property bool belowDock: dock.visible && dock.display.name === display.name && !dock.bottom
+        y: overWindow ? Math.max(display.y + (belowDock ? dock.height + 24 : 14), Math.min(outline.y + outline.height * 0.22 - height/2, display.y + display.height - height - 14)) :
+                        belowDock ? display.y + display.height - height - 18 : display.y + 14
+        color: "transparent"
+        onWidthChanged: if (visible) desk.mask(status)
+        onHeightChanged: if (visible) desk.mask(status)
+        onVisibleChanged: if (visible) desk.mask(status)
         Rectangle {
             anchors.fill: parent
-            color: S.rail; border.color: root.live.confirm ? S.amber : S.line
+            radius: 18; color: S.rail; border.color: root.live.confirm ? S.amber : S.line
             Rectangle {
                 visible: root.live.canGesture
                 anchors.bottom: parent.bottom
@@ -247,7 +258,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 26
                 spacing: 10
-                Glyph { name: "camera"; width: 16; color: S.accent }
+                Glyph { name: "camera"; width: 16; color: S.accent; visible: root.shell.camera }
                 Glyph { name: "mic"; width: 16; color: root.live.listening ? S.amber : S.accent; visible: root.shell.micOn }
                 Copy { text: "Ambient"; size: 13; strong: true }
                 Rectangle { height: 13; width: 1; color: S.line }

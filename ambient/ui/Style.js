@@ -29,6 +29,10 @@ function whistleSummary(options) {
 }
 
 const icons = ({
+        "dock": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 8h6M6 12h3M14 15h4",
+        "panel": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM9 4v16M13 9h5M13 13h3",
+        "power": "M12 2v10M6.3 5.8a9 9 0 1 0 11.4 0",
+        "muted": "M3 3l18 18M9 5.5a3 3 0 0 1 6 .5v5M9 9v2a3 3 0 0 0 4 3M5 10v1a7 7 0 0 0 11.5 5.4M19 10v1l-.3 2M12 18v3M9 21h6",
         "play": "M7 4l12 8-12 8V4z",
         "undo": "M9 4L3 10l6 6M4 10h10a6 6 0 0 1 0 12h-3",
         "Workspace": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",

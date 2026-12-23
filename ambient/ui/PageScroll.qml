@@ -5,6 +5,8 @@ import "Style.js" as S
 
 Flickable {
     id: root
+    // Give layouts a nonzero size hint even when opening a hidden tab first.
+    implicitWidth: 1; implicitHeight: 1
     default property alias body: stack.data
     clip: true
     contentHeight: stack.implicitHeight + 5

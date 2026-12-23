@@ -657,3 +657,95 @@ def test_six_note_collection_is_opt_in_and_preserves_custom_assignments(workspac
     item(window, "removeMelody-lens").click()
     assert not desk.prefs.router.settings.whistle.patterns.get("lens")
     assert desk.prefs.router.settings.whistle.patterns["arm"] == SIX_NOTES["arm"]
+
+
+def overlay(name):
+    return next(w for w in QGuiApplication.topLevelWindows() if w.objectName() == name)
+
+
+def test_dock_keeps_capture_and_control_but_invalidates_targets(workspace, monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from ambient.desktop.controls import ACTIONS, KEYS
+    from ambient.desktop.tracking import Point
+
+    desk = workspace
+    screen = mock_calibration(desk)
+    desk.devices.mic = "Demo"
+    desk.devices.mic_mode = "voice"
+    desk.session.enabled = True
+    desk.stateChanged.emit()
+    desk.session.observe(500, Point(500, screen, 200, 200, 15, 15, 1, True, True, ""))
+    desk.arm("hotkey")
+    desk.refresh_live()
+    for action in ("hide", "show", "toggle"):
+        assert action in ACTIONS
+    assert KEYS["h"] == "toggle"
+    click_control(desk, "hidePanel")
+    dock = overlay("dock")
+    assert dock.isVisible() and not desk.window.isVisible()
+    assert dock.flags() & Qt.WindowDoesNotAcceptFocus
+    assert dock.flags() & Qt.BypassWindowManagerHint
+    assert desk.control("status")["compact"]
+    assert desk.devices.camera and desk.devices.mic and desk.session.enabled
+    assert not desk.session.history and not desk.session.armed
+    item(dock, "dockExpand").click()
+    QTest.qWait(50)
+    item(dock, "dockMute").click()
+    assert not desk.devices.mic and desk.devices.camera and desk.session.enabled
+    item(dock, "dockRestore").click()
+    QTest.qWait(50)
+    assert not desk.compact and desk.window.isVisible() and not dock.isVisible()
+    desk.shortcut("toggle")
+    QTest.qWait(30)
+    item(dock, "dockStop").click()
+    assert not desk.session.enabled and not desk.devices.camera
+    assert dock.isVisible() and desk.compact
+    monkeypatch.setattr(desk.devices, "start_camera", lambda *_: pytest.fail("started"))
+    monkeypatch.setattr(desk.devices, "start_mic", lambda *_: pytest.fail("started"))
+    for action in ("show", "hide", "hide", "toggle", "show"):
+        assert desk.control(action)["compact"] == (action == "hide")
+    assert not desk.devices.active
+
+
+def test_dock_preferences_apply_in_place_and_survive_launch(workspace):
+    from ambient.desktop.preferences import Preferences
+
+    desk = workspace
+    screen = mock_calibration(desk)
+    desk.session.enabled = True
+    tracker = desk.tracker
+    desk.window.resize(700, 530)
+    desk.window.setProperty("settingsIndex", 4)
+    desk.navigate.emit("Settings")
+    QTest.qWait(70)
+    click_control(desk, "dockPosition-bottom-left")
+    item(desk.window, "compact_icons").click()
+    item(desk.window, "close_to_dock").click()
+    assert desk.session.enabled and desk.tracker is tracker
+    assert not desk.window.close()
+    QTest.qWait(50)
+    dock = overlay("dock")
+    assert desk.compact and dock.isVisible() and dock.property("icons")
+    assert dock.x() < screen.width // 2 and dock.y() > screen.height // 2
+    prefs = Preferences(desk.prefs.path, desk.screens)
+    assert prefs.router.settings.appearance.dock_position == "bottom-left"
+    desk.action("show")
+    assert desk.window.isVisible()
+    desk.edit("appearance.dock_screen", "disconnected")
+    desk.action("hide")
+    assert dock.isVisible() and dock.x() >= screen.x and dock.y() >= screen.y
+    desk.action("show")
+    desk.edit("appearance.dock_position", "offscreen")
+    assert desk.message["kind"] == "error"
+    assert desk.state["appearance"]["dock_position"] == "bottom-left"
+
+
+def test_hiding_cannot_background_mic_practice(workspace, monkeypatch):
+    desk = workspace
+    fake_mic(desk, monkeypatch)
+    desk.whistles.start()
+    desk.pump()
+    assert desk.devices.testing
+    assert "error" in desk.control("hide")
+    assert desk.window.isVisible() and not desk.compact
