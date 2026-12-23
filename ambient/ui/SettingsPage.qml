@@ -16,9 +16,14 @@ ColumnLayout {
     spacing: 16
 
     Tabs {
-        names: ["Devices", "Tracking", "Actions", "Profiles", "Appearance"]
+        names: ["Devices", "Tracking", "Actions", "Profiles", "Appearance", "Speech"]
         index: root.tab
         onChoose: i => root.shell.settingsIndex = i
+    }
+    SpeechSettings {
+        visible: root.tab === 5
+        shell: root.shell
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
     }
     Appearance {
         visible: root.tab === 4
@@ -99,6 +104,7 @@ ColumnLayout {
                 model: [
                     ["gaze","Eye tracking", "MediaPipe Face Landmarker", "3.8 MB", "eye"],
                     ["voice","English voice control","Silero and Moonshine Base · optional", "289 MB", "voice"],
+                    ["speech","Neural reading","Piper LibriTTS-R · optional", "23 MB", "speaker"],
                     ["hands","Hand gestures","Open palm and thumbs-up · optional", "8.4 MB", "stop"]
                 ]
                 OptionRow {
@@ -260,7 +266,8 @@ ColumnLayout {
             }
             OptionRow {
                 title: "Sound cues"
-                detail: "Play a short tone for confirmations, cancellations and completed actions."
+                detail: root.prefs.feedback.voice === "verbal" ? "Spoken replies take priority. Adjust them in Speech." :
+                    "Play a short tone for confirmations, cancellations and completed actions."
                 Toggle {
                     Accessible.name: "Sound cues"; checked: root.opts.cues
                     onToggled: desk.edit("desktop.cues", checked)

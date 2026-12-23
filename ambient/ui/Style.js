@@ -32,6 +32,7 @@ function whistleSummary(options) {
 }
 
 const icons = ({
+        "speaker": "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
         "dock": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 8h6M6 12h3M14 15h4",
         "panel": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM9 4v16M13 9h5M13 13h3",
         "power": "M12 2v10M6.3 5.8a9 9 0 1 0 11.4 0",

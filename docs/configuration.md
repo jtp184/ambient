@@ -28,6 +28,23 @@ close_to_dock = false        # optional during capture, closing normally quits
 marker_on_demand = false     # limit the tracking ring to active requests
 ```
 
+## Spoken replies
+
+**Settings → Speech** works with the camera and microphone off. Install `espeak-ng` and either `paplay` or `aplay`. Use **Listen** to audition the system voice. For more voices choose **Neural** and **Get model** or run `ambient models get speech`. Try one of the five presets or enter any speaker ID from 0 to 903. Both engines use English pronunciation.
+
+Spoken replies take priority over tones. They announce action types and outcomes and leave out text, titles and display names. The mic stays open during playback and discards input until 240 ms after the player finishes. Press the speaker icon to silence it, or use the arm shortcut to interrupt a reply and listen with the command mic. A pending confirmation keeps its original deadline. Increase **Time to confirm** under **Actions** if you need longer.
+
+```toml
+[feedback]
+voice = "silent"   # "verbal" enables replies
+engine = "system"  # or "neural"
+speaker = 21
+speed = 100        # 75 to 150 percent
+volume = 65        # 1 to 100 percent
+```
+
+New configurations set Quiet to silent. Existing profiles inherit shared settings unless overridden. To silence an older Quiet profile, switch to Quiet and turn off spoken replies.
+
 ## Profiles
 
 **Base** supplies shared settings. **Quiet** limits arming to the hotkey and disables gestures, whistles and tones. **Careful** adds confirmation to routine actions, including direct pointing and focusing. Create a profile to inherit Base and customize only what differs. Lists replace inherited lists. Choose **Make default** to start with that profile. Switching stops the camera and microphone. Enabling Control is always a separate choice.

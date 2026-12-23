@@ -22,6 +22,9 @@ def doctor():
             os.getenv("I3SOCK") and Path(os.environ["I3SOCK"]).is_socket()
         ),
         "i3_msg": bool(shutil.which("i3-msg")),
+        "audio_player": bool(shutil.which("paplay") or shutil.which("aplay")),
+        "espeak_ng": bool(shutil.which("espeak-ng")),
+        "playerctl": bool(shutil.which("playerctl")),
     }
 
 

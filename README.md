@@ -30,7 +30,7 @@ ambient launcher install
 ambient
 ```
 
-Keep that environment if you use its menu entry. `ambient launcher remove` removes the entry. To prepare models elsewhere, run `ambient models get gaze --directory /path/to/models` and copy that directory to the path printed by `ambient models path` on the desktop. Use `voice`, `hands` or `all` to include optional inputs. Verify copied files with `ambient models check all` or check one group at a time. Mismatched files are left untouched.
+Keep that environment if you use its menu entry. `ambient launcher remove` removes the entry. To prepare models elsewhere, run `ambient models get gaze --directory /path/to/models` and copy that directory to the path printed by `ambient models path` on the desktop. Use `voice`, `hands`, `speech` or `all` to include optional models. Verify copied files with `ambient models check all` or check one group at a time. Mismatched files are left untouched.
 
 </details>
 
@@ -73,6 +73,8 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 **Whistles are optional.** Open **Commands → Whistles** to [find your pitch range and practice](docs/whistles.md) without a camera or speech model. Use smooth glides to arm voice or cancel, or assign three to seven separate notes to a shortcut. If you whistle songs often, try **Melodies only** and the **Six notes** set. Choose **Start whistles only** after calibration to use melodies without speech. Whistled desktop actions always require confirmation in Control.
 
 **Hand gestures** can confirm ordinary commands with a held thumbs-up. Get the hand model, choose **Attentive** in **Tracking**, enable gesture confirmation and restart the camera. Show an open palm to cancel.
+
+**Spoken replies** are off by default. Install eSpeak NG and either `paplay` or `aplay`, then try **Settings → Speech → Listen**. Choose the system voice or download the 23 MB neural model. Adjust speed, volume and [spoken feedback](docs/configuration.md#spoken-replies) per profile.
 
 ## Local by design
 

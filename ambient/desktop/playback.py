@@ -47,6 +47,8 @@ class Playback(QObject):
         self.engine = self.kind = self.problem = ""
         self.queue = deque()
         self.total = self.index = 0
+        self.peaks = []
+        self.duration = 0
         self.waiting = self.started = self.hush_until = 0
         self.buffer = None
         self.clock = QTimer(self)
@@ -90,6 +92,8 @@ class Playback(QObject):
             "preparing": bool(self.waiting and not self.process),
             "index": self.index,
             "total": self.total,
+            "peaks": self.peaks,
+            "duration": self.duration,
             "problem": self.problem,
             "espeak": self.espeak,
             "player": bool(self.player),
@@ -185,6 +189,7 @@ class Playback(QObject):
                     self.waiting = 0
                     if self.process:
                         self.buffer = data
+                        self.clock.start(100)
                     else:
                         self.output(data)
                     break
@@ -197,6 +202,8 @@ class Playback(QObject):
     def output(self, data):
         self.started = now_ms()
         self.index += 1
+        if self.kind == "reading":
+            self.peaks, self.duration = envelope(data)
         player = self.process = QProcess(self)
         player.setStandardErrorFile(QProcess.nullDevice())
         player.setStandardOutputFile(QProcess.nullDevice())
@@ -246,6 +253,8 @@ class Playback(QObject):
         self.kind = ""
         self.clock.stop()
         self.total = self.index = 0
+        self.peaks = []
+        self.duration = 0
         self.queue.clear()
         self.buffer = None
         if self.process:
@@ -272,3 +281,18 @@ class Playback(QObject):
         self.release.stop()
         self.unload()
         self.changed.emit()
+
+
+def envelope(data):
+    """Only share an output waveform thumbnail and its duration with QML."""
+    import io
+    import wave
+
+    import numpy as np
+
+    with wave.open(io.BytesIO(data)) as audio:
+        duration = round(1000 * audio.getnframes() / audio.getframerate())
+        values = np.frombuffer(audio.readframes(audio.getnframes()), "<i2")
+    levels = np.abs(values.astype("f"))
+    levels = np.pad(levels, (0, -len(levels) % 80)).reshape(80, -1).max(axis=1)
+    return np.sqrt(levels / max(1.0, levels.max())).tolist(), duration

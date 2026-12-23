@@ -28,6 +28,7 @@ Window {
     readonly property color signalColor: shell.live.confirm || shell.prefs.control ? S.amber : S.accent
     readonly property string devices: (shell.camera ? "Camera on" : shell.busy ? "Starting camera" : "Camera off") +
         "   ·   " + (shell.prefs.mic === "starting" ? "Starting mic" :
+                     shell.micOn && shell.audio.blocked ? "Mic paused" :
                      shell.whistlesOnly ? "Whistles only" : shell.micOn ? "Mic on" : "Mic off")
 
     width: expanded ? 288 : head.implicitWidth + 12
@@ -100,7 +101,7 @@ Window {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: shell.prefs.mic !== "off"
                             name: "mic"; width: 16
-                            color: shell.micOn ? S.accent : S.amber
+                            color: shell.micOn && !shell.audio.blocked ? S.accent : S.amber
                         }
                     }
                 }
@@ -108,6 +109,11 @@ Window {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
             Rectangle { width: 1; height: 15; color: S.line }
+            ActionButton {
+                visible: shell.audio.busy
+                small: true; quiet: true; glyph: "speaker"; tint: S.accent
+                help: "Stop playback"; onClicked: desk.playback.stop()
+            }
             ActionButton {
                 objectName: "dockStop"
                 visible: shell.activeCapture

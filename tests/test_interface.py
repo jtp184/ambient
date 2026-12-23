@@ -466,6 +466,8 @@ def test_whistle_page_guards_navigation_cancel_and_uses_detected_tune(
         assert "Up · Down" in item(desk.window, "whistleFeedback").property("text")
         if control == "Escape":
             QTest.keyClick(desk.window, Qt.Key_Escape)
+            # The practice toolbar reappears on the next Qt Quick frame.
+            QTest.qWait(40)
         else:
             click_control(desk, control)
         assert not desk.devices.testing and worker.closed
@@ -903,3 +905,38 @@ def test_spoken_replies_are_opt_in_interruptible_and_private(workspace, monkeypa
     assert not p.reader
     d.show(result)
     assert not p.busy and d.state["feedback"]["voice"] == "silent"
+
+
+def test_speech_panel_switches_engine_and_selects_voices_without_starting_devices(
+    workspace,
+):
+    from PySide6.QtCore import QObject, Qt
+
+    d = workspace
+    d.playback.player = "/bin/cat"
+    d.playback.espeak = True
+    d.playback.changed.emit()
+    d.window.resize(1090, 820)
+    QTest.qWait(40)
+    click_control(d, "navSettings")
+    click_control(d, "tabSpeech")
+    click_control(d, "speechEngine")
+    QTest.keyClick(d.window, Qt.Key_Down)
+    QTest.keyClick(d.window, Qt.Key_Return)
+    QTest.qWait(80)
+    assert d.state["feedback"]["engine"] == "neural"
+    assert not d.window.findChild(QObject, "sampleVoice").isEnabled()
+    assert item(d.window, "getSpeech").isVisible()
+    d.devices.models["speech"] = "ready"
+    d.stateChanged.emit()
+    QTest.qWait(60)
+    click_control(d, "speaker77")
+    assert d.state["feedback"]["speaker"] == 77
+    click_control(d, "speakerNumber")
+    QTest.keyClick(d.window, Qt.Key_A, Qt.ControlModifier)
+    for key in (Qt.Key_9, Qt.Key_0, Qt.Key_3, Qt.Key_Return):
+        QTest.keyClick(d.window, key)
+    assert d.state["feedback"]["speaker"] == 903
+    click_control(d, "spokenReplies")
+    assert d.state["feedback"]["voice"] == "verbal"
+    assert not d.devices.active and not d.playback.busy

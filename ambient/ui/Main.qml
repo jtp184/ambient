@@ -18,6 +18,7 @@ ApplicationWindow {
     readonly property bool narrow: width < 910
     readonly property var prefs: desk.state
     readonly property var live: desk.live
+    readonly property var audio: desk.playback.state
     readonly property string aimLabel: live.aim === "lens" ? "Open the lens" :
         live.aim === "focus" ? (prefs.control ? "Focus a window" : "Preview window focus") :
                                (prefs.control ? "Move the pointer" : "Preview pointer move")
@@ -115,6 +116,7 @@ ApplicationWindow {
         enabled: !consent.visible && !download.visible && !recovery.visible
         onActivated: {
             if (root.testing || root.calibrating || live.aim || live.lens || live.armed || live.listening || live.confirm) desk.action("cancel")
+            else if (root.audio.busy) desk.playback.stop()
             else desk.action("dismiss")
         }
     }
@@ -299,12 +301,13 @@ ApplicationWindow {
                 tint: root.micOn ? S.accent : S.sub
                 text: root.prefs.mic === "starting" ? "Starting mic…" :
                       root.testing ? "Mic test · " + root.live.testSeconds + "s" :
+                      root.micOn && root.audio.blocked ? "Mic paused" :
                       root.whistlesOnly ? "Whistles only" : root.voice ? "Mic on" : "Mic off"
                 help: root.prefs.mic !== "off" ? "Stop microphone   ·   " + root.shortKey("mic-off") : "Set up voice commands"
                 onClicked: root.voiceAction()
             }
             Row {
-                visible: root.micOn
+                visible: root.micOn && !root.audio.blocked
                 spacing: 3
                 Repeater {
                     model: 7
@@ -317,7 +320,7 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             Copy {
-                visible: !root.activeCapture && !root.narrow && !root.prefs.download
+                visible: !root.activeCapture && !root.narrow && !root.prefs.download && !root.audio.busy
                 text: "No sensors active"
                 color: S.dim; size: 13
             }
@@ -328,6 +331,14 @@ ApplicationWindow {
                 text: root.narrow ? "Cancel download" : S.label(root.prefs.download) + "   " + root.prefs.progress
                 help: "Cancel download"
                 onClicked: desk.action("cancel-download")
+            }
+            ActionButton {
+                objectName: "stopAudio"
+                visible: root.audio.busy
+                small: true; glyph: "speaker"
+                text: root.narrow ? "" : "Silence"
+                help: "Stop playback"
+                onClicked: desk.playback.stop()
             }
             ActionButton {
                 objectName: "stop"
