@@ -5,7 +5,7 @@ from math import log
 
 import numpy as np
 
-from .audio import SIZE
+from .audio import FRAME_MS, SIZE
 
 WINDOW = np.hanning(SIZE)
 HALF_WINDOW = np.hanning(SIZE // 2)
@@ -14,15 +14,17 @@ BIN_HZ = 16000 / SIZE
 
 def pitch(frame, threshold=0.35):
     """Dominant narrow tone in Hz. Interpolate between the 31.25 Hz FFT bins."""
+    return _pitch(_spectrum(frame), threshold)
+
+
+def _spectrum(frame):
     if np.shape(frame) != (SIZE,) or not np.isfinite(frame).all():
         raise ValueError("Expected 512 finite samples")
-    return _peak(frame, WINDOW, threshold)
+    return abs(np.fft.rfft(frame * WINDOW)) ** 2
 
 
-def _peak(frame, window, threshold):
-    power = abs(np.fft.rfft(frame * window)) ** 2
+def _dominant(power, scale, threshold):
     peak = int(power.argmax())
-    scale = SIZE // len(window)
     if not 12 // scale <= peak <= 176 // scale or power[peak] <= 1 / scale**2:
         return None
     band = power[peak - 1 : peak + 2]
@@ -32,12 +34,66 @@ def _peak(frame, window, threshold):
     # Keep two bins of guard space on either side of the Hann peak.
     if max(power[: peak - 2].max(), power[peak + 3 :].max()) > power[peak] / 8:
         return None
+    return peak
+
+
+def _frequency(power, peak, scale):
+    if peak is None:
+        return None
+    band = power[peak - 1 : peak + 2]
     # Parabolic interpolation in log power. A flat maximum is ambiguous.
     a, b, c = (log(max(float(x), 1e-30)) for x in band)
     curve = a - 2 * b + c
     if curve >= 0:
         return None
     return (peak + 0.5 * (a - c) / curve) * BIN_HZ * scale
+
+
+def _pitch(power, threshold):
+    return _frequency(power, _dominant(power, 1, threshold), 1)
+
+
+class NotePitch:
+    """Distinguish an interrupted note from a break covered by another sound."""
+
+    def __init__(self, quick, low):
+        self.scale = 2 if quick else 1
+        self.threshold = 0.45 if quick else 0.35
+        # Reduce rumble by at most 15 dB when following an existing note.
+        # Starting a note and detecting a glide require the original spectrum.
+        hz = np.fft.rfftfreq(SIZE // self.scale, 1 / 16000)
+        self.weights = np.clip((hz / min(900, low)) ** 4, 10**-1.5, 1)
+        self.reset()
+
+    def reset(self):
+        self.anchor = None
+        self.masked_ms = 0
+
+    def push(self, spectrum, peak):
+        if peak is not None:
+            self.anchor = peak, spectrum[peak]
+            self.masked_ms = 0
+        elif self.anchor:
+            # Only follow a local maximum close to a previous clear pitch.
+            # Bound the search to bins where interpolation is possible.
+            center, level = self.anchor
+            power = spectrum * self.weights
+            peak = center - 2 + int(power[center - 2 : center + 3].argmax())
+            if (
+                not 12 // self.scale <= peak <= 176 // self.scale
+                or spectrum[peak] < max(0.2 * level, 1 / self.scale**2)
+                or power[peak - 1 : peak + 2].sum() < 0.07 * power.sum()
+                or power[peak] < max(power[peak - 1], power[peak + 1])
+            ):
+                self.reset()
+                return None
+            if peak == _dominant(power, self.scale, self.threshold):
+                self.anchor = peak, spectrum[peak]
+                self.masked_ms = 0
+            else:
+                self.anchor = peak, level
+                self.masked_ms += FRAME_MS // self.scale
+        return _frequency(spectrum, peak, self.scale)
 
 
 class Contours:
@@ -130,10 +186,13 @@ class Whistles:
             if practice or options.mode != "glides"
             else None
         )
+        self.reader = NotePitch(self.quick, options.low_hz) if self.melody else None
 
     def reset(self):
         self.glides.reset()
+        self.pitches = ()
         if self.melody:
+            self.reader.reset()
             self.melody.reset()
 
     def interrupt(self, *, gap=False):
@@ -144,6 +203,8 @@ class Whistles:
             glide.locked = True
             glide.reason = "interrupted"
         melody = self.melody
+        if self.reader:
+            self.reader.reset()
         if melody and (
             gap
             or (
@@ -155,10 +216,12 @@ class Whistles:
 
     def push(self, frame):
         try:
-            glide = self.glides.push(frame)
+            power = _spectrum(frame)
         except ValueError:
             self.reset()
             raise
+        peak = _dominant(power, 1, self.glides.threshold)
+        glide = self.glides.observe(_frequency(power, peak, 1))
         if not self.use_glides:
             glide = None
         if not self.melody:
@@ -166,15 +229,21 @@ class Whistles:
         if self.quick:
             # Short attacks need twice the time resolution. Keep the original
             # 32 ms spectrum for the smoother glide estimate in both modes.
-            self.pitches = (
-                _peak(frame[: SIZE // 2], HALF_WINDOW, 0.45),
-                _peak(frame[SIZE // 2 :], HALF_WINDOW, 0.45),
+            spectra = (
+                abs(np.fft.rfft(frame[: SIZE // 2] * HALF_WINDOW)) ** 2,
+                abs(np.fft.rfft(frame[SIZE // 2 :] * HALF_WINDOW)) ** 2,
             )
         else:
-            self.pitches = (self.glides.hz,)
+            spectra = (power,)
         pattern = None
-        for hz in self.pitches:
+        pitches = []
+        for spectrum in spectra:
+            if self.quick:
+                peak = _dominant(spectrum, 2, self.reader.threshold)
+            hz = self.reader.push(spectrum, peak)
+            pitches.append(hz)
             pattern = self.note(hz) or pattern
+        self.pitches = tuple(pitches)
         if glide:
             self.melody.block("glide")
         return glide or pattern
@@ -188,4 +257,6 @@ class Whistles:
             self.melody.block("range")
             self.melody.quiet = 0
             return None
-        return self.melody.observe(hz)
+        if self.reader.masked_ms > 64:
+            self.melody.block("masked")
+        return self.melody.observe(hz, clear=self.reader.masked_ms == 0)

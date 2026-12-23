@@ -26,6 +26,7 @@ TIPS = {
     "jump": "Bend the pitch smoothly or pause between notes.",
     "flat": "Bend the pitch a little more for a glide.",
     "interrupted": "Audio interrupted. Pause and start again.",
+    "masked": "Another sound covered part of a note. Try a quieter spot.",
 }
 
 

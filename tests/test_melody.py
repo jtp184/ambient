@@ -175,3 +175,36 @@ def test_new_assignment_cannot_reinterpret_an_existing_melody():
     text = change("", "base", ['whistle.patterns.point="down-up"'], [])
     with pytest.raises(ValueError, match="already assigned"):
         change(text, "base", ['whistle.patterns.lens="down-up"'], [])
+
+
+def masked(samples, begin, end):
+    """Mix a second, stationary tone for a known part of a gesture."""
+    t = np.arange((end - begin) * 16) / 16000
+    samples[16 * begin : 16 * end] += 0.055 * np.sin(2 * np.pi * 1125 * t)
+    return samples
+
+
+@pytest.mark.parametrize("quick", [True, False])
+def test_a_brief_competitor_cannot_split_one_note_into_two(quick):
+    from ambient.desktop.whistles import example
+
+    opts = Whistle(mode="both", quick_notes=quick)
+    d = Whistles(opts)
+    tune = masked(example("up-down", opts), 64, 128)
+    assert [p for p, _ in detect(tune, lambda: d, finish=True)] == ["up-down"]
+    d.reset()
+    tune = masked(example("up-down", opts), 64, 160)
+    assert not detect(tune, lambda: d, finish=True)
+    assert d.melody.reason == "masked"
+    d.reset()
+    glide = masked(masked(example("rise", opts), 112, 224), 288, 352)
+    assert not detect(glide, lambda: d, finish=True)
+    assert not d.reader.anchor
+
+
+def test_faint_continuation_alone_cannot_build_a_valid_note():
+    d = Melody(quick=True)
+    for clear in (True, False, True, False):
+        d.observe(1800, clear=clear)
+    assert not events(d, [None] * 4 + list(notes(1400, 1800)) + [None] * 24)
+    assert d.reason == "masked"

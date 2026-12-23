@@ -97,10 +97,16 @@ class Melody:
         self.frames.clear()
 
     def end_note(self):
-        frames = self.frames
+        total = len(self.frames)
+        frames = [hz for hz in self.frames if hz is not None]
         self.frames = []
-        if len(frames) < self.min_frames:
+        if total < self.min_frames:
             self.block("short")
+            return
+        # A faint continuation may bridge a note. It cannot establish the
+        # minimum length or make up more than two fifths of the note.
+        if len(frames) < self.min_frames or 5 * len(frames) < 3 * total:
+            self.block("masked")
             return
         # The attack and release can bend slightly around a stable middle.
         trim = len(frames) // 4 if self.quick else int(len(frames) >= 5)
@@ -115,7 +121,7 @@ class Melody:
         if intervals(self.notes) is None:
             self.block("ambiguous")
 
-    def observe(self, hz):
+    def observe(self, hz, *, clear=True):
         if self.finished:
             if hz is None:
                 return None
@@ -128,7 +134,7 @@ class Melody:
                 elif len(self.frames) >= self.max_frames:
                     self.block("long")
                 else:
-                    self.frames.append(hz)
+                    self.frames.append(hz if clear else None)
             return None
         if not (self.frames or self.notes or self.reason):
             return None
