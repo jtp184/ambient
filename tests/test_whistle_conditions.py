@@ -28,3 +28,32 @@ def test_early_late_different_and_extra_activations_are_not_successes():
     assert assess(("up-down", 1300), ("up-down", 1600)) == "timing or extra"
     assert assess(("up-up", 1310)) == "unassigned"
     assert assess(("up-down", 1300), ("fall", 1920)) == "different binding"
+
+
+@pytest.mark.parametrize("gesture", ["rise", "up-down"])
+@pytest.mark.parametrize("rate", [16000, 44100, 48000])
+def test_audio_handoff_discards_idle_blocks_and_reports_onset_from_signal(
+    gesture, rate
+):
+    from ambient.audio import SIZE, Endpoint
+    from ambient.desktop.speech import SpeechInput
+    from ambient.desktop.whistles import example
+    from bench.voice_handoff import SETTINGS, replay
+
+    class Score:
+        def reset(self):
+            pass
+
+        def __call__(self, frame):
+            return float(np.mean(frame**2) > 0.02)
+
+    def decode(samples):
+        assert np.max(abs(samples[:SIZE])) < 0.001
+        return "point here"
+
+    audio = SpeechInput(Endpoint(Score()), decode, SETTINGS)
+    tone = example(gesture, SETTINGS.whistle)
+    speech = np.random.default_rng(42).normal(0, 0.22, SIZE * 10)
+    kind, text, onset = replay(audio, tone, speech, rate, 640, 1)
+    assert kind == "final" and text == "point here"
+    assert 0 <= onset <= 64

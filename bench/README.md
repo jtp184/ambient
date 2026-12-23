@@ -113,3 +113,14 @@ uv pip install soundfile
 curl --fail --location 'https://www.openslr.org/resources/12/test-clean.tar.gz' --output .lab/whistles/test-clean.tar.gz
 python -m bench.whistle_conditions --speech .lab/whistles/test-clean.tar.gz
 ```
+
+### Speaking after a whistle
+
+Use the [integrated model set](assets.py) and the lab environment to replay a rising glide or an up–down melody followed by 11 commands and 11 other phrases. The melody is assigned to Speak once for this trial. The simulator discards the next read before arming, resets the resampler, and sends fresh blocks through the desktop speech path. It uses generated audio, without opening a microphone or touching the desktop.
+
+```bash
+python -m bench.voice_handoff .lab --verbose
+python -m bench.voice_handoff .lab --espeak --gaps 0 128 256 384 512 --lag 2
+```
+
+`--lag` controls how many 32 ms device reads pass before the arm reaches the worker. Gaps run from the end of the example to the start of the synthesized clip, which can include initial silence. The onset measure is the time from the first 10 ms speech bin over 5% of peak RMS to the detector's onset block end. It only includes attempts that reached onset. Check the transcripts for unintended parses, particularly when speech starts during the closing pause. Counts exclude target checks, action permissions and confirmation.
