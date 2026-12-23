@@ -10,7 +10,7 @@ import numpy as np
 import soxr
 
 from ambient import models
-from ambient.melody import STARTERS
+from ambient.melody import SIX_NOTES, STARTERS
 from ambient.settings import Whistle
 from ambient.whistle import Whistles
 from bench.whistle_trials import detect
@@ -18,11 +18,17 @@ from bench.whistle_trials import detect
 REVISION = "96d9a5a4ea06fb722518757428e43fc7637f5f92"
 ORIGIN = f"https://raw.githubusercontent.com/MLEndDatasets/HumsAndWhistles/{REVISION}/MLEndHWD_audiofiles"
 PAIRS = json.loads(Path(__file__).with_name("song_pairs.json").read_text())
-FILES = {
-    name: {"url": f"{ORIGIN}/{name}", "size": size, "sha256": digest}
-    for pair in PAIRS
-    for name, size, digest in pair
-}
+HELD = json.loads(Path(__file__).with_name("held_songs.json").read_text())
+
+
+def manifest(records):
+    return {
+        name: {"url": f"{ORIGIN}/{name}", "size": size, "sha256": digest}
+        for name, size, digest in records
+    }
+
+
+FILES = manifest(record for pair in PAIRS for record in pair)
 
 
 def samples(path):
@@ -46,12 +52,14 @@ def summarize(clips, options):
             row["any pattern"] += bool(names)
             row["glides"] += any(key in ("rise", "fall") for key in names)
             row["starter melodies"] += any(key in STARTERS.values() for key in names)
+            row["six-note set"] += any(key in SIX_NOTES.values() for key in names)
             row.update(names)
     return total / 16000, counts
 
 
-def run(directory, fetch):
-    states = models.verify(directory, FILES, fetch=fetch, manifest=FILES)
+def run(directory, fetch, held):
+    files = manifest(HELD) if held else FILES
+    states = models.verify(directory, files, fetch=fetch, manifest=files)
     for name, state in states.items():
         if state != "ok":
             raise ValueError(f"{state} {name}. Use --fetch to download missing clips.")
@@ -64,10 +72,15 @@ def run(directory, fetch):
             mode="melodies", quick_notes=True, low_hz=500, high_hz=5000
         ),
     }
-    for i, kind in enumerate(("humming", "whistling")):
-        audio = (samples(directory / pair[i][0]) for pair in PAIRS)
+    if held:
+        groups = {"unseen whistlers": HELD}
+    else:
+        hums, whistles = zip(*PAIRS, strict=True)
+        groups = {"humming": hums, "whistling": whistles}
+    for kind, entries in groups.items():
+        audio = (samples(directory / name) for name, _, _ in entries)
         duration, counts = summarize(audio, options)
-        print(kind, len(PAIRS), "clips", round(duration, 1), "seconds")
+        print(kind, len(entries), "clips", round(duration, 1), "seconds")
         for label, row in counts.items():
             print(label, dict(row), flush=True)
 
@@ -78,8 +91,9 @@ if __name__ == "__main__":
     p.add_argument(
         "--fetch", action="store_true", help="Download missing WAVs from MLEnd"
     )
+    p.add_argument("--held", action="store_true", help="Use 56 other whistlers")
     args = p.parse_args()
     try:
-        run(args.directory, args.fetch)
+        run(args.directory, args.fetch, args.held)
     except (ValueError, OSError) as exc:
         p.error(str(exc))

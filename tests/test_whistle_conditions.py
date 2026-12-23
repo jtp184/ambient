@@ -73,3 +73,17 @@ def test_song_counts_distinct_clips_and_multiple_events_separately():
     assert seconds == pytest.approx(2 + len(signal) / 8000)
     assert counts["both"]["any pattern"] == counts["both"]["starter melodies"] == 1
     assert counts["both"]["glides"] == 0 and counts["both"]["up-down"] == 2
+
+
+def test_held_song_files_are_distinct_and_count_the_longer_set():
+    from ambient.desktop.whistles import example
+    from ambient.melody import SIX_NOTES
+    from ambient.settings import Whistle
+    from bench.song_whistles import FILES, HELD, manifest, summarize
+
+    held = manifest(HELD)
+    assert len(held) == 56 and held.keys().isdisjoint(FILES)
+    options = Whistle(mode="melodies", quick_notes=True)
+    _, counts = summarize([example(SIX_NOTES["arm"], options)], {"quick": options})
+    assert counts["quick"]["six-note set"] == 1
+    assert counts["quick"]["starter melodies"] == 0
