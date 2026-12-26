@@ -251,10 +251,28 @@ def stream_camera(
             import mediapipe as mp
 
             next_hand = ms + 100
+            # Hands need the full field of view even when the face is zoomed.
+            hand_rgb = rgb if view is frame else cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             result = recognizer.recognize(
-                mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            ).gestures
-            pipe.send(("hand", ms, hand_label(result)))
+                mp.Image(image_format=mp.ImageFormat.SRGB, data=hand_rgb)
+            )
+            pipe.send(("hand", ms, *hand_sample(result, shape[1] / shape[0])))
+
+
+def hand_sample(result, aspect):
+    from ..gestures import signature
+
+    label = hand_label(result.gestures)
+    if len(result.hand_landmarks) != 1:
+        if result.hand_landmarks and label != "Open_Palm":
+            label = "Unknown"
+        return label, [], []
+    # Only an absent hand can count toward a release.
+    if label == "None":
+        label = "Unknown"
+    wire = [[(1 - p.x) * aspect, p.y] for p in result.hand_landmarks[0]]
+    shape = signature([(p.x, p.y, p.z) for p in result.hand_world_landmarks[0]])
+    return label, wire, shape
 
 
 def hand_label(gestures):
@@ -279,24 +297,18 @@ def microphones(pipe):
 def mic(pipe, root, settings, mode, deadline=0):
     from .speech import SpeechInput, endpoint, recognizer
 
-    if mode == "notes":
-        from .dictation import dictate
-
-        require_models(root, "voice")
-        dictate(pipe, root, settings, deadline)
-        return
     if mode == "practice":
         from .whistles import TEST_MS, Coach
 
         if not 0 < deadline - now_ms() <= TEST_MS:
             raise ValueError("Whistle practice timed out. Start again when ready.")
         audio = Coach(settings.whistle)
-    elif mode == "voice":
+    elif mode in ("voice", "voice-test"):
         require_models(root, "voice")
         audio = SpeechInput(
             endpoint(root, pause_ms=settings.timing.command_pause_ms),
             recognizer(root),
-            settings,
+            settings if mode == "voice" else None,
         )
     elif mode == "whistle":
         audio = SpeechInput(None, None, settings)

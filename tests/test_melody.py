@@ -144,7 +144,7 @@ focus = "down-up"
     assert desk.armed_until < 1
     assert Config(cfg.render("desk")).select()[0].settings == desk.settings
     assert Config("\n".join(reference())).select()[0].settings == Settings()
-    assert not set(COMMANDS).intersection({"confirm", "type", "close", "control"})
+    assert not set(COMMANDS).intersection({"type", "close", "control"})
 
 
 @pytest.mark.parametrize(
@@ -162,7 +162,7 @@ focus = "down-up"
         'patterns.point="same-same"',
         'patterns.point="down-same-up-up-up-up-up"',
         'patterns.point="up-left"',
-        'patterns.confirm="down-up"',
+        'patterns.control="down-up"',
         'patterns.close="up-down"',
     ],
 )

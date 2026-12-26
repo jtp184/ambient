@@ -106,10 +106,19 @@ def test_bend_meanings_are_explicit_and_profile_limited():
     assert OPTIONS.meaning("rise", base.controls) == "ignore"
     assert OPTIONS.meaning("fall", base.controls) == "ignore"
     for key in ("arch", "dip"):
-        for action in ("lens", "toggle", "mic_off", "arm", "cancel", "ignore"):
+        for action in (
+            "confirm",
+            "point",
+            "lens",
+            "toggle",
+            "mic_off",
+            "arm",
+            "cancel",
+            "ignore",
+        ):
             opts = Settings.read({"whistle": {"mode": "bends", key: action}})
             assert opts.whistle.meaning(key, opts.controls) == action
-        for action in ("control", "confirm", "type", "close", "anything"):
+        for action in ("control", "type", "close", "anything"):
             with pytest.raises(ValueError):
                 Settings.read({"whistle": {key: action}})
     with pytest.raises(ValueError, match="Widen"):

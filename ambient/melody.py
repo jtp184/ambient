@@ -11,6 +11,7 @@ STEPS = ("up", "down", "same")
 COMMANDS = {
     "arm": "Speak once",
     "cancel": "Cancel",
+    "confirm": "Confirm",
     "lens": "Precision lens",
     "point": "Move pointer",
     "focus": "Focus window",
@@ -33,10 +34,7 @@ BEND_ACTIONS = (
     "arm",
     "cancel",
     "lens",
-    "toggle",
-    "mic_off",
-    "preview",
-    "stop",
+    *(c for c in COMMANDS if c not in ("arm", "cancel", "lens")),
     "ignore",
 )
 

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic
 import "Style.js" as S
 
 ColumnLayout {
@@ -11,7 +10,6 @@ ColumnLayout {
     readonly property int tab: shell.settingsIndex
     readonly property var camIds: ["auto"].concat(prefs.cameras.map(d => d.id))
     readonly property var micNames: ["default"].concat(prefs.microphones.filter(n => n !== "default"))
-    readonly property var sourceNames: prefs.screens.map(s => S.label(s.label) + "   ·   " + s.name)
     spacing: 16
 
     function jump(section) {
@@ -24,7 +22,7 @@ ColumnLayout {
     }
 
     Tabs {
-        names: ["Devices", "Tracking", "Actions", "Profiles", "Appearance", "Speech"]
+        names: ["Devices", "Tracking", "Safety", "Profiles", "Appearance", "Speech"]
         index: root.tab
         onChoose: i => root.shell.settingsIndex = i
     }
@@ -45,11 +43,11 @@ ColumnLayout {
 
         Section {
             heading: "Inputs"
-            description: "Device changes stop the affected input. Start it again when you’re ready."
+            description: "Changing devices stops the affected input."
             gap: 18
             OptionRow {
                 title: "Camera"
-                detail: root.prefs.cameraName || (root.prefs.cameras.length ? "Choose the camera facing your desk." : "Connect a camera and refresh.")
+                detail: root.prefs.cameraName || (root.prefs.cameras.length ? "" : "Connect a camera and refresh.")
                 glyph: "camera"
                 Picker {
                     objectName: "cameraInput"
@@ -87,7 +85,7 @@ ColumnLayout {
             Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
             OptionRow {
                 title: "Microphone"
-                detail: root.shell.micOn ? root.prefs.micName : "Refresh to list available inputs."
+                detail: root.shell.micOn ? root.prefs.micName : root.prefs.microphones.length ? "" : "Refresh to list inputs."
                 glyph: "mic"
                 Picker {
                     objectName: "microphoneInput"
@@ -115,7 +113,7 @@ ColumnLayout {
                     ["gaze","Eye tracking", "MediaPipe Face Landmarker", "3.8 MB", "eye"],
                     ["voice","English voice control","Silero and Moonshine Base · optional", "289 MB", "voice"],
                     ["speech","Neural reading","Piper LibriTTS-R · optional", "23 MB", "speaker"],
-                    ["hands","Hand gestures","Open palm and thumbs-up · optional", "8.4 MB", "stop"]
+                    ["hands","Hand gestures","Built-in and custom poses", "8.4 MB", "stop"]
                 ]
                 OptionRow {
                     required property var modelData
@@ -154,7 +152,7 @@ ColumnLayout {
         Section {
             id: displays
             heading: "Displays"
-            description: root.prefs.layoutOK ? "Ordered from left to right. Add spoken nicknames in Commands." : "The connected displays differ from your saved configuration."
+            description: root.prefs.layoutOK ? "" : "The connected displays differ from your saved configuration."
             Repeater {
                 model: root.prefs.screens
                 OptionRow {
@@ -166,6 +164,17 @@ ColumnLayout {
             }
             ActionButton { visible: !root.prefs.layoutOK; text: "Use this layout"; onClicked: desk.action("layout") }
         }
+        Section {
+            heading: "Desktop integration"
+            Repeater {
+                model: [["i3-msg", "Window control"], ["playerctl","Media playback"]]
+                OptionRow {
+                    required property var modelData
+                    title: modelData[1]
+                    Copy { text: modelData[0] + (root.prefs.tools[modelData[0]] ? " available" : " missing"); color: root.prefs.tools[modelData[0]] ? S.accent : S.amber }
+                }
+            }
+        }
     }
 
     PageScroll {
@@ -174,15 +183,20 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
             heading: "Gaze response"
-            description: "A broken ring means wait. A closed ring means your gaze has settled. Looking alone never clicks."
-            gap: 21
+            gap: 16
             OptionRow {
-                title: "Show gaze marker"
-                detail: "A small ring follows your gaze across displays."
-                Toggle {
-                    objectName: "markerToggle"; Accessible.name: "Show gaze marker"
-                    checked: root.opts.show_marker
-                    onToggled: desk.edit("desktop.show_marker", checked)
+                title: "Gaze marker"
+                detail: "Amber while aiming, mint when settled. The lens always shows a ring."
+                Picker {
+                    objectName: "markerMode"; Accessible.name: "Gaze marker"
+                    model: ["While tracking", "During commands", "Off"]
+                    currentIndex: !root.opts.show_marker ? 2 : root.prefs.appearance.marker_on_demand ? 1 : 0
+                    onActivated: index => {
+                        const show = index !== 2
+                        if (show && root.prefs.appearance.marker_on_demand !== (index === 1))
+                            desk.edit("appearance.marker_on_demand", index === 1)
+                        if (root.opts.show_marker !== show) desk.edit("desktop.show_marker", show)
+                    }
                 }
             }
             ScaleRow {
@@ -199,55 +213,20 @@ ColumnLayout {
             }
             ActionButton {
                 text: "Review calibration"; quiet: true; glyph: "Calibration"; small: true; tint: S.accent
-                onClicked: root.shell.go("Calibration")
+                onClicked: root.shell.calibrate(0)
             }
         }
         Section {
             id: attention
-            heading: "Camera attention"
-            description: "This sets what the camera processes when you start it. Switching off stops both inputs. Other changes return to Preview."
-            gap: 19
             OptionRow {
                 title: "Camera mode"
-                detail: "Watching tracks gaze. Attentive can add hands. The microphone has its own controls."
+                detail: "Watching tracks gaze. Attentive supports hands. Changes return to Preview. Off stops both inputs."
                 Picker {
                     objectName: "level"
                     Accessible.name: "Attention level"
                     model: ["Off", "Watching", "Attentive"]
                     currentIndex: root.prefs.level < 2 ? 0 : Math.min(2, root.prefs.level - 1)
                     onActivated: index => desk.edit("level", [0, 2, 3][index])
-                }
-            }
-            OptionRow {
-                title: "Hand gestures"
-                detail: root.prefs.level < 3 ? "Choose Attentive to use the hand model." :
-                        root.prefs.models.hands !== "ready" ? "Get the hand model in Devices." :
-                        root.prefs.changingHands ? "Updating hand tracking…" :
-                        root.prefs.hands ? "Hands on. Show an open palm to cancel a command." :
-                        root.shell.camera ? "Turn on hand tracking to cancel with an open palm." : "Use an open palm to cancel a command when the camera is on."
-                ActionButton {
-                    visible: root.prefs.level >= 3 && root.prefs.models.hands !== "ready"
-                    small: true; text: "Models"
-                    onClicked: root.shell.settings(0, "models")
-                }
-                Toggle {
-                    objectName: "handGestures"
-                    Accessible.name: "Hand gestures"
-                    enabled: root.prefs.level >= 3 && root.prefs.models.hands === "ready" && !root.prefs.changingHands
-                    checked: root.prefs.level >= 3 && root.prefs.models.hands === "ready" &&
-                             (root.shell.camera ? root.prefs.hands : root.prefs.gestures)
-                    onToggled: desk.edit("controls.gestures", checked)
-                }
-            }
-            OptionRow {
-                visible: root.prefs.level >= 3 && root.prefs.gestures && root.prefs.models.hands === "ready"
-                title: "Confirm with a thumbs-up"
-                detail: "After the prompt, lower your hand, then hold one thumb up for 0.6 seconds. Typing and closing always need a key or button."
-                Toggle {
-                    objectName: "confirmGesture"
-                    Accessible.name: "Confirm with a thumbs-up"
-                    checked: root.opts.confirm_gesture
-                    onToggled: desk.edit("desktop.confirm_gesture", checked)
                 }
             }
         }
@@ -257,8 +236,7 @@ ColumnLayout {
         visible: root.tab === 2
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
-            heading: "Voice behavior"
-            description: "Ambient listens for one command at a time. Turn on the microphone in the bottom bar when you want voice control."
+            heading: "Confirmation and timing"
             gap: 18
             OptionRow {
                 title: "Confirm spoken commands"
@@ -270,17 +248,14 @@ ColumnLayout {
                 }
             }
             OptionRow {
-                title: "Whistle activation"
-                detail: root.prefs.triggers.includes("whistle") ? S.whistleSummary(root.prefs.whistle) + ". Test the mic and edit shortcuts in Commands." : "Live whistles are disabled in this profile. You can still practice."
-                ActionButton {
-                    objectName: "whistleSetup"; text: "Whistles"; small: true; glyph: "voice"
-                    onClicked: root.shell.whistles()
-                }
+                visible: root.prefs.triggers.includes("whistle")
+                title: "Confirm whistled actions"
+                detail: "Ask before acting on a direct whistle. Assign Confirm in Commands → Whistles."
                 Toggle {
-                    objectName: "whistle"; Accessible.name: "Whistle activation"
-                    enabled: root.prefs.triggers.includes("whistle")
-                    checked: enabled && root.opts.whistle
-                    onToggled: desk.edit("desktop.whistle", checked)
+                    objectName: "confirmWhistle"; Accessible.name: "Confirm whistled actions"
+                    checked: root.prefs.whistleConfirm
+                    enabled: !root.prefs.whistleConfirm || root.opts.confirm_whistle
+                    onToggled: desk.edit("desktop.confirm_whistle", checked)
                 }
             }
             ScaleRow {
@@ -289,24 +264,9 @@ ColumnLayout {
                 current: root.prefs.timing.arm_ms
             }
             ScaleRow {
-                title: "Pause to finish a command"
-                detail: "Allow longer gaps between words. Changing this turns off the mic."
-                key: "timing.command_pause_ms"; low: 160; high: 960; step: 32
-                current: root.prefs.timing.command_pause_ms
-            }
-            ScaleRow {
                 title: "Time to confirm"
                 key: "timing.confirm_ms"; low: 1000; high: Math.max(10000, current); step: 500
                 current: root.prefs.timing.confirm_ms
-            }
-            OptionRow {
-                title: "Sound cues"
-                detail: root.prefs.feedback.voice === "verbal" ? "Spoken replies take priority. Adjust them in Speech." :
-                    "Play a short tone for confirmations, cancellations and completed actions."
-                Toggle {
-                    Accessible.name: "Sound cues"; checked: root.opts.cues
-                    onToggled: desk.edit("desktop.cues", checked)
-                }
             }
         }
         Section {
@@ -331,23 +291,11 @@ ColumnLayout {
                 }
             }
         }
-        Section {
-            heading: "Desktop integration"
-            Repeater {
-                model: [["i3-msg", "Window control"], ["playerctl","Media playback"]]
-                OptionRow {
-                    required property var modelData
-                    title: modelData[1]
-                    Copy { text: modelData[0] + (root.prefs.tools[modelData[0]] ? " available" : " missing"); color: root.prefs.tools[modelData[0]] ? S.accent : S.amber }
-                }
-            }
-        }
     }
     PageScroll {
         visible: root.tab === 3
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
-            heading: "Profiles"
             description: "Changes save automatically to the selected profile. New profiles inherit Base. Switching profiles stops both inputs."
             Repeater {
                 model: root.prefs.profiles

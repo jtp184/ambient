@@ -24,8 +24,9 @@ Section {
     heading: "Practice pointing"
     description: !screen ? "" : !point ? prefs.disabled.includes("point") ? "Pointing is disabled in this profile." :
                  "This display needs a better calibration before you can practice." :
-                 (direct ? "Compare direct pointing with the lens on 12 targets." : "Try 6 targets with the lens. Direct pointing is unavailable on this display.") +
-                 " Practice switches to Preview, turns off the mic and leaves your pointer in place."
+                 round ? "" :
+                 (direct ? "Try six targets directly and again with the lens." : "Try six targets with the lens. Direct pointing is unavailable on this display.") +
+                 " Follow the mint square. Press the indicated key when the ring turns bold mint. Your pointer stays put."
 
     RowLayout {
         Layout.fillWidth: true
@@ -83,51 +84,36 @@ Section {
             }
         }
 
-        component Line: RowLayout {
-            required property var cells
-            property bool header: false
-            Layout.fillWidth: true; spacing: 6
-            Repeater {
-                model: parent.cells
-                Copy {
-                    required property string modelData
-                    required property int index
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: index === 0 ? 115 : 88
-                    size: parent.header ? 12 : 14
-                    text: modelData
-                    color: parent.header ? S.dim : index === 1 ? S.accent : S.text
-                    strong: !parent.header && index < 2
-                    horizontalAlignment: index === 0 ? Text.AlignLeft : Text.AlignHCenter
-                }
-            }
-        }
-        Line { header: true; cells: ["Method", "Hits", "24 px", "44 px", "Error", "Time"] }
+        ScoreRow { header: true; cells: ["Method", "Hits", "24 px", "44 px", "Pairs", "Error", "Time"] }
         Repeater {
             model: root.round ? root.round.rows : []
             ColumnLayout {
                 required property var modelData
                 readonly property var dataRow: modelData
                 Layout.fillWidth: true; spacing: 8
-                function hits(row) { return row.hit + " / " + row.total }
+                function hits(row) { return row.hit + "/" + row.total }
                 Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
-                Line {
+                ScoreRow {
+                    emphasis: 1
                     cells: [dataRow.method, hits(dataRow), hits(dataRow.sizes[0]), hits(dataRow.sizes[1]),
+                            dataRow.pair_hits + "/" + dataRow.pairs,
                             dataRow.placed ? dataRow.error + " px" : "—",
                             dataRow.placed ? (dataRow.ms / 1000).toFixed(1) + " s" : "—"]
                 }
                 Copy {
+                    objectName: "outcomes-" + dataRow.method
+                    visible: !!text
                     Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; size: 13
-                    text: "Misses " + dataRow.miss + "    ·    Neighbors " + dataRow.neighbor +
-                          "    ·    Wrong display " + dataRow.other + "    ·    Withheld " + dataRow.withheld +
-                          "    ·    Skipped " + dataRow.skip +
-                          (dataRow.method === "Lens" ? "    ·    Out of view " + dataRow.lost + "    ·    Timed out " + dataRow.timeout : "")
+                    text: [["Misses", dataRow.miss], ["Neighbors", dataRow.neighbor],
+                           ["Wrong display", dataRow.other], ["Withheld", dataRow.withheld],
+                           ["Skipped", dataRow.skip], ["Out of view", dataRow.lost], ["Timed out", dataRow.timeout]]
+                          .filter(entry => entry[1] > 0).map(entry => entry.join(" ")).join("    ·    ")
                 }
             }
         }
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.dim; size: 13; lineHeight: 1.2
-            text: "Error and time are medians for points placed on this display, including misses. The last two rounds stay in memory for this setup."
+            text: "A pair requires both hits. Error and time are medians for points placed here, including misses. The last two rounds stay in memory."
         }
     }
 }

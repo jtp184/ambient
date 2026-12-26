@@ -82,7 +82,7 @@ def test_gesture_needs_release_after_prompt_and_continuous_hold(tmp_path, monkey
     session.final(1100, serial, "pause")
 
     def hand(stamp, label="Thumb_Up"):
-        return session.thumbs_up(stamp, stamp, label)
+        return session.hand_command(stamp, stamp, label) == "confirm"
 
     assert not any(hand(t, "None") for t in (900, 1000))
     assert not any(hand(t) for t in range(1100, 1900, 100))

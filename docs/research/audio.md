@@ -107,11 +107,7 @@ Generation can vary and a human listening test is still needed.
 
 ## Dictation boundaries
 
-The [Notes replay](../../bench/notes.py) compares the same Moonshine Base int8 decoder on entire clips and on the bounded phrases sent by the desktop. Use the [lab instructions](../../bench/README.md) to obtain the verified LibriSpeech test-clean archive and install the desktop voice group. The replay reads files in memory.
-
-```sh
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m bench.notes .lab/whistles/test-clean.tar.gz
-```
+This historical experiment used the alpha 1 draft editor, which was retired in alpha 2. It compared the Moonshine Base int8 decoder on whole LibriSpeech test-clean clips and on phrases separated by a silence threshold. The current command endpoint starts at 320 ms.
 
 The first five clips per speaker in archive order gave 200 clips, 40 speakers and 4,090 reference words. The metric is total word edit distance divided by total reference words after lowercasing, removing apostrophes and tokenizing on non-alphanumerics. Every phrase in a clip is decoded and the words rejoined, as in continuous mode.
 
@@ -122,6 +118,6 @@ The first five clips per speaker in archive order gave 200 clips, 40 speakers an
 | 576 ms pause | 285 | 79 | 206 | 5.04% |
 | 896 ms pause | 261 | 100 | 224 | 5.48% |
 
-Whole clips had one empty transcription. All segmented cases returned some text for every clip. The 320 ms setting had the lowest error of the three pause settings and the most fragments. The desktop starts at 576 ms to leave space for pauses in one-phrase mode. It can be shortened in Notes. Long phrases look for a brief pause after 7.68 s and split by 9.984 s, including any pre-roll. Check the join when warned.
+Whole clips had one empty transcription. All segmented cases returned some text for every clip. The 320 ms setting had the lowest error of the three pause settings and the most fragments. The old editor used 576 ms to leave space for pauses, looked for a brief pause after 7.68 s and split long phrases by 9.984 s, including pre-roll.
 
 The median decoder call took 165 ms and p95 was 474 ms in this run, counting identical audio only once per clip. Those times exclude microphone buffering, silence detection and UI delivery. This is a small read-speech sample, with clean clip boundaries and no physical microphone. It does not estimate recognition on spontaneous speech or the likelihood of an unwanted desktop action.

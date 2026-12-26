@@ -4,6 +4,7 @@ import "Style.js" as S
 
 RowLayout {
     id: root
+    property string prefix: "tab"
     property var names
     property int index: 0
     signal choose(int selected)
@@ -13,7 +14,7 @@ RowLayout {
         ActionButton {
             required property string modelData
             required property int index
-            objectName: "tab" + modelData
+            objectName: root.prefix + modelData
             text: modelData
             small: true; quiet: true
             selected: root.index === index

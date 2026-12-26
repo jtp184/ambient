@@ -4,6 +4,7 @@ import dataclasses
 from dataclasses import dataclass, fields
 from difflib import get_close_matches
 
+from .gestures import HAND_ACTIONS, MATCH, POSES, SIZE, difference
 from .melody import BEND_ACTIONS, COMMANDS, check_patterns
 
 
@@ -64,14 +65,6 @@ class Feedback:
 
 
 @dataclass(frozen=True)
-class Notes:
-    continuous: bool = False
-    break_lines: bool = False
-    note_pause_ms: int = 576
-    duration_s: int = 60
-
-
-@dataclass(frozen=True)
 class Desktop:
     camera: str = "auto"
     microphone: str = "default"
@@ -79,11 +72,12 @@ class Desktop:
     framing: str = "center"
     frame_rate: int = 20
     dwell_ms: int = 180
-    smoothing_ms: int = 80
+    smoothing_ms: int = 140
     show_marker: bool = True
     whistle: bool = False
     cues: bool = False
     confirm_speech: bool = True
+    confirm_whistle: bool = True
     confirm_gesture: bool = False
     allow_typing: bool = False
     allow_close: bool = False
@@ -95,11 +89,58 @@ class Desktop:
 class Appearance:
     dock_position: str = "top-right"
     dock_screen: str = "auto"
+    dock_x: int = 0
+    dock_y: int = 0
     compact_icons: bool = False
     hide_on_control: bool = False
     close_to_dock: bool = False
     marker_on_demand: bool = False
     quiet_background: bool = False
+
+
+@dataclass(frozen=True)
+class Hands:
+    hold_ms: int = 600
+    bindings: dict = dataclasses.field(default_factory=dict)
+    poses: dict = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self):
+        seen = []
+        for name, shape in self.poses.items():
+            if (
+                not name
+                or not name.isprintable()
+                or len(name) > 40
+                or name != name.strip()
+                or name.lower()
+                in {s.lower() for s in (*POSES, *POSES.values(), "Unknown", "None")}
+                or not isinstance(shape, list)
+                or len(shape) != SIZE
+                or any(type(x) not in (float, int) or not 0 <= x <= 5 for x in shape)
+            ):
+                raise ValueError(
+                    "Choose a distinct gesture name and capture a complete hand pose."
+                )
+            if any(difference(shape, previous) < MATCH * 1.5 for previous in seen):
+                raise ValueError(
+                    "This pose is too similar to another gesture. Try a different shape."
+                )
+            seen.append(shape)
+        check_keys(self.bindings, (*POSES, *self.poses), "hands.bindings.")
+        for name, action in self.bindings.items():
+            if name == "Open_Palm" or action not in HAND_ACTIONS:
+                raise ValueError(
+                    "Choose an available gesture action. Open palm always cancels."
+                )
+
+    def actions(self, thumb):
+        return {
+            **dict.fromkeys((*POSES, *self.poses), "ignore"),
+            "Open_Palm": "cancel",
+            "Thumb_Down": "cancel",
+            "Thumb_Up": "confirm" if thumb else "ignore",
+            **self.bindings,
+        }
 
 
 @dataclass(frozen=True)
@@ -149,6 +190,7 @@ ACTIONS = (
 )
 CHOICES = {
     "dock_position": (
+        "free",
         "top-left",
         "top",
         "top-right",
@@ -162,8 +204,8 @@ CHOICES = {
     "modifiers": ("Ctrl+Alt", "Super+Alt", "Super+Shift"),
     "resolution": ("640x480", "1280x720", "1920x1080", "2560x1440"),
     "framing": ("wide", "center", "close"),
-    "rising": ("arm", "cancel", "ignore"),
-    "falling": ("arm", "cancel", "ignore"),
+    "rising": BEND_ACTIONS,
+    "falling": BEND_ACTIONS,
     "voice": ("silent", "verbal"),
     "engine": ("system", "neural"),
     "target": ("os", "agent"),
@@ -174,9 +216,9 @@ CHOICES = {
     "confirm_actions": ACTIONS,
 }
 LIMITS = {
+    "dock_x": (0, 100000),
+    "dock_y": (0, 100000),
     "command_pause_ms": (160, 960),
-    "note_pause_ms": (256, 1280),
-    "duration_s": (15, 120),
     "speaker": (0, 903),
     "speed": (75, 150),
     "volume": (1, 100),
@@ -186,6 +228,7 @@ LIMITS = {
     "frame_rate": (10, 30),
     "dwell_ms": (80, 1500),
     "smoothing_ms": (0, 400),
+    "hold_ms": (300, 1500),
     "hand_samples": (2, 30),
     "release_samples": (2, 30),
     "hand_gap_ms": (1, 1000),
@@ -214,8 +257,11 @@ def section(cls, values, path):
                     f"{path}{key} expects {kind.__name__} in {low}..{high}"
                 )
         elif kind is dict:
-            check_keys(value, COMMANDS, path + key + ".")
-            value = check_patterns(value)
+            if not isinstance(value, dict):
+                raise ValueError(f"{path}{key} must be a table")
+            if key == "patterns":
+                check_keys(value, COMMANDS, path + key + ".")
+                value = check_patterns(value)
         elif kind is tuple:
             if (
                 not isinstance(value, list)
@@ -248,9 +294,9 @@ class Settings:
     timing: Timing = Timing()
     controls: Controls = Controls()
     feedback: Feedback = Feedback()
-    notes: Notes = Notes()
     desktop: Desktop = Desktop()
     appearance: Appearance = Appearance()
+    hands: Hands = Hands()
     whistle: Whistle = Whistle()
 
     @classmethod
@@ -266,6 +312,16 @@ def reference():
 
     yield "level = 2  # 0..4"
     yield "require_window = false  # true or false"
+    yield "\n[vocabulary.phrases]"
+    yield '# "take five" = "pause"'
+    yield "\n[vocabulary.enabled]"
+    yield '# "focus here" = false'
+    yield "\n[vocabulary.actions]"
+    yield '# "point here" = "focus"'
+    yield "\n[vocabulary.responses]"
+    yield '# "pause" = "Enjoy your break."'
+    yield "# [vocabulary.applications.firefox.enabled]"
+    yield '# "pause" = false'
     for group in fields(Settings):
         yield f"\n[{group.name}]"
         for field in fields(group.type):
@@ -273,6 +329,11 @@ def reference():
                 lo, hi = LIMITS.get(field.name, (1, 60000))
                 allowed = f"{lo}..{hi}"
             elif field.type is dict:
+                if group.name == "hands":
+                    yield f"\n[hands.{field.name}]"
+                    if field.name == "bindings":
+                        yield '# Victory = "point"'
+                    continue
                 yield "\n[whistle.patterns]"
                 yield "# Actions include " + ", ".join(COMMANDS)
                 yield '# point = "up-down"  # 2–6 steps of up, down or same'

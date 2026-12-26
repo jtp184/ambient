@@ -62,11 +62,7 @@ class Devices:
 
     @property
     def testing(self):
-        return self.mic_mode == "practice"
-
-    @property
-    def dictating(self):
-        return self.mic_mode == "notes"
+        return self.mic_mode in ("practice", "voice-test")
 
     def start_mic(self, settings, mode="voice", deadline=0):
         if "mic" in self.active:
@@ -77,10 +73,7 @@ class Devices:
         if mode == "practice":
             if self.camera or "camera" in self.active or not deadline:
                 raise ValueError("Stop the camera before whistle practice.")
-        elif mode == "notes":
-            if not deadline:
-                raise ValueError("Dictation needs a time limit.")
-        elif not self.camera:
+        elif mode != "voice-test" and not self.camera:
             raise ValueError("Start your camera first.")
         if mode == "whistle" and not (
             settings.desktop.whistle and "whistle" in settings.controls.triggers
@@ -133,7 +126,7 @@ class Devices:
             timeout = {
                 "models": 90000,
                 "camera": 2500 if self.camera and not self.pending_hands else 20000,
-                "mic": 3000 if self.mic and not self.dictating else 20000,
+                "mic": 3000 if self.mic else 20000,
             }.get(channel, 10000)
             try:
                 for msg in worker.events(timeout):

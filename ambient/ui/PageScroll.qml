@@ -37,7 +37,9 @@ Flickable {
     }
     ColumnLayout {
         id: stack
-        width: root.width - (root.contentHeight > root.height ? 13 : 0)
+        // Reserve the gutter even when the scrollbar hides. A camera preview
+        // sizes its height from this width, so toggling the gutter can oscillate.
+        width: Math.max(0, root.width - 13)
         spacing: 16
     }
 }

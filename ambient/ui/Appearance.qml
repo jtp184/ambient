@@ -11,7 +11,7 @@ PageScroll {
     readonly property var positions: ["top-left", "top", "top-right", "bottom-left", "bottom", "bottom-right"]
     Section {
         heading: "Work in the background"
-        description: "Hide the panel with Ctrl+H. Click the Ambient symbol in the dock or launch Ambient again to bring it back."
+        description: "Hide the panel with Ctrl+H. Drag the dotted handle anywhere on a display, or choose a preset below. Click the Ambient symbol to return."
         RowLayout {
             Layout.fillWidth: true
             spacing: 22
@@ -67,20 +67,15 @@ PageScroll {
                     displayText: currentIndex < 0 ? "Disconnected · using largest" : currentText
                     onActivated: i => desk.edit("appearance.dock_screen", root.displays[i])
                 }
-                ActionButton {
-                    text: "Try the dock"; glyph: "dock"; small: true
-                    onClicked: desk.action("hide")
-                }
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
         Repeater {
             model: [
-                ["quiet_background", "Quiet background", "While you work in another app, hide the idle ring and routine notices. Keep input indicators, requests, Preview results and errors."],
+                ["quiet_background", "Quiet background", "Hide the idle ring and routine notices in other apps. Keep input indicators and requests."],
                 ["compact_icons", "Icons only", "Keep the camera, mic and stop controls visible. An amber camera means Control or startup."],
-                ["hide_on_control", "Hide when Control starts", "Move to the dock after you enable desktop control."],
-                ["close_to_dock", "Close to dock during capture", "Keep inputs on when you close the panel. Use the dock’s power button to quit."],
-                ["marker_on_demand", "Show the ring only for commands", "With the marker on in Tracking, hide it between requests. The lens always shows it."]
+                ["hide_on_control", "Hide panel when Control starts", ""],
+                ["close_to_dock", "Close to dock during capture", "Keep inputs on when you close the panel. Use the dock’s power button to quit."]
             ]
             OptionRow {
                 required property var modelData

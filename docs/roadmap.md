@@ -2,9 +2,9 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
-## Alpha 0.3.0a1 · 2026-12-23
+## Alpha 0.3.0a2 · 2026-12-25
 
-Follow the [alpha test guide](alpha-testing.md) for installation, attention changes and safe exits. The current build adds guided setup, confirmation practice in Preview, one-command mic access, live hand tracking changes, saved versus fresh accuracy checks and a quieter background mode.
+Follow the [alpha test guide](alpha-testing.md) for installation, workflow checks and safe exits. This release responds to feedback on ultrawide layout, gaze jitter and screen edges, ring readability, first-use setup and command customization. It includes a replayable tour, a common Calibration page, per-phrase switches and spoken replies, recorded static hand poses, whistle confirmation and a movable dock.
 
 The checkout suite and isolated X11/i3 exercises use simulated devices and gaze. Local model checks use fixture images and synthesized speech. A missed phrase is a reason to check recognition under realistic conditions. Physical camera accuracy, gesture reliability, room noise, feedback quality and echo remain open. See the [background and audio checks](live-validation.md#check-background-and-audio-controls).
 

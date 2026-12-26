@@ -47,6 +47,8 @@ def workspace(desktop, tmp_path, monkeypatch):
     images = Images()
     engine.addImageProvider("session", images)
     bridge = Bridge(tmp_path / "prefs.toml", None, images)
+    # Most journeys start after onboarding. Exercise first launch separately.
+    bridge.welcome = False
     bridge.timer.stop()
     engine.rootContext().setContextProperty("desk", bridge)
     engine.load(QUrl.fromLocalFile(str(UI / "Main.qml")))

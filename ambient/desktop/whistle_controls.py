@@ -186,7 +186,7 @@ class WhistleControls(QObject):
             d.use_map()
             d.refresh_live()
             d.stateChanged.emit()
-            d.show(Result(f"{label} saved. Microphone off · Preview mode"))
+            d.show(Result(f"{label} saved."))
             return True
         except (OSError, RuntimeError, ValueError) as exc:
             d.error(exc)

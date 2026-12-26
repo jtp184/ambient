@@ -10,7 +10,7 @@ from ambient.desktop.app import UI
 from tests.qt_helpers import click_control, fake_mic, item, mock_calibration, overlay
 
 
-def test_gaze_ring_distinguishes_readiness_by_shape_and_leaves_center_clear(desktop):
+def test_gaze_ring_distinguishes_readiness_by_weight_and_leaves_center_clear(desktop):
     view = QQuickView()
     view.setColor("black")
     view.setSource(QUrl.fromLocalFile(str(UI / "GazeRing.qml")))
@@ -26,11 +26,13 @@ def test_gaze_ring_distinguishes_readiness_by_shape_and_leaves_center_clear(desk
             def bright(x, y, image=image):
                 return image.pixelColor(x, y).lightness() > 100
 
-            # The diagonal strokes remain. Gaps at the cardinal directions
-            # close only on readiness, independent of the hue of the stroke.
             assert bright(29, 29)
-            assert bright(19, 4) is settled
-            assert bright(33, 19) is settled
+            assert bright(19, 4)
+            assert bright(33, 19)
+            assert bright(19, 5) is settled
+            assert image.pixelColor(19, 4).name() == (
+                "#9bf1cf" if settled else "#f1c383"
+            )
             assert image.pixelColor(19, 19).name() == "#000000"
     finally:
         view.close()
@@ -336,9 +338,9 @@ def test_whistle_page_guards_navigation_cancel_and_uses_detected_tune(
     fake_mic(desk, monkeypatch)
     desk.window.resize(1050, 800)
     QTest.qWait(40)
-    click_control(desk, "navCommands")
-    click_control(desk, "tabWhistles")
-    for control in ("tabVoice", "navWorkspace", "micDock", "stop", "Escape"):
+    click_control(desk, "navCalibration")
+    click_control(desk, "calibrateWhistles")
+    for control in ("calibrateVoice", "navWorkspace", "micDock", "stop", "Escape"):
         click_control(desk, "whistleTest")
         worker = desk.devices.active["mic"]
         desk.pump()
@@ -353,9 +355,9 @@ def test_whistle_page_guards_navigation_cancel_and_uses_detected_tune(
             click_control(desk, control)
         assert not desk.devices.testing and worker.closed
         if control == "navWorkspace":
-            click_control(desk, "navCommands")
-        if control == "tabVoice":
-            click_control(desk, "tabWhistles")
+            click_control(desk, "navCalibration")
+        if control == "calibrateVoice":
+            click_control(desk, "calibrateWhistles")
     assert "Ready" not in item(desk.window, "whistleFeedback").property("text")
     click_control(desk, "assignHeard")
     assert item(desk.window, "melodyDraft").property("text") == "Up · Down"
@@ -377,8 +379,8 @@ def test_tab_and_backtab_reveal_controls_and_edit_a_melody_at_minimum_size(works
     click_control(desk, "navCommands")
     click_control(desk, "tabWhistles")
     page = item(window, "whistlePage")
-    item(window, "whistleTest").forceActiveFocus(Qt.TabFocusReason)
-    for key, last in ((Qt.Key_Tab, "quickNotes"), (Qt.Key_Backtab, "whistleTest")):
+    item(window, "practiceWhistles").forceActiveFocus(Qt.TabFocusReason)
+    for key, last in ((Qt.Key_Tab, "stepUp"), (Qt.Key_Backtab, "practiceWhistles")):
         for _ in range(40):
             QTest.keyClick(window, key)
             QTest.qWait(20)
@@ -414,8 +416,8 @@ def test_quiet_practice_keeps_voice_off_and_explicitly_applies_a_range(
     desk.profile("quiet", False)
     desk.window.resize(1050, 860)
     QTest.qWait(60)
-    click_control(desk, "navCommands")
-    click_control(desk, "tabWhistles")
+    click_control(desk, "navCalibration")
+    click_control(desk, "calibrateWhistles")
     click_control(desk, "whistleTest")
     desk.pump()
     worker = desk.devices.active["mic"]
@@ -683,7 +685,6 @@ def test_bend_settings_show_the_active_examples_without_activating_a_mic(workspa
     desk.window.resize(980, 780)
     click_control(desk, "navCommands")
     click_control(desk, "tabWhistles")
-    click_control(desk, "toLive")
     mode = item(desk.window, "whistleMode")
     mode.forceActiveFocus()
     QTest.keyClick(desk.window, Qt.Key_End)
@@ -819,79 +820,15 @@ def test_speech_panel_switches_engine_and_selects_voices_without_starting_device
     assert not d.devices.active and not d.playback.busy
 
 
-def test_notes_hold_plain_text_without_camera_commands_or_private_status(
-    workspace, monkeypatch
-):
-    from ambient.desktop import actuation
-
-    d = workspace
-    fake_mic(d, monkeypatch)
-    monkeypatch.setattr(actuation, "execute", lambda *args: pytest.fail("action"))
-    d.devices.models["voice"] = "ready"
-    d.stateChanged.emit()
-    d.window.resize(700, 530)
-    QTest.qWait(40)
-    d.notes.start()
-    assert not d.devices.active
-    click_control(d, "navNotes")
-    click_control(d, "continuousNotes")
-    d.edit("notes.break_lines", True)
-    click_control(d, "dictate")
-    d.timer.stop()
-    d.pump()
-    assert d.devices.dictating and not d.devices.camera
-    worker = d.devices.active["mic"]
-    for command in ("arm", "point", "focus", "confirm", "control", "camera"):
-        d.action(command)
-    assert not d.session.armed and not d.session.pending and not d.session.enabled
-    assert not worker.messages
-    editor = item(d.window, "draft")
-    d.handle("note", ("close", False))
-    d.handle("note", ("confirm <secret>", False))
-    assert editor.property("text") == "close\nconfirm <secret>"
-    assert "secret" not in str((d.state, d.live, d.message, d.control("status")))
-    assert "secret" not in d.prefs.path.read_text()
-    click_control(d, "dictate")
-    assert worker.messages == ["finish"]
-    d.handle("notes_decoding", ())
-    d.handle("note", ("last phrase", False))
-    d.handle("notes_done", ())
-    assert worker.closed and not d.devices.dictating
-    assert editor.property("text").endswith("last phrase")
-    d.handle("note", ("stale", False))
-    assert "stale" not in editor.property("text")
-    click_control(d, "clearDraft")
-    assert not editor.property("text") and not editor.property("canUndo")
-
-
-def test_notes_stop_at_every_boundary_and_never_restart_the_command_mic(
-    workspace, monkeypatch
-):
+def test_ctrl_q_requests_application_quit(workspace):
     from PySide6.QtCore import Qt
+    from PySide6.QtQml import QQmlEngine
+    from PySide6.QtTest import QSignalSpy
 
-    d = workspace
-    fake_mic(d, monkeypatch)
-    mock_calibration(d)
-    d.timer.stop()
-    d.devices.models["voice"] = "ready"
-    d.action("mic")
-    d.pump()
-    live_mic = d.devices.active["mic"]
-    click_control(d, "navNotes")
-    for end in ("escape", "navigate", "stop", "mic-off", "hide"):
-        click_control(d, "dictate")
-        d.pump()
-        d.timer.stop()
-        assert live_mic.closed and d.devices.dictating
-        worker = d.devices.active["mic"]
-        if end == "escape":
-            QTest.keyClick(d.window, Qt.Key_Escape)
-        elif end == "navigate":
-            click_control(d, "navWorkspace")
-            click_control(d, "navNotes")
-        else:
-            d.action(end)
-        assert not d.devices.mic and not d.devices.dictating and worker.closed
-        d.handle("note", ("late results", False))
-        if end != "hide":
-            assert not item(d.window, "draft").property("text")
+    window = workspace.window
+    window.requestActivate()
+    assert QTest.qWaitForWindowActive(window)
+    engine = QQmlEngine.contextForObject(window).engine()
+    quit_requested = QSignalSpy(engine.quit)
+    QTest.keyClick(window, Qt.Key_Q, Qt.ControlModifier)
+    assert quit_requested.count() == 1

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from ambient.desktop.mapping import Accuracy, Screen
+from ambient.desktop.mapping import PAIR_SPACING, Accuracy, Screen
 from ambient.desktop.practice import FEEDBACK_MS, OUTCOMES, Practice, Target
 from ambient.desktop.tracking import Point
 
@@ -65,6 +65,39 @@ def test_edges_and_empty_gaps_are_scored_at_the_pointer_pixel():
     assert run.view()["landing"][0] == round(x) - SCREEN.x
 
 
+@pytest.mark.parametrize("check", [PRECISE, WINDOW])
+def test_nearby_trials_switch_cells_without_moving_the_grid(check):
+    run = Practice(SCREEN, check, 0)
+    moves = []
+    for a, b in zip(run.targets, run.targets[1:]):
+        if not b.switched:
+            continue
+        assert not a.switched and a.method == b.method
+        assert [s[:2] for s in a.squares()] == [s[:2] for s in b.squares()]
+        assert a.score(b.x, b.y) == b.score(a.x, a.y) == "neighbor"
+        moves.append((b.x - a.x, b.y - a.y))
+    methods = 1 if check == WINDOW else 2
+    assert sorted(moves) == sorted([(0, -32), (PAIR_SPACING, 0)] * methods)
+
+
+def test_pair_needs_both_hits_and_staying_on_the_old_cell_counts_as_a_neighbor():
+    run = Practice(SCREEN, PRECISE, 0)
+    while not run.finished:
+        now = run.start_ms + 500
+        if run.target.method == "Lens":
+            run.act(now, "skip", None)
+        else:
+            point = aim(run)
+            if run.target.switched and run.target.size == 44:
+                point = replace(point, x=point.x - PAIR_SPACING)
+            run.act(now, "point", point)
+        advance(run)
+    direct, lens = run.report()
+    assert direct["pairs"] == lens["pairs"] == 2
+    assert direct["neighbor"] == direct["pair_hits"] == 1
+    assert lens["skip"] == 6 and lens["pair_hits"] == 0
+
+
 def test_window_grade_allows_lens_only_and_preview_grade_cannot_practice():
     with pytest.raises(ValueError, match="calibration"):
         Practice(SCREEN, replace(PRECISE, hits=4), 0)
@@ -116,6 +149,7 @@ def test_full_round_reuses_the_lens_projection_and_discards_raw_landings(screen)
     direct, lens = run.report()
     for row in direct, lens:
         assert row["total"] == row["hit"] == row["placed"] == 6
+        assert row["pair_hits"] == row["pairs"] == 2
         assert row["error"] == 0
         assert [s["hit"] for s in row["sizes"]] == [3, 3]
         assert "landing" not in row and "target" not in row

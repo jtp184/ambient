@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic
 import QtQml.Models
 import "Style.js" as S
 
@@ -26,7 +25,7 @@ Item {
             objectName: "guide-" + modelData.name
             readonly property bool here: root.guide.screen === modelData.name
             readonly property bool practicing: !!root.guide.practice
-            readonly property bool low: root.guide.y > 0.73
+            readonly property bool low: root.guide.y > 0.63
             readonly property var current: root.prefs.screens.find(s => s.name === root.guide.screen)
             title: practicing ? "Ambient pointing practice" : "Ambient calibration"
             flags: root.floating
@@ -42,7 +41,7 @@ Item {
                 onTriggered: desk.activateOverlay(curtain)
             }
             Shortcut { sequence: "Escape"; enabled: curtain.here; onActivated: desk.action("cancel") }
-            Shortcut { sequence: "Backspace"; enabled: curtain.here && !curtain.practicing; onActivated: desk.action("back") }
+            Shortcut { sequence: "Backspace"; enabled: curtain.here && !curtain.practicing && !root.guide.paused; autoRepeat: false; onActivated: desk.action("back") }
             Loader {
                 anchors.fill: parent
                 active: curtain.here && curtain.practicing
@@ -66,50 +65,25 @@ Item {
                     text: curtain.current ? "Look at " + S.label(curtain.current.label) : ""
                 }
             }
-            Item {
-                visible: curtain.here && !curtain.practicing
-                width: 82; height: 82
-                x: (root.guide.x || 0) * curtain.width - 41
-                y: (root.guide.y || 0) * curtain.height - 41
-                Rectangle { anchors.fill: parent; radius: 42; color: "#132b29" }
-                Rectangle { width: 49; height: 49; radius: 25; anchors.centerIn: parent; color: "#265046" }
-                Rectangle { anchors.centerIn: parent; width: 18; height: 18; radius: 9; color: S.accent }
-                Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: 3; color: S.ink }
-                Canvas {
-                    anchors.fill: parent
-                    property real progress: root.guide.progress || 0
-                    onProgressChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        ctx.clearRect(0,0,width,height)
-                        ctx.lineWidth=3.25
-                        ctx.lineCap="round"
-                        ctx.strokeStyle=S.accent
-                        ctx.beginPath()
-                        ctx.arc(41,41,33,-Math.PI/2,-Math.PI/2+Math.PI*2*progress)
-                        ctx.stroke()
-                    }
-                }
-            }
-            ColumnLayout {
-                visible: curtain.here && !curtain.practicing
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: curtain.low ? 26 : parent.height - height - 30
-                spacing: 8
-                Copy {
-                    Layout.alignment: Qt.AlignHCenter; size: 17; strong: true
-                    text: root.guide.hint || ""
-                }
-                Copy {
-                    Layout.alignment: Qt.AlignHCenter; color: S.sub
-                    text: (root.guide.checking ? "Checking accuracy" : "Calibrating") + "   ·   " + root.guide.number + " of " + root.guide.total
+            Loader {
+                anchors.fill: parent
+                active: curtain.here && !curtain.practicing
+                sourceComponent: CalibrationBoard {
+                    guide: root.guide
+                    low: curtain.low
                 }
             }
             RowLayout {
                 visible: !curtain.practicing
                 anchors.right: parent.right; anchors.rightMargin: 20
                 y: curtain.low ? 24 : parent.height - height - 28
-                ActionButton { text: "Back"; small: true; quiet: true; visible: curtain.width > 760 && root.guide.number > 1; onClicked: desk.action("back") }
+                ActionButton { text: "Back"; small: true; quiet: true; visible: curtain.width > 660 && root.guide.number > 1 && !root.guide.paused; onClicked: desk.action("back") }
+                ActionButton {
+                    objectName: "pauseGuide"; small: true
+                    text: root.guide.paused ? "Resume" : "Pause"
+                    help: "Pause or resume this target with P"
+                    onClicked: desk.action("pause-guide")
+                }
                 ActionButton { text: "Exit"; small: true; glyph: "close"; help: "Leave calibration with the camera on"; onClicked: desk.action("cancel") }
                 ActionButton { text: "Stop all"; small: true; danger: true; onClicked: desk.action("stop") }
             }
@@ -186,7 +160,7 @@ Item {
                     wrapMode: Text.Wrap; elide: Text.ElideNone
                     text: root.live.confirm ? root.live.prompt +
                           (root.live.onTarget ? "    ·    Press Enter" : "    ·    Look back and press Enter") +
-                          root.shell.handHint + "    ·    " + root.live.remaining + "s" :
+                          root.shell.whistleHint + root.shell.handHint + "    ·    " + root.live.remaining + "s" :
                           root.live.tune.count ? root.live.tune.title + "    ·    " + root.live.tune.detail :
                           root.live.armed ? root.shell.armHint : root.live.listening ? "Listening…" :
                           !root.live.ready ? root.live.status :
@@ -221,7 +195,7 @@ Item {
         objectName: "marker"
         flags: root.passive
         transientParent: null
-        visible: root.shell.camera && !root.shell.dictating && !root.overlay && root.live.valid && root.prefs.options.show_marker
+        visible: root.shell.camera && !root.shell.handTesting && !root.overlay && root.live.valid && root.prefs.options.show_marker
                  && (root.requesting || (!root.prefs.appearance.marker_on_demand && !root.shell.quietBackground))
         color: "transparent"
         width: 38; height: 38

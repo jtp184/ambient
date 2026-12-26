@@ -15,7 +15,12 @@ TAIL_MS = 240
 
 
 def reply(result):
-    """Fixed vocabulary only. Display text and user data never become cues."""
+    """Speak only an explicitly configured response or a fixed cue."""
+    if result.response:
+        if result.kind == "done" or result.action == "reply":
+            return result.response
+        if result.kind == "preview":
+            return "Preview. " + result.response
     action = {
         "focus": "focus",
         "point": "pointer move",
@@ -128,11 +133,7 @@ class Playback(QObject):
             self.desk.action("arm")
 
     def feedback(self, result):
-        if (
-            self.desk.devices.testing
-            or self.desk.devices.dictating
-            or self.kind == "reading"
-        ):
+        if self.desk.devices.testing or self.kind == "reading":
             return
         if self.settings.voice == "verbal" and (line := reply(result)):
             self.speak(line, "reply")
@@ -153,13 +154,7 @@ class Playback(QObject):
     @Slot(str)
     def read(self, text):
         d = self.desk
-        if (
-            d.settings_error
-            or d.guide
-            or d.practice
-            or d.devices.testing
-            or d.devices.dictating
-        ):
+        if d.settings_error or d.guide or d.practice or d.devices.testing:
             return
         if (
             d.devices.mic_once

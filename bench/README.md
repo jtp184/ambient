@@ -19,7 +19,7 @@ python -m pytest -q
 
 Replay and scoring need no hardware or downloaded models. The Linux example proposes moving a window from center to left using the gaze at speech onset, even though gaze changes mid-command. Try `--platform mac` for the empty platform plan, `--format hud` for a text view or `--format i3bar` for a finite status stream. The HUD and bar omit payloads. Default JSON can contain transcripts and other private data.
 
-`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.3.0a1`. It receives the wheel, source archive and `SHA256SUMS` after verification.
+`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.3.0a2`. It receives the wheel, source archive and `SHA256SUMS` after verification.
 
 ## Fixture and configuration tools
 
@@ -51,7 +51,7 @@ Pipe JSON lines into a single replay process in timestamp order. Times are milli
 | `gesture`, `code` | At level 3 or higher try `Thumb_Down` or `ambient://context/bench`. Use `None` or an empty code to release. |
 | `input`, `notice`, `voice`, `playback` | Model notification suppression, verbal feedback and playback gating. |
 
-For raw observations, `contour` takes `rise` or `fall`. Configure `controls.rising` and `controls.falling` with `arm`, `cancel` or `ignore`. Removing whistle from `triggers` disables both. `hand` accepts classifier labels. After an approval, supply two `None` samples followed by three `Thumb_Up` or `Thumb_Down` samples. An open palm cancels. Missing or uncertain classifications use `Unknown`. Long gaps require a new release. Decisions expire after ten seconds. The `cautious` example requires hotkey arming for voice decisions, disables gestures and confirms wake-triggered or open speech.
+For raw observations, `contour` takes `rise` or `fall`. Replay recognizes `arm`, `cancel`, `confirm` and `ignore` for `controls.rising` and `controls.falling`. Confirm applies to ordinary pending desktop requests. Exercise other [direct operations](../docs/whistles.md) in desktop Preview. Removing whistle from `triggers` disables both. `hand` accepts classifier labels. After an approval, supply two `None` samples followed by three `Thumb_Up` or `Thumb_Down` samples. An open palm cancels. Missing or uncertain classifications use `Unknown`. Long gaps require a new release. Decisions expire after ten seconds. The `cautious` example requires hotkey arming for voice decisions, disables gestures and confirms wake-triggered or open speech.
 
 Set top-level `require_window = true` to require observed windows for moves, closes, scrolling and typing. Send `window` with `center=123` before speech and `center=` when empty. Changing the target invalidates the utterance or confirmation. Clear the old output before moving a container. Alternatively, `python -m bench emit 100 tree --stdin < snapshot.json` converts a saved i3 tree to one event. Each tree replaces all selections and uses local focus order, including floating children. Protect snapshots and emitted lines, which may include window titles.
 
@@ -150,13 +150,12 @@ python -m bench.voice_handoff .lab --gestures arch --gaps 0 96 192 256 384 --lag
 
 The first two commands count Arch and Dip only, with no melodies assigned. Quick notes shares the half-frame pitch reader and uses a different melody boundary. Each example is shifted by 0–504 samples in steps of 8. The gap in the third command starts at the end of the generated whistle. Its 128 ms release is part of that gap. See the [results and caveats](../docs/research/whistles.md#single-breath-bends).
 
-## Notes and replies
+## Spoken replies
 
-The [audio results](../docs/research/audio.md#short-replies-and-reading-aloud) include setup, controls and limitations. The following replays need the desktop voice model. The second also needs the speech group and eSpeak NG. Both run without opening audio devices.
+The [audio results](../docs/research/audio.md#short-replies-and-reading-aloud) include setup, controls and limitations. This replay needs the desktop voice and speech models and eSpeak NG. It runs without opening audio devices.
 
 ```sh
-python -m bench.notes .lab/whistles/test-clean.tar.gz
 python -m bench.replies
 ```
 
-`bench.notes` uses five recordings per speaker by default. Use `--count 0` to include every clip. `bench.replies` times local synthesis and compares clean output against decoded words. Verify the [physical setup](../docs/live-validation.md#check-background-and-audio-controls) separately.
+`bench.replies` times local synthesis and compares clean output against decoded words. Verify the [physical setup](../docs/live-validation.md#check-background-and-audio-controls) separately.

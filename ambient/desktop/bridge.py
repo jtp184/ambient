@@ -9,14 +9,16 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QCursor, QGuiApplication
 
 from ..diagnostics import desktop_session, i3_available, version
+from ..intent import application_key, normalize, phrase_key
 from ..settings import CHOICES
-from . import displays, workers
+from . import actuation, displays, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
-from .notes import NotesController
+from .hands import HandControls
+from .mapping import PAIR_SPACING
 from .playback import Playback
 from .practice import Practice
-from .preferences import Preferences, calibration_path, load_map, store_map
+from .preferences import Preferences, calibration_path, data_path, load_map, store_map
 from .session import Lens, Result, Session
 from .tracking import Guide, Tracker
 from .whistle_controls import WhistleControls
@@ -55,8 +57,10 @@ class Bridge(QObject):
             self.prefs = Preferences(path, self.screens, defaults=True)
         self.devices = Devices()
         self._whistles = WhistleControls(self)
+        self._hands = HandControls(self)
         self.window = self.keys = None
         self.compact = False
+        self.welcome = not (data_path() / "tour-complete").exists()
         self.overlay_focus = OverlayFocus()
         self.map_path = self.model = self.tracker = None
         self.guide = self.proposal = self.lens = None
@@ -66,6 +70,11 @@ class Bridge(QObject):
         self.aim = ""
         self.aim_until = self.whistle_after = 0
         self.mic_ready = None
+        self.rehearsal_mic = False
+        self.phrase_app = ""
+        self.found_apps = []
+        self.voice_test = {}
+        self.voice_until = 0
         self.report = {}
         self.lens_until = self.ignore_until = 0
         self.mirror = self.capturing = False
@@ -79,7 +88,6 @@ class Bridge(QObject):
         self.timer.timeout.connect(self.pump)
         self.timer.start(100)
         self._playback = Playback(self)
-        self._notes = NotesController(self)
         self.refresh_live()
         app = QGuiApplication.instance()
         app.screenAdded.connect(self.screen_added)
@@ -88,16 +96,16 @@ class Bridge(QObject):
             display.geometryChanged.connect(self.layout_changed)
 
     @Property(QObject, constant=True)
+    def hands(self):
+        return self._hands
+
+    @Property(QObject, constant=True)
     def whistles(self):
         return self._whistles
 
     @Property(QObject, constant=True)
     def playback(self):
         return self._playback
-
-    @Property(QObject, constant=True)
-    def notes(self):
-        return self._notes
 
     def new_session(self):
         return Session(self.prefs, QCursor.setPos, self.own_windows)
@@ -108,7 +116,7 @@ class Bridge(QObject):
             self.tracker
             and self.model
             and self.devices.camera
-            and not (self.guide or self.proposal or self.practice)
+            and not (self.guide or self.proposal or self.practice or self.hands.testing)
             and self.prefs.matches(self.screens)
             and self.session.router.ui.target == "os"
             and any(self.model.checks[s.name].usable(s) for s in self.screens)
@@ -131,6 +139,16 @@ class Bridge(QObject):
     def layout_changed(self, *_):
         self.stop()
         QTimer.singleShot(250, self.discover)
+
+    @Slot()
+    def finishTour(self):
+        self.welcome = False
+        try:
+            data_path().mkdir(parents=True, mode=0o700, exist_ok=True)
+            (data_path() / "tour-complete").touch(mode=0o600)
+        except OSError:
+            self.show(Result("Could not save the tour preference.", "error"))
+        self.stateChanged.emit()
 
     @Slot()
     def detectCameras(self):
@@ -196,6 +214,10 @@ class Bridge(QObject):
             "p90": round(check.p90),
             "hits": check.hits,
             "total": check.total,
+            "pairs": check.pairs,
+            "shifts": check.shifts,
+            "landed": check.landed,
+            "spacing": PAIR_SPACING,
             "grade": "Pointer"
             if check.precise(screen)
             else "Window"
@@ -216,12 +238,20 @@ class Bridge(QObject):
         explicit = (
             prefs.config.base if profile == "base" else prefs.config.profiles[profile]
         )
+        vocab = prefs.router.vocabulary
+        editable = explicit.get("vocabulary", {})
+        if self.phrase_app:
+            editable = editable.get("applications", {}).get(self.phrase_app, {})
+        apps = set(self.found_apps) | set(vocab.applications)
+        if self.phrase_app:
+            apps.add(self.phrase_app)
         model = self.proposal or self.model
         accuracy = self.accuracy()
         labels = self.session.labels
         return {
             **self.devices.summary(),
             "version": self.version,
+            "welcome": self.welcome and not self.settings_error and not self.compact,
             "path": str(prefs.path),
             "saved": prefs.saved is not None,
             "settingsError": self.settings_error,
@@ -231,19 +261,24 @@ class Bridge(QObject):
             "level": prefs.router.level,
             "options": asdict(options),
             "feedback": asdict(settings.feedback),
-            "notes": asdict(settings.notes),
             "appearance": asdict(settings.appearance),
             "compact": self.compact,
             "whistle": self.whistles.settings(),
             "timing": asdict(settings.timing),
             "triggers": list(settings.controls.triggers),
             "gestures": settings.controls.gestures,
+            "hand": self.hands.settings(),
             "disabled": list(settings.controls.disabled_actions),
             "resolutions": list(CHOICES["resolution"]),
             "framings": list(CHOICES["framing"]),
             "modifiers": list(CHOICES["modifiers"]),
+            "voiceTest": self.voice_test,
+            "phraseApp": self.phrase_app,
+            "phraseApps": sorted(apps),
+            "phrases": vocab.for_app(self.phrase_app).entries(editable),
+            "voiceTargets": list(prefs.router.vocabulary.targets),
             "vocabulary": prefs.router.vocabulary.tables,
-            "explicit": explicit.get("vocabulary", {}),
+            "explicit": editable,
             "shortcuts": shortcuts,
             "conflicts": self.keys.failed if self.keys else [],
             "keysAvailable": self.x11 and (not self.devices.camera or bool(self.keys)),
@@ -263,6 +298,8 @@ class Bridge(QObject):
             "control": self.session.enabled,
             "rehearsing": self.session.rehearsing,
             "confirmActions": list(settings.controls.confirm_actions),
+            "whistleConfirm": options.confirm_whistle
+            or "whistle" in settings.controls.confirm_sources,
             "voiceConfirm": "hotkey"
             in self.session.router.settings.controls.confirm_sources,
             "mirror": self.mirror,
@@ -293,6 +330,7 @@ class Bridge(QObject):
         if not g:
             return {"active": False}
         screen, u, v = g.target
+        pair = g.step.pair
         return {
             "active": True,
             "screen": screen.name,
@@ -300,7 +338,12 @@ class Bridge(QObject):
             "y": v,
             "progress": g.progress,
             "number": len(g.samples) + 1,
-            "total": len(g.targets),
+            "total": len(g.steps),
+            "phase": g.phase,
+            "instruction": g.instruction,
+            "pose": g.step.pose is not None,
+            "neighbor": [2 * pair[0] - u, 2 * pair[1] - v] if pair else [],
+            "paused": g.paused,
             "hint": g.hint,
             "checking": g.checking,
         }
@@ -344,9 +387,11 @@ class Bridge(QObject):
             "fps": fps,
             "level": self.devices.level,
             "tune": self.whistles.hint,
-            "testSeconds": max(0, (self.whistles.deadline - now_ms() + 999) // 1000),
-            "noteSeconds": max(0, (self.notes.deadline - now_ms() + 999) // 1000),
-            "finishing": self.notes.finishing,
+            "testSeconds": max(
+                0,
+                (max(self.whistles.deadline, self.voice_until) - now_ms() + 999)
+                // 1000,
+            ),
             "frame": self.images.version if self.images.preview else 0,
             "armed": session.armed,
             "preparing": session.armed and self.mic_ready != session.serial,
@@ -363,7 +408,9 @@ class Bridge(QObject):
             "prompt": prompt,
             "canGesture": self.devices.hands and session.gesture_allowed,
             "handReady": session.hand.neutral,
-            "handProgress": session.hand.progress,
+            "handProgress": session.hand.progress
+            if session.bindings.get(session.hand.label) == "confirm"
+            else 0.0,
             "outline": list(outline) if outline else [],
             "remaining": max(0, round((pending[0] - now_ms()) / 1000, 1))
             if pending
@@ -390,7 +437,15 @@ class Bridge(QObject):
     def show(self, result):
         if not result:
             return
-        self._message = {"kind": result.kind, "text": result.message}
+        if result.kind == "confirm":
+            # Drop a partial whistle and any held hand before accepting a response.
+            self.session.hand.reset()
+            if self.devices.mic and not self.devices.mic_once:
+                self.stop_speech()
+        text = result.message
+        if result.response and result.action != "reply":
+            text += " · " + result.response
+        self._message = {"kind": result.kind, "text": text}
         if self.tracker and self.tracker.point:
             self._message["display"] = asdict(self.tracker.point.screen)
         self.message_until = now_ms() + (7500 if result.kind == "error" else 3600)
@@ -477,9 +532,12 @@ class Bridge(QObject):
         self.aim = ""
         self.overlay_focus.release()
         self.devices.stop("camera")
-        self.notes.reset()
         self.playback.close()
+        self.voice_test = {}
+        self.voice_until = 0
         self.whistles.reset()
+        self.hands.testing = False
+        self.hands.reset()
         self.enable_keys()
         self.close_lens()
         self.session.clear()
@@ -729,6 +787,17 @@ class Bridge(QObject):
                 self.cancel()
                 self.show(Result("Cancelled by whistle", "cancel"))
             return
+        if meaning == "confirm":
+            if session.pending and session.pending[1]["action"] not in (
+                "type",
+                "close",
+            ):
+                proposed = (
+                    session.pending[0] - session.router.settings.timing.confirm_ms
+                )
+                if stamp > proposed:
+                    self.operate("confirm")
+            return
         if busy or meaning == "ignore":
             return
         if meaning == "arm":
@@ -774,9 +843,90 @@ class Bridge(QObject):
             point = self.tracker.push(ms, features, reason)
             self.session.observe(ms, self.lens.project(point) if self.lens else point)
 
+    @Slot()
+    def clearVoiceTest(self):
+        if self.devices.mic_mode == "voice-test":
+            self.finish_test()
+        if self.voice_test:
+            self.voice_test = {}
+            self.stateChanged.emit()
+
+    @Slot()
+    def testVoice(self):
+        if self.settings_error or self.guide or self.practice or self.devices.testing:
+            return
+        if self.proposal:
+            self.show(Result("Save or discard your gaze calibration first.", "error"))
+            return
+        self.stop()
+        self.clear_message()
+        try:
+            self.devices.start_mic(self.prefs.router.settings, "voice-test")
+            self.timer.setInterval(32)
+            self.stateChanged.emit()
+        except ERRORS as exc:
+            self.error(exc)
+
+    def finish_test(self, *, keep_result=False):
+        if self.devices.mic_mode == "voice-test":
+            if not keep_result:
+                self.voice_test = {}
+            self.devices.stop("mic")
+            self.voice_until = 0
+            self.timer.setInterval(100)
+            self.stateChanged.emit()
+            self.refresh_live()
+        else:
+            self.whistles.finish()
+
+    def test_event(self, kind, data):
+        # Serial zero belongs exclusively to this isolated microphone worker.
+        if kind == "microphone":
+            self.voice_until = now_ms() + 8000
+            self.devices.send("mic", (0, self.voice_until))
+        elif kind == "armed":
+            self.voice_test = {"prompt": "Speak now"}
+        elif kind == "onset":
+            self.voice_test = {"prompt": "Listening… Pause to finish."}
+        elif kind == "final":
+            text = data[2]
+            vocab = self.prefs.router.vocabulary.for_app(self.phrase_app)
+            entry = next(
+                (e for e in vocab.entries() if e["phrase"] == phrase_key(text)), None
+            )
+            if entry and vocab.resolve(text):
+                self.voice_test = dict(entry, heard=text)
+            else:
+                self.voice_test = {
+                    "heard": text,
+                    "prompt": "Phrase disabled"
+                    if entry and not entry["enabled"]
+                    else "No matching phrase",
+                }
+            self.finish_test(keep_result=True)
+            return
+        elif kind in ("gap", "timeout", "overrun", "early"):
+            self.voice_test = {
+                "prompt": "Try again. Say one short phrase after Speak now."
+            }
+            self.finish_test(keep_result=True)
+            return
+        else:
+            return
+        self.stateChanged.emit()
+
     def handle(self, kind, data):
-        if kind in ("note", "notes_decoding", "notes_done"):
-            self.notes.handle(kind, data)
+        if self.devices.mic_mode == "voice-test" and kind in (
+            "microphone",
+            "armed",
+            "onset",
+            "final",
+            "gap",
+            "timeout",
+            "overrun",
+            "early",
+        ):
+            self.test_event(kind, data)
             return
         if kind == "frame":
             self.frame(*data)
@@ -796,7 +946,7 @@ class Bridge(QObject):
                 self.model = None
                 problem = str(exc)
             self.use_map()
-            if not self.model:
+            if not self.model and not self.hands.testing:
                 if self.compact:
                     self.operate("show")
                 self.navigate.emit("Calibration")
@@ -808,10 +958,11 @@ class Bridge(QObject):
             if channel == "camera":
                 self.stop()
             if channel == "mic":
+                self.voice_until = 0
+                self.voice_test = {}
                 self.cancel()
-                self.notes.cancel()
                 if self.whistles.deadline:
-                    self.whistles.finish()
+                    self.finish_test()
             self.show(Result(reason, "error"))
         elif kind == "installed":
             self.show(Result(f"{data[0].capitalize()} model ready"))
@@ -821,10 +972,10 @@ class Bridge(QObject):
             return
         elif kind == "whistle_end":
             if self.devices.testing:
-                self.whistles.finish()
+                self.finish_test()
             return
         elif kind == "microphone":
-            if self.devices.testing or self.devices.dictating:
+            if self.devices.testing:
                 self.clear_message()
             elif self.devices.mic_once:
                 # Start the arm timer only after the device and model are ready.
@@ -837,24 +988,7 @@ class Bridge(QObject):
             if data[2]:
                 self.show(Result(data[2], "error"))
         elif kind == "hand":
-            stamp, label = data
-            if (
-                not self.devices.hands
-                or not 0
-                <= now_ms() - stamp
-                <= self.session.router.settings.gaze.stale_ms
-            ):
-                return
-            if label == "Open_Palm" and (
-                self.aim
-                or self.session.armed
-                or self.session.pending
-                or self.session.router.speech
-                or self.lens
-            ):
-                self.action("cancel")
-            elif self.session.thumbs_up(now_ms(), stamp, label):
-                self.action("confirm")
+            self.hands.observe(now_ms(), *data)
             return
         elif kind == "whistle_progress":
             self.whistles.progress(*data)
@@ -905,8 +1039,10 @@ class Bridge(QObject):
             for kind, data in self.devices.events():
                 self.handle(kind, data)
             now = now_ms()
+            self.hands.expire(now)
             self.whistles.tick(now)
-            self.notes.tick(now)
+            if self.voice_until and now >= self.voice_until:
+                self.test_event("timeout", ())
             if self.tracker:
                 self.tracker.expire(now)
             if self.aim and now >= self.aim_until:
@@ -943,11 +1079,12 @@ class Bridge(QObject):
     def panel(self, compact):
         if compact == self.compact:
             return
-        if compact and (self.guide or self.practice or self.devices.testing):
+        if compact and (
+            self.guide or self.practice or self.devices.testing or self.hands.testing
+        ):
             raise ValueError("Finish practice or calibration before hiding Ambient.")
         # Releasing or reclaiming an i3 tile can move every target. Never
         # carry an aim, speech request or confirmation across that change.
-        self.notes.cancel()
         self.cancel()
         self.clear_message()
         if self.mirror:
@@ -959,15 +1096,9 @@ class Bridge(QObject):
 
     def operate(self, action):
         self.playback.arm_after = False
-        if self.devices.dictating:
-            if action in ("cancel", "mic", "mic-off", "whistle-mic"):
-                self.notes.cancel()
-                return
-            if action not in ("stop", "show", "hide", "toggle", "dismiss", "preview"):
-                return
         if action == "mic-off":
             if self.devices.testing:
-                self.whistles.finish()
+                self.finish_test()
             elif self.devices.mic or "mic" in self.devices.active:
                 self.cancel()
                 self.devices.stop("mic")
@@ -982,6 +1113,20 @@ class Bridge(QObject):
             "copy-path",
         ):
             raise ValueError("Fix your configuration and reload it first.")
+        if self.hands.testing and action not in (
+            "camera",
+            "stop",
+            "show",
+            "refresh",
+            "dismiss",
+            "get-hands",
+            "get-gaze",
+            "cancel-download",
+            "inputs",
+        ):
+            if action in ("cancel", "preview"):
+                self.hands.practice(False)
+            return
         if self.session.pending and action in (
             "aim-point",
             "aim-lens",
@@ -999,7 +1144,7 @@ class Bridge(QObject):
             # Neither a repeated shortcut nor another input may replace the
             # proposal the user is currently reading.
             return
-        # A workspace button selects the verb. Sample gaze only after the
+        # A command button selects the verb. Sample gaze only after the
         # user has looked away from the button and explicitly pressed Enter.
         if action == "take-aim":
             if not self.aim:
@@ -1027,7 +1172,7 @@ class Bridge(QObject):
             self.clear_message()
         elif self.devices.testing:
             if action in ("cancel", "mic", "whistle-mic"):
-                self.whistles.finish()
+                self.finish_test()
             elif action == "dismiss":
                 self.clear_message()
             return
@@ -1047,10 +1192,16 @@ class Bridge(QObject):
                 self.guideChanged.emit()
                 self.refresh_live()
             return
-        elif action == "back" and self.guide:
-            self.guide.back(now_ms())
-            self.guideChanged.emit()
         elif self.guide:
+            if action == "pause-guide":
+                self.guide.toggle_pause(now_ms())
+            elif action == "back" and not self.guide.paused:
+                self.guide.back(now_ms())
+            elif action == "skip" and not self.guide.paused:
+                self.guide.skip_poses(now_ms())
+            else:
+                return
+            self.guideChanged.emit()
             return
         elif action == "dismiss":
             self.clear_message()
@@ -1098,6 +1249,11 @@ class Bridge(QObject):
             self.show(Result("Saved calibration removed."))
         elif action in ("rehearse", "control", "preview"):
             self.cancel()
+            # Leave an existing continuous input alone. An input started
+            # for this rehearsal should end with it, even during startup.
+            if self.session.rehearsing and self.rehearsal_mic:
+                self.devices.stop("mic")
+            self.rehearsal_mic = False
             self.session.clear()
             self.reset_gaze()
             if action == "rehearse":
@@ -1238,6 +1394,7 @@ class Bridge(QObject):
             self.devices.stop("mic")
         self.clear_message()
         self.devices.start_mic(self.prefs.router.settings, mode)
+        self.rehearsal_mic = self.session.rehearsing
 
     def control(self, action):
         try:
@@ -1276,6 +1433,7 @@ class Bridge(QObject):
                 self.prefs.add_profile(name.strip())
             else:
                 self.prefs.select(name)
+            self.phrase_app = ""
             self.stop()
             self.model = self.map_path = None
             self.session = self.new_session()
@@ -1286,14 +1444,29 @@ class Bridge(QObject):
             self.error(exc)
         self.stateChanged.emit()
 
+    @Slot(str, int, int)
+    def moveDock(self, name, x, y):
+        if self.settings_error or not self.compact:
+            return
+        screen = next((s for s in self.screens if s.name == name), None)
+        if not screen:
+            return
+        try:
+            self.prefs.edit(
+                {
+                    "appearance.dock_screen": name,
+                    "appearance.dock_position": "free",
+                    "appearance.dock_x": max(0, min(x, screen.width - 1)),
+                    "appearance.dock_y": max(0, min(y, screen.height - 1)),
+                }
+            )
+            self.stateChanged.emit()
+        except ERRORS as exc:
+            self.show(Result(str(exc), "error"))
+
     @Slot(str, "QVariant")
     def edit(self, key, value):
-        if (
-            self.settings_error
-            or self.practice
-            or self.devices.testing
-            or self.devices.dictating
-        ):
+        if self.settings_error or self.practice or self.devices.testing:
             return
         try:
             # QML's Math.round still crosses the QVariant boundary as a double.
@@ -1301,7 +1474,7 @@ class Bridge(QObject):
                 value = int(value)
             was_on = "camera" in self.devices.active
             self.prefs.edit({key: value})
-            if key.startswith(("appearance.", "feedback.", "notes.")):
+            if key.startswith(("appearance.", "feedback.")):
                 if key.startswith("feedback."):
                     self.playback.stop()
                 self.stateChanged.emit()
@@ -1349,7 +1522,7 @@ class Bridge(QObject):
             if key == "level" and self.prefs.router.level < 2:
                 self.show(
                     Result(
-                        "Camera disabled. You can still use Notes and whistle practice."
+                        "Camera disabled. You can still practice voice and whistles."
                     )
                 )
             elif was_on and "camera" not in self.devices.active:
@@ -1361,19 +1534,126 @@ class Bridge(QObject):
         self.refresh_live()
         self.stateChanged.emit()
 
+    @Slot()
+    def scanApps(self):
+        try:
+            self.found_apps = actuation.open_applications(self.own_windows())
+            if not self.found_apps:
+                self.show(Result("Open an app in i3, then refresh the list."))
+            self.stateChanged.emit()
+        except ERRORS as exc:
+            self.error(exc)
+
+    @Slot(str, result=bool)
+    def selectPhraseApp(self, name):
+        if self.devices.testing:
+            return False
+        app = application_key(name)
+        if name and not app:
+            self.show(
+                Result("Enter an application class, up to 128 characters.", "error")
+            )
+            return False
+        self.phrase_app = app
+        self.voice_test = {}
+        self.stateChanged.emit()
+        return True
+
+    @property
+    def phrase_path(self):
+        if self.phrase_app:
+            return "vocabulary.applications." + json.dumps(
+                self.phrase_app, ensure_ascii=False
+            )
+        return "vocabulary"
+
+    @Slot(str, result=str)
+    def phraseKey(self, words):
+        return normalize(words)
+
+    @Slot(str, str, str, str, result=bool)
+    def phrase(self, name, target, response, original):
+        vocab = self.prefs.router.vocabulary.for_app(self.phrase_app)
+        key = normalize(name)
+        if original and original not in vocab.commands:
+            self.show(Result("Reopen the phrase before editing it.", "error"))
+            return False
+        if original == "type" and key != original:
+            self.show(Result("Type is reserved for dictation.", "error"))
+            return False
+        creating = key != original
+        if not key or not name.isprintable() or creating and key in vocab.commands:
+            self.show(Result("Enter a new, distinct phrase.", "error"))
+            return False
+        quoted = json.dumps(key, ensure_ascii=False)
+        group = "phrases" if creating else "actions"
+        edits = {
+            f"{self.phrase_path}.{group}.{quoted}": target,
+            f"{self.phrase_path}.responses.{quoted}": response.strip(),
+        }
+        if creating and original:
+            # Leave the old words available to re-enable. Write both changes
+            # together so a rejected replacement never disables the original.
+            old = json.dumps(original, ensure_ascii=False)
+            edits[f"{self.phrase_path}.enabled.{old}"] = False
+            edits[f"{self.phrase_path}.enabled.{quoted}"] = vocab.enabled.get(
+                original, True
+            )
+        return self.save_commands(edits)
+
+    @Slot(str, bool)
+    def enablePhrase(self, name, enabled):
+        if name in self.prefs.router.vocabulary.for_app(self.phrase_app).commands:
+            self.save_commands(
+                {
+                    f"{self.phrase_path}.enabled."
+                    + json.dumps(name, ensure_ascii=False): enabled
+                }
+            )
+
+    def phrase_overrides(self, name):
+        explicit = self.state["explicit"]
+        quoted = json.dumps(normalize(name), ensure_ascii=False)
+        return [
+            f"{self.phrase_path}.{table}.{quoted}"
+            for table in ("enabled", "responses", "actions")
+            if normalize(name) in explicit.get(table, {})
+        ]
+
+    @Slot(str)
+    def resetPhrase(self, name):
+        if removals := self.phrase_overrides(name):
+            self.save_commands({}, removals)
+
     @Slot(str, str, str, result=bool)
     def alias(self, group, name, target):
-        if self.settings_error or self.practice or self.devices.testing:
+        if group not in ("outputs", "workspaces", "phrases"):
+            return False
+        if self.phrase_app and group != "phrases":
+            return False
+        key = (
+            f"{self.phrase_path}.{group}.{json.dumps(name.strip(), ensure_ascii=False)}"
+        )
+        if not target:
+            removals = [key]
+            if group == "phrases":
+                removals.extend(self.phrase_overrides(name))
+            return self.save_commands({}, removals)
+        if group == "workspaces":
+            if target not in map(str, range(1, 11)):
+                return False
+            target = int(target)
+        return self.save_commands({key: target})
+
+    def save_commands(self, edits, removals=()):
+        if self.settings_error or self.practice or self.guide or self.devices.testing:
             return False
         try:
-            key = f"vocabulary.{group}.{json.dumps(name.strip(), ensure_ascii=False)}"
-            if not target:
-                self.prefs.edit(removals=[key])
-            else:
-                self.prefs.edit({key: int(target) if group == "workspaces" else target})
+            self.prefs.edit(edits, removals)
             self.cancel()
             self.session = self.new_session()
-            self.show(Result("Spoken shortcuts updated."))
+            self.refresh_live()
+            self.show(Result("Commands updated."))
             self.stateChanged.emit()
             return True
         except ERRORS as exc:

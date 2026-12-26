@@ -4,6 +4,9 @@ from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 
+# Same center-to-center spacing as 44 px controls in pointing practice.
+PAIR_SPACING = 52
+
 
 @dataclass(frozen=True)
 class Screen:
@@ -39,10 +42,17 @@ class Fixation:
     v: float
     features: tuple
     frames: tuple = ()
+    pair: tuple = ()  # Shared normalized midpoint of two neighboring targets.
 
     @property
     def point(self):
         return self.screen.point(self.u, self.v)
+
+    def sections(self, count):
+        """Robust observations from consecutive parts of a single hold."""
+        if len(self.frames) < count:
+            return [self.features] * count
+        return [np.median(part, axis=0) for part in np.array_split(self.frames, count)]
 
 
 @dataclass(frozen=True)
@@ -56,6 +66,9 @@ class Accuracy:
     rx: float
     ry: float
     noise: float
+    pairs: int = 0
+    shifts: int = 0
+    landed: int = 0
 
     def usable(self, screen):
         return (
@@ -106,6 +119,35 @@ def array(values, shape):
     return x
 
 
+def pair_indices(samples):
+    groups = {}
+    for index, p in enumerate(samples):
+        if p.pair:
+            groups.setdefault((p.screen, p.pair), []).append(index)
+    if any(len(group) != 2 for group in groups.values()):
+        raise ValueError("Complete both dots in each pair.")
+    return np.asarray(list(groups.values()), dtype=int).reshape(-1, 2)
+
+
+def held_out_errors(centered, inverse, residual, pairs, sections):
+    """Leave out every section of a hold and both neighbors of a pair together."""
+    n = len(centered)
+    rows = np.arange(n).reshape(-1, sections)
+    singles = np.delete(rows, pairs.ravel(), axis=0)
+    neighbors = rows[pairs].reshape(-1, 2 * sections)
+    errors = np.empty_like(residual)
+    for group in (singles, neighbors):
+        if not len(group):
+            continue
+        # Block form of the hat-matrix identity, including the intercept.
+        # The quick pass has one row per group, the usual leave-one-out fit.
+        blocks = centered[group] @ inverse.T[group].transpose(0, 2, 1) + 1 / n
+        errors[group] = np.linalg.solve(
+            np.eye(group.shape[1]) - blocks, residual[group]
+        )
+    return errors
+
+
 @dataclass(frozen=True)
 class GazeMap:
     basis: str
@@ -122,20 +164,41 @@ class GazeMap:
     def fit(cls, samples):
         """Choose a mapping by leaving out entire fixations, never individual frames.
 
-        The hat matrix gives the leave-one-out residual for each target. Keep
-        the later accuracy check independent of both fitting and model choice.
+        A detailed pass has time for three shorter observations of each
+        target. Give every hold equal influence regardless of frame rate.
+        The later accuracy check stays independent of fitting and model choice.
         """
         n = len(samples)
         screens = {p.screen for p in samples}
-        if not screens or any(sum(p.screen == s for p in samples) < 9 for s in screens):
+        by_screen = {
+            s: [i for i, p in enumerate(samples) if p.screen == s] for s in screens
+        }
+        if not screens or any(len(indices) < 9 for indices in by_screen.values()):
             raise ValueError("Look at all nine targets on each display.")
         x = array([p.features for p in samples], (n, FEATURES))
         y = array([p.point for p in samples], (n, 2))
+        pairs = pair_indices(samples)
         origin = x.mean(axis=0)
         scale = np.maximum(x.std(axis=0), FLOOR)
         z = (x - origin) / scale
         if np.linalg.matrix_rank(z[:, :4], tol=0.015) < 2:
             raise ValueError("The eye positions barely changed. Try the targets again.")
+        if len(pairs):
+            # The head exercises alone can vary both axes while the user
+            # ignores every other dot. Compare to always guessing the center.
+            center_error = {
+                s: np.linalg.norm(y[indices] - s.point(0.5, 0.5), axis=1).mean()
+                / s.short
+                for s, indices in by_screen.items()
+            }
+        sections = 1
+        if len(pairs) and all(len(p.frames) >= 9 for p in samples):
+            sections = 3
+            parts = array(
+                [p.sections(sections) for p in samples], (n, sections, FEATURES)
+            )
+            z = (parts.reshape(-1, FEATURES) - origin) / scale
+            y = np.repeat(y, sections, axis=0)
         short = np.array([p.screen.short for p in samples])
         best, model = np.inf, None
         for basis in BASES:
@@ -144,22 +207,35 @@ class GazeMap:
             matrix = design(z, basis)
             centered = matrix - matrix.mean(axis=0)
             for penalty in (0.08, 0.8):
-                ridge = centered.T @ centered + penalty * np.eye(centered.shape[1])
+                ridge = centered.T @ centered + sections * penalty * np.eye(
+                    centered.shape[1]
+                )
                 inverse = np.linalg.solve(ridge, centered.T)
                 weights = inverse @ (y - y.mean(axis=0))
                 intercept = y.mean(axis=0) - matrix.mean(axis=0) @ weights
-                leverage = np.sum(centered * inverse.T, axis=1) + 1 / n
-                residuals = (matrix @ weights + intercept - y) / (1 - leverage[:, None])
-                error = np.linalg.norm(residuals, axis=1) / short
+                residuals = held_out_errors(
+                    centered, inverse, matrix @ weights + intercept - y, pairs, sections
+                ).reshape(n, sections, 2)
+                error = np.linalg.norm(residuals, axis=2) / short[:, None]
                 score = np.median(error) + np.quantile(error, 0.9)
+                if len(pairs):
+                    if all(
+                        error[indices].mean() >= center_error[s]
+                        for s, indices in by_screen.items()
+                    ):
+                        continue
+                    # A constant local offset cancels. Penalize a collapsed,
+                    # reversed or exaggerated step between adjacent controls.
+                    a, b = pairs.T
+                    shift = np.linalg.norm(residuals[b] - residuals[a], axis=2)
+                    score += np.median(shift / short[a, None])
                 if score >= best:
                     continue
                 best = score
                 fit_error = {}
-                for screen in screens:
-                    subset = residuals[[p.screen == screen for p in samples]]
+                for screen, indices in by_screen.items():
                     fit_error[screen.name] = np.quantile(
-                        abs(subset), 0.75, axis=0
+                        abs(residuals[indices]), 0.75, axis=(0, 1)
                     ).tolist()
                 model = cls(
                     basis,
@@ -203,10 +279,40 @@ class GazeMap:
             )
         return replace(self, intercept=self.intercept + delta, checks={})
 
+    def check_pairs(self, samples):
+        """Test relative motion and absolute accuracy on fresh pairs independently.
+
+        Both halves of the hold must agree. A single good median can hide
+        drift between the beginning and end of the hold.
+        """
+        pairs = pair_indices(samples)
+        shifts = landed = 0
+        for a, b in pairs:
+            errors = []
+            for p in (samples[a], samples[b]):
+                features = [p.features, *p.sections(2)]
+                estimates = np.array([self.estimate(f) for f in features])
+                if not all(
+                    p.screen.contains(*xy) and self.in_range(f)
+                    for xy, f in zip(estimates, features)
+                ):
+                    break
+                errors.append(estimates - p.point)
+            else:
+                if (
+                    np.linalg.norm(errors[1] - errors[0], axis=1).max()
+                    < PAIR_SPACING / 2
+                ):
+                    shifts += 1
+                if np.linalg.norm(errors, axis=2).max() < PAIR_SPACING / 2:
+                    landed += 1
+        return len(pairs), shifts, landed
+
     def validate(self, samples):
         checks = {}
         for s in {p.screen for p in samples}:
-            points = [p for p in samples if p.screen == s]
+            display = [p for p in samples if p.screen == s]
+            points = [p for p in display if not p.pair]
             if len(points) < 5:
                 raise ValueError("Complete the five checks on every display.")
             predicted = np.array([self.estimate(p.features) for p in points])
@@ -230,12 +336,14 @@ class GazeMap:
                 float(np.median(distances)),
                 float(np.quantile(distances, 0.9)),
                 sum(
-                    s.contains(*xy) and self.in_range(p.features)
+                    1
                     for p, xy in zip(points, predicted)
+                    if s.contains(*xy) and self.in_range(p.features)
                 ),
                 len(points),
                 *map(float, radii),
                 float(np.quantile(noise, 0.8)) if noise else 0.0,
+                *self.check_pairs(display),
             )
         if self.fit_error.keys() != checks.keys():
             raise ValueError("The display layout changed. Run calibration again.")
@@ -264,9 +372,14 @@ class GazeMap:
             name = screen.name
             errors[name] = array(data["fit_error"][name], (2,)).tolist()
             check = Accuracy(**data["checks"][name])
-            numbers = array(list(asdict(check).values()), (7,))
+            numbers = array(list(asdict(check).values()), (10,))
             if (
                 np.any(numbers < 0)
+                or any(
+                    type(n) is not int
+                    for n in (check.pairs, check.shifts, check.landed)
+                )
+                or max(check.shifts, check.landed) > check.pairs
                 or check.hits > check.total
                 or check.median > check.p90
                 or min(check.rx, check.ry) < 10

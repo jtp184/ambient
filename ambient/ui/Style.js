@@ -21,21 +21,10 @@ function key(command) { return command.replace("Return","Enter").replace("Escape
 function needsReview(status) { return status === "mismatch" || status === "unreadable" }
 
 function tune(value) { return value ? value.split("-").map(label).join(" · ") : "" }
-function whistleSummary(options) {
-    const actions = {arm: "Speak once", cancel: "Cancel", ignore: "Ignore", lens: "Precision lens",
-                     toggle: "Hide or show panel", mic_off: "Turn off mic", preview: "Return to Preview", stop: "Stop all"}
-    const count = Object.values(options.patterns).filter(p => p).length
-    const melodies = count === 1 ? "1 melody" : count + " melodies"
-    const glides = "Rise → " + actions[options.rising] + "   ·   Fall → " + actions[options.falling]
-    if (options.mode === "bends")
-        return "Arch → " + actions[options.arch] + "   ·   Dip → " + actions[options.dip] + "   ·   " + melodies
-    return options.mode === "melodies" ? melodies : options.mode === "glides" ? glides : glides + "   ·   " + melodies
-}
 
 const icons = ({
         "hand": "M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 5-3 8-7 8-3 0-5-2-6-4l-2-4q-1-3 2-2l2 2",
         "Setup": "M4 6l2 2 4-5M13 6h7M4 13l2 2 4-5M13 13h7M4 20h6M13 20h7",
-        "Notes": "M13 4H6q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-7M9 15l1-4L18 3l3 3-8 8zM16 5l3 3",
         "speaker": "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
         "dock": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 8h6M6 12h3M14 15h4",
         "panel": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM9 4v16M13 9h5M13 13h3",
@@ -71,3 +60,23 @@ const icons = ({
         "info": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8h.01M12 11v5",
         "voice": "M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"
     })
+
+function voiceAction(target) {
+    const names = {point: "Move pointer", focus: "Focus window", type: "Type dictated text",
+                   close: "Close window", reply: "Reply only", pause: "Pause media", play: "Play media"}
+    return names[target] || label(target)
+}
+
+const hotkeys = [
+        ["toggle", "Hide or show panel", "Keep a small dock on screen while using other apps. Ctrl+H also hides the active panel.", "dock"],
+        ["point", "Move pointer", "Move to your gaze without clicking.", "point"],
+        ["lens", "Precision lens", "Enlarge one frozen area. Press Z again for up to 16×, then G to point or F to focus. Esc closes it.", "lens"],
+        ["focus", "Focus window", "Select the i3 window under your gaze.", "focus"],
+        ["display", "Focus display", "Activate the display you’re looking at.", "display"],
+        ["arm", "Speak once", "Start one command with the microphone on.", "mic"],
+        ["confirm", "Confirm", "Look at the original target and confirm before time runs out.", "check"],
+        ["cancel", "Cancel", "Dismiss a command or close the lens.", "close"],
+        ["mic-off", "Turn off mic", "Stop voice and whistles. Keep gaze tracking on.", "mic"],
+        ["preview", "Return to Preview", "Cancel any request and turn off desktop actions. Keep your inputs on.", "eye"],
+        ["stop", "Stop all", "Turn off the camera and microphone. Return to Preview.", "stop"]
+    ]

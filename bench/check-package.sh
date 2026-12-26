@@ -26,7 +26,14 @@ with tarfile.open(next(directory.glob("*.tar.gz"))) as src, zipfile.ZipFile(next
     shipped = set(wheel.namelist())
     assert {"ambient/assets.json", "ambient/diagnostics.py", "ambient/ui/Main.qml",
             "ambient/ui/ambient.svg", "ambient/ui/Style.js", "ambient/ui/Setup.js",
-            "ambient/ui/Setup.qml"} <= shipped
+            "ambient/ui/Setup.qml", "ambient/ui/Welcome.qml", "ambient/ui/Phrases.qml",
+            "ambient/ui/HandCalibration.qml", "ambient/ui/HandCommands.qml", "ambient/desktop/hands.py",
+            "ambient/ui/VoiceCalibration.qml", "ambient/ui/WhistlePractice.qml", "ambient/ui/KeyCheck.qml",
+            "ambient/ui/ActionCalibration.qml", "ambient/ui/CommandPanel.qml",
+            "ambient/ui/CalibrationBoard.qml", "ambient/ui/ScoreRow.qml",
+            "ambient/ui/GazeCalibration.qml", "ambient/ui/Nicknames.qml", "ambient/ui/PhraseScope.qml"} <= shipped
+    assert not shipped.intersection({"ambient/ui/Notes.qml", "ambient/desktop/notes.py",
+                                     "ambient/desktop/dictation.py"})
     assert not any(name.startswith(("bench/", "tests/")) for name in shipped)
     for name in [*src.getnames(),*wheel.namelist()]:
         if '.lab' in Path(name).parts or name.endswith(('.onnx','.task','.tflite','.gguf')):

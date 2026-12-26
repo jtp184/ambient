@@ -1,7 +1,7 @@
 import QtQuick
 import "Style.js" as S
 
-// A gap means wait. Closing the ring never implies a click.
+// A heavier mint stroke signals a settled target.
 // Keep the middle clear, including under the X11 annular window mask.
 Canvas {
     id: ring
@@ -16,17 +16,8 @@ Canvas {
         c.strokeStyle = S.ink
         c.lineWidth = 6
         c.stroke()
-        c.lineWidth = 3
+        c.lineWidth = settled ? 4 : 2
         c.strokeStyle = settled ? S.accent : S.amber
-        if (settled) {
-            c.stroke()
-        } else {
-            for (let i = 0; i < 4; i++) {
-                const angle = i * Math.PI / 2
-                c.beginPath()
-                c.arc(19, 19, 15, angle + 0.27, angle + Math.PI/2 - 0.27)
-                c.stroke()
-            }
-        }
+        c.stroke()
     }
 }

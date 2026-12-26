@@ -195,7 +195,7 @@ Section {
     Copy {
         Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13
         color: root.options.mode === "glides" && !root.empty ? S.amber : S.dim
-        text: (root.options.mode === "glides" && !root.empty ? "Melodies are off. Choose a mode with melodies under Live whistles. " : "") +
-              "Editing turns off the mic and returns to Preview. A whistle can’t confirm, type or close a window."
+        visible: root.options.mode === "glides" && !root.empty
+        text: "Choose a mode with melodies under Live whistles to use these shortcuts."
     }
 }

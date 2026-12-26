@@ -109,6 +109,11 @@ class Preferences:
         self.select(profile)
 
 
+def data_path():
+    home = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
+    return Path(home) / "ambient"
+
+
 def calibration_path(config, screens, camera):
     # Multiple desks and camera resolutions can coexist. Replugging an
     # unchanged setup restores its map without overwriting another one.
@@ -118,8 +123,7 @@ def calibration_path(config, screens, camera):
         separators=(",", ":"),
     )
     key = hashlib.sha256(signature.encode()).hexdigest()[:24]
-    home = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
-    return Path(home) / "ambient" / "calibration" / f"{key}.json"
+    return data_path() / "calibration" / f"{key}.json"
 
 
 def store_map(path, model):

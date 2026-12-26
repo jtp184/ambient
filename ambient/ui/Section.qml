@@ -19,9 +19,9 @@ Rectangle {
         anchors.margins: root.inset
         spacing: root.gap
         ColumnLayout {
-            visible: !!root.heading
+            visible: !!root.heading || !!root.description
             Layout.fillWidth: true; spacing: 5
-            Copy { Layout.fillWidth: true; text: root.heading; size: 17; strong: true }
+            Copy { visible: !!root.heading; Layout.fillWidth: true; text: root.heading; size: 17; strong: true }
             Copy {
                 visible: !!root.description
                 Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub

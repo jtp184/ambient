@@ -53,7 +53,10 @@ def test_setup_and_recovery_are_passive(workspace, monkeypatch):
         workers, "Worker", lambda *_: pytest.fail("unexpected input or download")
     )
     assert d.control("status")["attention"] == "off"
-    click_control(d, "quicksetup")
+    for name in ("quicksetup", "quickwhistles", "quickvoice"):
+        with pytest.raises(AssertionError):
+            item(d.window, name)
+    click_control(d, "navSetup")
     assert d.window.property("page") == "Setup"
     assert item(d.window, "setupCamera").property("text") == "Get gaze model"
     d.devices.models["gaze"] = "mismatch"
@@ -76,27 +79,87 @@ def test_setup_and_recovery_are_passive(workspace, monkeypatch):
     click_control(d, "next")
     assert d.window.property("settingsIndex") == 1
     item(d.window, "level")
-    click_control(d, "navWorkspace")
-    click_control(d, "quickwhistles")
+    click_control(d, "navCalibration")
+    click_control(d, "calibrateWhistles")
     assert (
-        d.window.property("page") == "Commands"
-        and d.window.property("commandIndex") == 2
+        d.window.property("page") == "Calibration"
+        and d.window.property("calibrationIndex") == 2
     )
-    click_control(d, "navWorkspace")
-    click_control(d, "quicknotes")
-    assert d.window.property("page") == "Notes"
+    click_control(d, "calibrateVoice")
+    assert d.window.property("page") == "Calibration"
     assert not d.devices.active and not d.can_request
 
 
-def test_workspace_practice_needs_two_distinct_presses_and_an_unchanged_target(ready):
+def test_workspace_preview_is_passive_and_opens_calibration(ready):
+    d, gaze = ready
+    gaze()
+    detail = item(d.window, "nextDetail").property("text")
+    assert (
+        "Desktop actions are off" if d.state["linux"] else "require an X11 session"
+    ) in detail
+    assert item(d.window, "next").property("text") == "Calibration"
+    for name in (
+        "nextTitle",
+        "quickpoint",
+        "quicklens",
+        "quickfocus",
+        "quickarm",
+        "inputVoice",
+    ):
+        with pytest.raises(AssertionError):
+            item(d.window, name)
+    assert not d.window.property("localEnter")
+    click_control(d, "next")
+    assert d.window.property("page") == "Calibration"
+    assert d.window.property("calibrationIndex") == 0
+    click_control(d, "calibrateActions")
+    assert not d.session.rehearsing and not d.devices.active
+    click_control(d, "rehearse")
+    assert d.window.property("practicingActions")
+    click_control(d, "practice-point")
+    assert d.aim
+    click_control(d, "calibrateGaze")
+    assert not d.aim and not d.session.rehearsing
+    assert not d.session.enabled and not d.devices.active
+
+
+def test_leaving_action_practice_drops_pending_command_and_its_microphone(ready):
+    d, gaze = ready
+    click_control(d, "navCalibration")
+    click_control(d, "calibrateActions")
+    click_control(d, "rehearse")
+    click_control(d, "micDock")
+    d.pump()
+    mic = d.devices.active["mic"]
+    gaze(700)
+    d.shortcut("point")
+    assert d.session.pending and not mic.closed
+    click_control(d, "navWorkspace")
+    assert not d.session.pending and not d.session.rehearsing and mic.closed
+    assert not d.session.enabled and d.devices.camera
+    d.action("confirm")
+    assert not d.session.pending
+
+    # A continuous input that was already running is independent of practice.
+    d.action("use-voice")
+    d.pump()
+    mic = d.devices.active["mic"]
+    click_control(d, "navCalibration")
+    click_control(d, "rehearse")
+    click_control(d, "rehearse")
+    assert not d.session.rehearsing and not mic.closed
+
+
+def test_calibration_practice_needs_two_distinct_presses_and_an_unchanged_target(ready):
     d, gaze = ready
     click_control(d, "navSetup")
     click_control(d, "setupRehearse")
     assert d.session.rehearsing and not d.session.enabled
     assert d.control("status")["rehearsing"]
-    assert d.window.property("page") == "Workspace"
+    assert d.window.property("page") == "Calibration"
+    assert d.window.property("practicingActions")
     gaze()
-    click_control(d, "quickpoint")
+    click_control(d, "practice-point")
     assert d.aim and not d.session.history
     gaze(600)
     QTest.keyPress(d.window, Qt.Key_Return)
@@ -122,7 +185,7 @@ def test_workspace_practice_needs_two_distinct_presses_and_an_unchanged_target(r
     gaze(20)
     QTest.keyClick(d.window, Qt.Key_Enter)
     assert not d.session.pending and d.message["kind"] == "preview"
-    assert "Confirmed" in item(d.window, "nextDetail").property("text")
+    assert "Confirmed" in item(d.window, "practiceFeedback").property("text")
     d.shortcut("point")
     d.shortcut("cancel")
     assert not d.session.pending and d.session.rehearsing
@@ -157,7 +220,9 @@ def test_plain_enter_cannot_confirm_close(ready, monkeypatch):
 def test_one_command_waits_for_mic_and_releases_before_confirming(ready):
     d, gaze = ready
     click_control(d, "next")
-    click_control(d, "quickarm")
+    click_control(d, "calibrateActions")
+    click_control(d, "rehearse")
+    click_control(d, "practice-arm")
     assert d.state["oneCommand"] and d.state["mic"] == "starting"
     mic = d.devices.active["mic"]
     assert not mic.messages and not d.session.armed
@@ -179,7 +244,7 @@ def test_one_command_waits_for_mic_and_releases_before_confirming(ready):
     # The offscreen plugin ignores WindowDoesNotAcceptFocus on the outline.
     d.window.requestActivate()
     QTest.qWait(40)
-    click_control(d, "workspaceConfirm")
+    click_control(d, "practiceConfirm")
     assert d.message["kind"] == "preview" and not d.session.pending
     assert d.devices.camera and d.session.rehearsing
 
@@ -246,16 +311,20 @@ def test_continuous_inputs_interchange_and_only_explicit_ui_can_escalate(ready):
     d.edit("whistle.patterns.stop", "down-up")
     d.session.enabled = True
     d.stateChanged.emit()
+    click_control(d, "micDock")
+    assert not d.devices.active
     click_control(d, "inputVoice")
     d.pump()
     mic = d.devices.active["mic"]
     assert d.devices.mic_mode == "voice" and not d.session.armed
+    click_control(d, "micOptions")
     click_control(d, "inputWhistles")
     d.pump()
     assert mic.closed and d.devices.mic_mode == "whistle" and d.session.enabled
     mic = d.devices.active["mic"]
     d.handle("whistle", (gaze(100), "rise", None))
     assert not d.session.armed
+    click_control(d, "micOptions")
     click_control(d, "inputVoice")
     d.pump()
     assert mic.closed and d.devices.mic_mode == "voice"
@@ -416,7 +485,7 @@ def test_dock_camera_requires_explicit_start_and_recovers_corrupt_map(
     assert not d.can_request and not d.session.enabled
 
 
-def test_window_grade_points_directly_to_lens_and_failed_grade_stays_in_preview(ready):
+def test_window_grade_offers_lens_and_failed_grade_stays_in_preview(ready):
     d, _ = ready
     d.x11 = True  # Exercise the X11 guidance without capturing a real desktop.
     (screen,) = d.screens
@@ -429,14 +498,18 @@ def test_window_grade_points_directly_to_lens_and_failed_grade_stays_in_preview(
         QTest.qWait(35)
 
     grade(0.22)
-    assert d.state["canRequest"] and "lens" in item(d.window, "nextTitle").property(
-        "text"
-    )
+    assert d.state["canRequest"]
+    click_control(d, "next")
+    click_control(d, "calibrateActions")
+    click_control(d, "rehearse")
+    with pytest.raises(AssertionError):
+        item(d.window, "practice-point")
     # This platform gives even passive X11 overlays keyboard focus. Check the
     # routed action synchronously before that synthetic focus change.
-    item(d.window, "quickpoint").click()
+    item(d.window, "practice-lens").click()
     assert d.aim == "lens"
     d.action("cancel")
+    click_control(d, "rehearse")
     grade(0.32)
     assert not d.can_request
     for mode in ("control", "rehearse", "speak-once"):
@@ -497,15 +570,20 @@ def test_repeated_compact_launch_does_not_summon_the_panel(tmp_path, monkeypatch
     assert commands == ["status", "show"]
 
 
-def test_voice_guide_offers_same_one_command_and_cancel(ready):
+def test_voice_editor_links_to_tests_and_action_practice_can_cancel(ready):
     d, _ = ready
     d.window.setProperty("commandIndex", 1)
     d.navigate.emit("Commands")
     QTest.qWait(45)
-    assert item(d.window, "voiceCommand").property("text") == "One command"
-    click_control(d, "voiceCommand")
+    click_control(d, "testPhrase")
+    assert d.window.property("page") == "Calibration"
+    assert d.window.property("calibrationIndex") == 1
+    assert not d.session.armed and not d.devices.active
+    click_control(d, "calibrateActions")
+    click_control(d, "rehearse")
+    assert item(d.window, "practice-arm").property("text") == "One command"
+    click_control(d, "practice-arm")
     d.pump()
     assert d.session.armed and d.devices.mic_once
-    assert item(d.window, "voiceCommand").property("text") == "Cancel"
-    click_control(d, "voiceCommand")
+    click_control(d, "practiceCancel")
     assert not d.session.armed and not d.devices.mic

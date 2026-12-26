@@ -1,21 +1,24 @@
 """Point at known targets without capturing the screen or moving the pointer."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 from math import hypot
 from statistics import median
 
 from .session import Lens
 
-# Different from both the training and validation fixations. Each location
-# comes back with the other method after a pass across the screen.
+# Grid center, square size, and highlighted cell relative to the center.
+# Change one cell at a time on a fixed grid, then test two larger jumps.
+# Each position comes back with the other method in the second pass.
 LOCATIONS = (
-    (0.26, 0.30, 44),
-    (0.71, 0.67, 24),
-    (0.72, 0.28, 44),
-    (0.29, 0.69, 24),
-    (0.47, 0.61, 44),
-    (0.55, 0.40, 24),
+    (0.26, 0.30, 44, (0, 0)),
+    (0.26, 0.30, 44, (1, 0)),
+    (0.72, 0.33, 24, (0, 0)),
+    (0.72, 0.33, 24, (0, -1)),
+    (0.29, 0.69, 24, (0, 0)),
+    (0.71, 0.67, 44, (0, 0)),
 )
+GAP = 8
 FEEDBACK_MS = 900
 OUTCOMES = {
     "hit": "Hit",
@@ -35,16 +38,21 @@ class Target:
     y: int
     size: int
     method: str
+    cell: tuple[int, int] = (0, 0)
+
+    @property
+    def switched(self):
+        return self.cell != (0, 0)
 
     def squares(self):
         """Share exact half-open logical pixel bounds between drawing and scoring."""
-        gap = 8
+        col, row = self.cell
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 yield (
-                    self.x - self.size // 2 + dx * (self.size + gap),
-                    self.y - self.size // 2 + dy * (self.size + gap),
-                    dx == dy == 0,
+                    self.x - self.size // 2 + (dx - col) * (self.size + GAP),
+                    self.y - self.size // 2 + (dy - row) * (self.size + GAP),
+                    (dx, dy) == self.cell,
                 )
 
     def score(self, x, y):
@@ -91,13 +99,15 @@ class Practice:
         self.targets = []
         # Balance the first method across locations, with both sizes in each.
         for repeat in (False, True):
-            for i, (u, v, size) in enumerate(LOCATIONS):
+            for i, (u, v, size, cell) in enumerate(LOCATIONS):
                 direct = (i in (0, 1, 4)) != repeat
                 if direct and not check.precise(screen):
                     continue
                 x, y = screen.point(u, v)
+                x = round(x) + cell[0] * (size + GAP)
+                y = round(y) + cell[1] * (size + GAP)
                 self.targets.append(
-                    Target(round(x), round(y), size, "Direct" if direct else "Lens")
+                    Target(x, y, size, "Direct" if direct else "Lens", cell)
                 )
         self.attempts = []
         self.start(now)
@@ -135,6 +145,7 @@ class Practice:
             "total": len(self.targets),
             "method": target.method,
             "size": target.size,
+            "switched": target.switched,
             "squares": [
                 {"x": x - screen.x, "y": y - screen.y, "goal": goal}
                 for x, y, goal in target.squares()
@@ -222,10 +233,15 @@ class Practice:
         for method in ("Direct", "Lens"):
             group = [a for a in self.attempts if a.target.method == method]
             if group:
+                pairs = [(a, b) for a, b in pairwise(group) if b.target.switched]
                 rows.append(
                     {
                         "method": method,
                         **summarize(group),
+                        "pairs": len(pairs),
+                        "pair_hits": sum(
+                            a.outcome == b.outcome == "hit" for a, b in pairs
+                        ),
                         "sizes": [
                             {
                                 "size": size,

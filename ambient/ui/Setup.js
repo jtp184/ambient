@@ -9,14 +9,14 @@ function camera(p) {
         return step("stop", "Starting camera", "Keep both eyes in view while the model loads.", "Cancel", "close")
     if (p.camera === "on") {
         if (p.review)
-            return step("calibration", "Your results are ready", "Review the five checks on each display before saving.", "View results", "Calibration")
+            return step("calibration", "Your results are ready", "Review the accuracy checks on each display before saving.", "View results", "Calibration")
         if (!p.calibrated)
             return step("calibration", "Calibrate your gaze", "Check your eyes in the mirror, then follow the dots.", "Set up gaze", "Calibration")
         if (p.feedback.target !== "os")
             return step("profiles", "Desktop commands paused", "Choose a profile with the OS target to try desktop commands.", "Profiles", "profile")
         if (!p.canRequest)
             return step("calibration", "Preview only", "Try a detailed pass to improve your calibration.", "Review accuracy", "Calibration")
-        return step("calibration", "Gaze calibrated", "You can check accuracy again or practice on a grid.", "Calibration", "Calibration")
+        return step("calibration", "Gaze calibrated", "Review accuracy or practice pointing.", "Calibration", "Calibration")
     }
     if (!p.layoutOK)
         return step("displays", "Displays changed", "Review your display layout before starting the camera.", "Review displays", "display")
@@ -31,6 +31,6 @@ function camera(p) {
     if (p.options.camera !== "auto" && !p.cameras.some(c => [c.path, c.id].includes(p.options.camera)))
         return step("devices", "Saved camera disconnected", "Reconnect it or choose another camera in Devices.", "Choose camera", "camera")
     if (!p.cameras.length)
-        return step("refresh", "Connect your camera", "Plug in a webcam or try Notes and whistles without one.", "Refresh devices", "refresh")
-    return step("camera", "Start in Preview", "Check the camera mirror and follow the dots. Looking alone never moves your pointer.", "Start camera", "camera")
+        return step("refresh", "Connect your camera", "Plug in a webcam and refresh devices.", "Refresh devices", "refresh")
+    return step("camera", "Gaze tracking", "The camera starts in Preview with desktop actions off.", "Start camera", "camera")
 }

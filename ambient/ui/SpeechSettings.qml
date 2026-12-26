@@ -26,7 +26,6 @@ PageScroll {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Copy { text: "English voice"; color: S.accent; size: 13; strong: true }
                 Copy {
                     size: 22; strong: true; font.letterSpacing: -0.4
                     text: root.neural ? "Speaker " + root.voice.speaker : "System voice"
@@ -97,7 +96,6 @@ PageScroll {
                 }
             }
             Field {
-                id: code
                 objectName: "speakerNumber"; Accessible.name: "Speaker number"
                 Layout.preferredWidth: 62
                 horizontalAlignment: Text.AlignHCenter
@@ -133,7 +131,18 @@ PageScroll {
                 onToggled: desk.edit("feedback.voice", checked ? "verbal" : "silent")
             }
         }
+        OptionRow {
+            title: "Sound cues"
+            detail: root.voice.voice === "verbal" ? "Spoken replies take priority." :
+                "Play a tone for confirmations, cancellations and completed actions."
+            Toggle {
+                objectName: "soundCues"; Accessible.name: "Sound cues"
+                checked: root.prefs.options.cues
+                onToggled: desk.edit("desktop.cues", checked)
+            }
+        }
         Copy {
+            visible: root.voice.voice === "verbal"
             Layout.fillWidth: true; size: 13; color: S.sub; wrapMode: Text.Wrap
             text: "The mic stays on during playback. Speech and whistle detection pause. To interrupt a reply and speak, " + root.shell.commandHint("arm") + "."
         }

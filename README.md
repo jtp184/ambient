@@ -2,13 +2,13 @@
 
 Look at a window and say **“focus here.”** Or look at a small target, magnify it and put the pointer there with a shortcut. Ambient learns where you look across your displays using a regular webcam. Gaze selects a target. You decide when to act.
 
-**Alpha 0.3.0a1 · Linux, X11 and i3.** Start in Preview with a disposable window. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
+**Alpha 0.3.0a2 · Linux, X11 and i3.** Start in Preview with a disposable window. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
 
 ![A settled gaze point on the ultrawide center display, flanked by two portrait displays](docs/screenshots/tracking.png)
 
 *The Workspace in Preview with simulated gaze. Ambient draws the display layout without capturing your desktop.* [View all screenshots](docs/screenshots/README.md)
 
-You can also start without a camera. Open **Notes** to dictate an English draft, edit it and hear a selection read aloud. Try **Commands → Whistles** for a microphone-only rehearsal.
+**Calibration** is the place to try inputs. You can check keys, practice whistles and test English phrase recognition without a camera. In **Commands**, choose what each phrase, hand pose or whistle should do.
 
 ## Install on Linux
 
@@ -42,25 +42,25 @@ Keep that environment if you use its menu entry. `ambient launcher remove` remov
 
 ## First look
 
-1. Open **Setup** or follow the next step in **Workspace**. Choose **Start camera**. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
-2. Choose **Begin calibration**. Look at each dot until its ring fills. Let your head move naturally. Backspace repeats a target and Esc stops. Each display gets nine targets and five independent accuracy checks.
-3. Inspect the error plot and save a useful calibration. In **Calibration → Practice pointing**, try small targets without moving the pointer. Back on your desktop in **Preview**, wait for the broken ring to close and press **Ctrl+Alt+G** to preview a point. Try **Ctrl+Alt+Z** for smaller targets.
-4. Choose **Practice confirming**. Try Point, look back at the target and confirm or cancel. The request expires if you wait. Confirming here leaves your desktop unchanged.
+1. Take the four-step tour on first launch. You can skip it or choose **Setup → Replay tour** later. Choose **Start camera**. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
+2. In **Calibration → Gaze**, choose **Begin calibration**. The default **Detailed pass** takes about 75 seconds per display. Look at the filled dot until the ring closes. Follow the gentle head movements or press **Space** to skip them. For close pairs, move just your eyes. **P** pauses, **Backspace** repeats a target and **Esc** exits. Turn Detailed off for a quick pass of about 16 seconds per display.
+3. Inspect the five accuracy checks and the separate results for nearby dots. Save a useful calibration. In **Calibration → Gaze → Practice pointing**, compare direct pointing and the lens on 24 and 44 px squares. Try to hit both neighbors in each pair.
+4. Open **Calibration → Actions → Start practice**. Choose Point, look at a target and press **Enter** once the ring turns bold mint. Look back at the target and press Enter again to confirm, or **Esc** to cancel. Confirming here leaves your desktop unchanged.
 5. Select **Control** when the results look right. Read which actions take effect immediately. **Ctrl+Alt+R** returns to Preview. **Ctrl+Alt+P** or **Stop all** releases both inputs and returns to Preview.
 
-Each display earns its own level of control. **Pointer** allows a direct pointer move. **Window** requires the precision lens for pointing. **Preview** withholds actions. Ambient never clicks automatically. Webcam accuracy varies with position and lighting. Use **Check again** after a break, **Recenter** for a small consistent offset or a **Detailed pass** for a denser calibration. See [Getting accurate gaze](docs/live-validation.md).
+Each display earns its own level of control. **Pointer** allows a direct pointer move. **Window** requires the precision lens for pointing. **Preview** withholds actions. Ambient never clicks automatically. Webcam accuracy varies with position and lighting. Use **Check again** after a break or **Recenter** for a small consistent offset. See [Getting accurate gaze](docs/live-validation.md).
 
 | Check each display | Make commands your own |
 | --- | --- |
-| [![Calibration review with five example targets and errors for each display](docs/screenshots/calibration.png)](docs/screenshots/calibration.png) | [![Custom phrases for pointing, focus and workspaces](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
+| [![Calibration review with five example targets and errors for each display](docs/screenshots/calibration.png)](docs/screenshots/calibration.png) | [![Editing a spoken command and its reply](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
 
 ## Everyday controls
 
-**Hide panel** or **Ctrl+H** releases Ambient’s tile. A small dock keeps the input indicators and Stop within reach. Click its arrow for quick controls. Click its Ambient symbol or launch Ambient again to bring the panel back. In **Settings → Appearance**, try **Quiet background** to hide the idle ring and routine notices in other apps. The dock keeps input indicators and Stop visible. `ambient desktop --compact` opens just the dock with inputs off on first launch. Running it again leaves your current window alone.
+**Hide panel** or **Ctrl+H** releases Ambient’s tile. A small dock keeps the input indicators and Stop within reach. Drag the dotted grip anywhere on a display. Ambient remembers the position in your profile. Click the arrow for quick controls. Click its Ambient symbol or launch Ambient again to bring the panel back. In **Settings → Appearance**, try **Quiet background** to hide the idle ring and routine notices in other apps. The dock keeps input indicators and Stop visible. `ambient desktop --compact` opens just the dock with inputs off on first launch. Running it again leaves your current window alone.
 
-Global shortcuts are active while the camera is running on X11. Open **Commands** to see conflicts or change the modifier keys.
+With inputs off, try **Calibration → Keyboard** to check a shortcut locally. Global shortcuts are active while the camera is running on X11. Open **Commands → Keyboard** to see conflicts or change the modifier keys. **Ctrl+Q** quits when Ambient has focus.
 
-For a one-key alternative, choose **Point**, **Precision lens** or **Focus window** in the Workspace. Keep Ambient in front, look at the target and press **Enter** within ten seconds. **Esc** cancels. Switching apps or letting the timer run out also cancels. If asked to confirm an ordinary action, look back and press Enter again while Workspace is active. Outside Ambient, use the global confirmation shortcut.
+In Preview, **Workspace** shows tracking and the next setup step. Practice controls are in **Calibration**. In Control, choose **Point**, **Precision lens** or **Focus window** in Workspace. Keep Ambient in front, look at the target and press **Enter** within ten seconds. **Esc** cancels. Switching apps or letting the timer run out also cancels. If asked to confirm an ordinary action, look back and press Enter again while Workspace is active. Outside Ambient, use the global confirmation shortcut.
 
 | Shortcut | What it does |
 | --- | --- |
@@ -76,15 +76,17 @@ For a one-key alternative, choose **Point**, **Precision lens** or **Focus windo
 
 In the lens, look at the enlarged target, wait for the ring to settle and press **G** to point. Use **Z** for another zoom, **F** to focus or **Esc** to leave. The lens freezes one crop in memory and closes after ten seconds of inactivity.
 
-**Voice is optional.** Get the English model in **Setup**. Choose **One command** in Workspace to open the mic for just one request, or **Start voice** to leave it on between commands. With voice on, choose **Speak once** or press **Ctrl+Alt+Space** to arm. Wait for **Speak now**, look at the target and say “point here”, “focus on this window” or “move the page down”. Ambient takes the target at speech onset. By default, look back at it and confirm before the action runs. Typing and closing start disabled and always require explicit confirmation.
+## Choose what to say and do
 
-**Whistles are optional.** Open **Commands → Whistles** to [find your pitch range and practice](docs/whistles.md) without a camera or speech model. Use smooth glides to arm voice or cancel, or assign three to seven separate notes to a shortcut. If you whistle songs often, try **Melodies only** and the **Six notes** set. Choose **Start whistles only** after calibration to use melodies without speech. Whistled desktop actions always require confirmation in Control.
+**Voice.** Get the English voice model in **Setup**. In **Calibration → Voice**, select a phrase, choose **Test phrase** and wait for **Speak now**. Say it once, then pause. Compare the transcript with the expected command. Testing sends no desktop actions.
 
-**Hand gestures** can confirm ordinary commands with a held thumbs-up. Get the hand model, choose **Attentive** in **Settings → Tracking** and enable hand gestures and thumbs-up confirmation. You can switch from Watching without reopening the camera. Start with your hand lowered after the prompt. Show an open palm to cancel.
+**Phrases and replies.** In **Commands → Voice**, search, edit or switch off any installed phrase. Add “take five”, choose **Pause media** and enter “Enjoy your break.” Or choose **Reply only** to respond without sending desktop input. Choose **Find apps** to [change phrases for a particular app](docs/configuration.md#personal-commands). Live speech follows the window you look at. To hear responses, turn on **Spoken replies**. Choose a system or neural voice in **Settings → Speech**. Both need eSpeak NG and either `paplay` or `aplay`. The [neural model](docs/configuration.md#spoken-replies) is an optional 23 MB download.
 
-**Spoken replies** are off by default. Install eSpeak NG and either `paplay` or `aplay`, then try **Settings → Speech → Listen**. Choose the system voice or download the 23 MB neural model. Adjust speed, volume and [spoken feedback](docs/configuration.md#spoken-replies) per profile.
+**Live speech.** In Control, choose **One command** in Workspace to use the mic once, or use the microphone button in the footer for continuous voice. With voice on, choose **Speak once** or press **Ctrl+Alt+Space**. Wait for **Speak now**, look at the target and say “point here” or “focus here”. Ambient uses your gaze at speech onset. Review confirmations and time limits in **Settings → Safety**. Typing and closing start locked and always need explicit confirmation.
 
-**[Notes](docs/configuration.md#notes)** uses the same English voice model for dictation. Choose one phrase or a timed session, then **Dictate**. A word like “close” stays in your draft. Use **Finish** to include the last phrase. **Copy** anything you want to keep before clearing or quitting.
+**Whistles.** Use **Calibration → Whistles** to [match an example and find your range](docs/whistles.md). In **Commands → Whistles**, try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
+
+**Hands.** Get the hand model in Setup. Open **Calibration → Hands → Preview hands** and compare your fingers with the wireframe. Hold a pose, capture it and name it. **Commands → Hands** lets you assign built-in and custom poses. Lower your hand between gestures. Open palm always cancels. A held confirmation pose or whistle can approve ordinary actions. Typing and closing need the keyboard or an explicit button.
 
 | Keep working with the panel hidden | Follow a tune through its closing pause |
 | --- | --- |
@@ -92,7 +94,7 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 
 ## Local by design
 
-Opening Ambient leaves the camera, microphone and desktop control off. Downloads are explicit. Camera frames, microphone audio, dictated text and lens images are never saved by the app. Personal preferences, fitted gaze maps and model files stay in separate local directories. [Configuration and profiles](docs/configuration.md) covers these paths, spoken shortcuts, i3 bindings and permission settings.
+Opening Ambient leaves the camera, microphone and desktop control off. Downloads are explicit. Camera frames, microphone audio, dictated text and lens images are never saved by the app. Phrase text, configured replies and custom hand proportions are saved in your preferences. Fitted gaze maps and model files stay in separate local directories. [Configuration and profiles](docs/configuration.md) covers these paths, spoken shortcuts, i3 bindings and permission settings.
 
 Use `ambient doctor` for a readable installation check or `ambient doctor --json` for scripts. Both leave devices closed. `ambient control status` reports the running session without images or transcripts. Window actions need i3 and `i3-msg`. Wayland desktop actions are unsupported.
 

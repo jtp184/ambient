@@ -21,7 +21,7 @@ These are hypotheses from the implementation at `4a9d2cb`. Test them with people
 | Moment | Possible misreading or effort | Design response to test |
 | --- | --- | --- |
 | Camera on, mic on | A lit mic could mean audio level monitoring, arming or active transcription. | Separate device state, invitation to speak and speech in progress. Always offer a way out. |
-| Looking at a target | A ring that changes only hue can look like an automatic dwell click or a successful selection. | Use a broken ring while waiting and a closed ring when settled. State that a command is still required. Keep the center clear of small targets. |
+| Looking at a target | A ring that changes only hue can look like an automatic dwell click or a successful selection. | Alpha 2 uses a thin amber ring while waiting and a heavier mint ring when settled. State that a command is still required. Keep the center clear of small targets. |
 | Trying a workspace action | Looking back at the Point button to click it changes the target. Three simultaneous keys may be hard to hold. | Teach aiming in Preview with single keys on a dedicated surface. Keep global shortcuts configurable and show the actual binding. Never turn elapsed dwell into consent. |
 | Reviewing a proposal | Reading the prompt competes with holding the original gaze. The word “Confirm” alone does not explain a cancellation. | Keep the proposed target visible. Say where to look back, how to confirm and how to cancel. Preserve the check on the original window. |
 | Hearing or seeing a result | “Move pointer” can be a suggestion, a request or a claim of success. | Give Preview, pending, submitted and withheld actions distinct wording. Avoid promising an outcome beyond what the OS acknowledged. |

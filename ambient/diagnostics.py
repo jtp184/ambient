@@ -145,7 +145,7 @@ def report(checks):
     if checks["selected_camera"]:
         yield "Camera      Readable video nodes found. Check the mirror in Calibration."
     elif not checks["camera_nodes"]:
-        yield "Camera      Connect a V4L2 camera for gaze. Notes and whistle practice work without it."
+        yield "Camera      Connect a V4L2 camera for gaze. Voice and whistle practice work without it."
     elif not checks["camera"]:
         yield "Camera      No readable video nodes. Check camera permissions."
     else:
@@ -153,7 +153,7 @@ def report(checks):
     yield "Microphone  " + (
         "PortAudio available. Refresh inputs in Settings → Devices."
         if checks["portaudio"]
-        else "Install PortAudio for voice, dictation and whistles."
+        else "Install PortAudio for voice and whistles."
     )
     yield "Read aloud  " + (
         "System voice and player available"

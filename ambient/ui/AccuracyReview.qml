@@ -26,7 +26,6 @@ ColumnLayout {
         Layout.preferredHeight: root.results.length > 2 && root.item && root.item.saved.grade ? 180 : 202
         spacing: 22
         Item {
-            id: container
             Layout.fillWidth: true
             Layout.preferredWidth: 360
             Layout.fillHeight: true
@@ -97,9 +96,11 @@ ColumnLayout {
             }
             Copy {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; lineHeight: 1.2
-                text: root.preview ? "Try a detailed pass with even light. Keep both eyes in view as you turn." :
-                      root.pointer ? "You can move the pointer directly. Use the lens to aim at small controls." :
-                      "Aim inside a window to focus it. Open the precision lens before moving the pointer."
+                text: root.preview ? "Check the camera framing and lighting. Keep both eyes in view as you turn." :
+                      root.pointer && root.item.landed < root.item.pairs ?
+                      "Some nearby targets were missed. Use the lens for small controls." :
+                      root.pointer ? "Use the lens for extra precision on small controls." :
+                      "Aim inside a window to focus it. Pointing requires the lens."
             }
             RowLayout {
                 spacing: 7

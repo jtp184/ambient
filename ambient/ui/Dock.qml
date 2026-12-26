@@ -19,8 +19,13 @@ Window {
     property bool expanded: false
     readonly property var appearance: shell.prefs.appearance
     readonly property string position: appearance.dock_position
-    readonly property bool bottom: position.startsWith("bottom")
-    readonly property var display: shell.prefs.screens.find(s => s.name === appearance.dock_screen)
+    // Anchor the grip, including when the controls flip above it mid-drag.
+    readonly property bool free: !!grip.dragPosition || position === "free"
+    readonly property real gripX: grip.dragPosition ? grip.dragPosition.x : appearance.dock_x
+    readonly property real gripY: grip.dragPosition ? grip.dragPosition.y : appearance.dock_y
+    readonly property bool bottom: free ? gripY > display.height / 2 : position.startsWith("bottom")
+    readonly property var display: grip.dragPosition ? grip.dragPosition.screen :
+        shell.prefs.screens.find(s => s.name === appearance.dock_screen)
         || shell.prefs.screens.reduce((a, b) => a.width*a.height >= b.width*b.height ? a : b)
     readonly property bool icons: appearance.compact_icons && !expanded
     readonly property string mode: shell.prefs.control ? "Control" : shell.prefs.rehearsing ? "Practice" : shell.camera ? "Preview" :
@@ -31,11 +36,15 @@ Window {
     readonly property bool canSpeakOnce: shell.hotkeyVoice && shell.voiceReady
     readonly property bool idle: !shell.requesting && !shell.audio.blocked
 
-    width: expanded ? 288 : head.implicitWidth + 12
+    width: expanded ? Math.max(300, head.implicitWidth + 12) : head.implicitWidth + 12
     height: 44 + (expanded ? body.implicitHeight + 20 : 0)
-    x: display.x + (position.endsWith("left") ? 16 : position.endsWith("right") ?
+    function clamp(value, limit) { return Math.round(Math.max(0, Math.min(limit, value))) }
+    x: display.x + (free ? clamp(gripX, display.width - width) :
+        position.endsWith("left") ? 16 : position.endsWith("right") ?
         display.width - width - 16 : Math.round((display.width - width) / 2))
-    y: display.y + (bottom ? display.height - height - 14 : 14)
+    y: display.y + (free ?
+        clamp(gripY - head.y, display.height - height) :
+        bottom ? display.height - height - 14 : 14)
     onWidthChanged: if (visible) desk.mask(dock)
     onHeightChanged: if (visible) desk.mask(dock)
     onVisibleChanged: {
@@ -43,7 +52,7 @@ Window {
         if (visible) desk.mask(dock)
     }
     Timer {
-        running: dock.expanded && !hover.hovered
+        running: dock.expanded && !hover.hovered && !grip.pressed
         interval: 4000
         onTriggered: dock.expanded = false
     }
@@ -60,6 +69,49 @@ Window {
             y: dock.expanded && dock.bottom ? parent.height - 44 : 0
             height: 44
             spacing: 2
+            MouseArea {
+                id: grip
+                objectName: "dockGrip"
+                Layout.preferredWidth: 22; Layout.fillHeight: true
+                hoverEnabled: true
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                ToolTip.visible: containsMouse && !pressed
+                ToolTip.text: "Drag to move dock"
+                Accessible.name: "Move dock"
+                property var dragPosition: null
+                property point offset
+                onPressed: mouse => {
+                    const p = mapToGlobal(mouse.x, mouse.y)
+                    offset = Qt.point(p.x - dock.x, p.y - dock.y - head.y)
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed) return
+                    const p = mapToGlobal(mouse.x, mouse.y)
+                    const s = shell.prefs.screens.find(s => p.x >= s.x && p.x < s.x + s.width &&
+                                                         p.y >= s.y && p.y < s.y + s.height)
+                    if (!s) return
+                    dragPosition = {
+                        screen: s,
+                        x: dock.clamp(p.x - s.x - offset.x, s.width - dock.width),
+                        y: dock.clamp(p.y - s.y - offset.y, s.height - head.height)
+                    }
+                }
+                onReleased: {
+                    if (dragPosition) {
+                        desk.moveDock(dragPosition.screen.name, dragPosition.x, dragPosition.y)
+                        dragPosition = null
+                    }
+                }
+                onCanceled: dragPosition = null
+                Grid {
+                    anchors.centerIn: parent
+                    columns: 2; spacing: 3
+                    Repeater {
+                        model: 6
+                        Rectangle { width: 3; height: 3; radius: 1.5; color: grip.containsMouse ? S.accent : S.dim }
+                    }
+                }
+            }
             Button {
                 id: restore
                 objectName: "dockRestore"

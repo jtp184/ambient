@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from .gestures import HandFilter
+from .gestures import POSES, HandFilter
 from .intent import Vocabulary
 from .interaction import Interaction
 from .settings import Settings
@@ -10,7 +10,7 @@ EMPTY_KINDS = frozenset(
     "blink cancel confirm focus hotkey input onset wake whistle".split()
 )
 VALUES = {
-    "hand": ("None", "Thumb_Up", "Thumb_Down", "Open_Palm", "Unknown"),
+    "hand": ("None", *POSES, "Unknown"),
     "contour": ("rise", "fall"),
     "target": ("agent", "os"),
     "voice": ("silent", "verbal"),
@@ -194,7 +194,7 @@ class Router:
         self.candidate = None
         self.last = ms
 
-    def feed(self, e):
+    def feed(self, e, *, application=""):
         self.advance(e.ms)
         if e.kind == "level":
             self.reset(int(e.value))
@@ -210,9 +210,17 @@ class Router:
             ):
                 return
             meaning = self.settings.whistle.meaning(e.value, self.settings.controls)
-            if meaning == "ignore":
+            if meaning == "confirm":
+                if not self.pending_action or self.pending_action[1]["action"] in (
+                    "type",
+                    "close",
+                ):
+                    return
+                e = Event(e.ms, "confirm")
+            elif meaning in ("arm", "cancel"):
+                e = Event(e.ms, "whistle" if meaning == "arm" else "cancel")
+            else:
                 return
-            e = Event(e.ms, "whistle" if meaning == "arm" else "cancel")
         if e.kind == "cancel":
             self.cancel()
             self.ui.pending = None
@@ -307,7 +315,9 @@ class Router:
                 return
             if self.ui.target == "agent":
                 return self.ui.dictate(e.value, self.now)
-            command = self.vocabulary.resolve(e.value)
+            command = self.vocabulary.for_app(application).resolve(e.value)
+            if command and command["action"] == "reply":
+                return command
             if command and command.get("destination", output) in self.centers:
                 action = dict(output=output, **command)
                 if command["action"] in {"move", "close", "type", "scroll"}:

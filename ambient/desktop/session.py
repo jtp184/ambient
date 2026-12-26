@@ -6,6 +6,7 @@ from itertools import count
 
 from ..core import Event
 from ..gestures import HandFilter
+from ..intent import phrase_key
 from ..melody import COMMANDS, INTERRUPTS
 from . import actuation, x11
 from .mapping import Screen
@@ -58,8 +59,8 @@ class Lens:
         sx, sy = self.width / s.width, self.height / s.height
         return replace(
             point,
-            x=self.left + (point.x - s.x) * sx,
-            y=self.top + (point.y - s.y) * sy,
+            x=min(s.x + s.width - 1, self.left + (point.x - s.x) * sx),
+            y=min(s.y + s.height - 1, self.top + (point.y - s.y) * sy),
             rx=point.rx * sx,
             ry=point.ry * sy,
             precise=point.trusted,
@@ -88,6 +89,7 @@ class Result:
     message: str
     kind: str = "info"
     action: str = ""
+    response: str = ""
 
 
 class Session:
@@ -103,12 +105,19 @@ class Session:
         self.rehearsing = False
         self.serial = next(_requests)
         self.target = None
+        self.response = ""
+        self.application = ""
         self.options = self.router.settings.desktop
         self.controls = self.router.settings.controls
-        self.hand = HandFilter(self.controls, hold_ms=600)
+        self.hands = self.router.settings.hands
+        self.bindings = self.hands.actions(self.options.confirm_gesture)
+        self.hand = HandFilter(self.controls, hold_ms=self.hands.hold_ms)
         self.router.require_window = True
         # Hotkey and whistle activation stay explicit at every live level.
         sources = set(self.controls.confirm_sources)
+        sources.add("gesture")
+        # Speech armed by whistle retains its confirmation rule. Direct
+        # whistle operations have their own opt-out below.
         sources.add("whistle")
         if self.options.confirm_speech:
             sources.add("hotkey")
@@ -123,6 +132,8 @@ class Session:
         self.router.cancel()
         self.hand.reset()
         self.target = None
+        self.response = ""
+        self.application = ""
         self.serial = next(_requests)
 
     def clear(self):
@@ -169,7 +180,11 @@ class Session:
             text = f"Type “{action['text']}” in the highlighted editor?"
         if self.rehearsing:
             text = "Practice · " + text
-        if actuation.bound_action(action) and window:
+        if (
+            actuation.bound_action(action)
+            or self.application
+            and action["action"] != "point"
+        ) and window:
             rect = window.logical_rect
             return text, lens.outline(rect) if lens else rect
         if action["action"] == "point":
@@ -194,7 +209,7 @@ class Session:
                 abs(point.x - original.x) <= point.rx + original.rx
                 and abs(point.y - original.y) <= point.ry + original.ry
             )
-        if actuation.bound_action(action):
+        if actuation.bound_action(action) or self.application:
             if not self.target.window:
                 return False
             x, y, w, h = self.target.window.logical_rect
@@ -204,23 +219,28 @@ class Session:
     @property
     def gesture_allowed(self):
         return (
-            self.options.confirm_gesture
+            "confirm" in self.bindings.values()
             and self.router.level >= 3
             and self.controls.gestures
             and bool(self.pending)
             and self.pending[1]["action"] not in ("type", "close")
         )
 
-    def thumbs_up(self, now, stamp, label):
-        if not self.gesture_allowed:
-            return False
-        proposed = self.pending[0] - self.router.settings.timing.confirm_ms
+    def hand_command(self, now, stamp, label):
+        if not self.controls.gestures or self.router.level < 3:
+            return
+        if not 0 <= now - stamp <= self.router.settings.gaze.stale_ms:
+            return
         if (
-            stamp < proposed
-            or not 0 <= now - stamp <= self.router.settings.gaze.stale_ms
+            self.pending
+            and stamp < self.pending[0] - self.router.settings.timing.confirm_ms
         ):
-            return False
-        return self.hand.observe(stamp, label) == "Thumb_Up"
+            return
+        edge = self.hand.observe(stamp, label)
+        command = self.bindings.get(edge)
+        if command == "confirm" and not self.gesture_allowed:
+            return
+        return command
 
     def tick(self, now):
         pending, armed, speech = self.pending, self.armed, self.router.speech
@@ -273,10 +293,14 @@ class Session:
 
     def melody(self, now, stamp, pattern, *, lens=False):
         """Propose one closed command at the end of the tune's final pause."""
-        command = self.whistle_meaning(pattern)
+        return self.operation(
+            now, stamp, self.whistle_meaning(pattern), "whistle", lens=lens
+        )
+
+    def operation(self, now, stamp, command, source, *, lens=False):
         if (
             command not in COMMANDS
-            or command in ("arm", "lens", "toggle", *INTERRUPTS)
+            or command in ("arm", "confirm", "lens", "toggle", *INTERRUPTS)
             or self.armed
             or self.router.speech
             or self.pending
@@ -284,7 +308,7 @@ class Session:
         ):
             return None
         if lens and command not in ("point", "focus"):
-            return Result("In the lens, whistle for Point or Focus.", "cancel")
+            return Result("In the lens, use Point or Focus.", "cancel")
         name, _, argument = command.partition("_")
         if name == "display":
             name = "focus"
@@ -299,7 +323,13 @@ class Session:
             intent["argument"] = argument
         if command == "display":
             intent["destination"] = output
-        return self.resolve(self.router.propose(intent, "whistle"))
+        if (
+            source == "whistle"
+            and not self.options.confirm_whistle
+            and "whistle" not in self.controls.confirm_sources
+        ):
+            source = None
+        return self.resolve(self.router.propose(intent, source))
 
     def arm(self, now, source):
         if source not in self.controls.triggers:
@@ -325,13 +355,27 @@ class Session:
     def final(self, now, serial, text, *, lens=False):
         if serial != self.serial or not self.router.speech:
             return None
-        intent = self.router.vocabulary.resolve(text)
+        window = self.target.window
+        vocab = self.router.vocabulary.for_app(window.application if window else "")
+        if vocab is not self.router.vocabulary:
+            self.application = window.application
+        intent = vocab.resolve(text)
         if lens and intent and intent not in ({"action": "focus"}, {"action": "point"}):
             self.cancel()
             return Result("Say “point here” or “focus here” inside the lens.", "cancel")
-        result = self.router.feed(Event(now, "final", text, serial))
+        result = self.router.feed(
+            Event(now, "final", text, serial), application=self.application
+        )
         if not intent:
-            return Result("Command not recognized. Try “point here”.", "cancel")
+            return Result("No active phrase matched. Check Commands → Voice.", "cancel")
+        self.response = vocab.responses.get(phrase_key(text), "")
+        if intent["action"] == "reply":
+            if not result:
+                self.cancel()
+                return Result("Listening timed out", "cancel")
+            response = self.response
+            self.cancel()
+            return Result(response, "reply", "reply", response)
         if intent["action"] in self.controls.disabled_actions:
             return Result("This command is disabled in the current profile.", "cancel")
         if intent.get("destination") and intent["destination"] not in self.outputs:
@@ -359,12 +403,13 @@ class Session:
         if action["action"] == "point" and not self.on_target(now):
             self.cancel()
             return Result("Cancelled. Your gaze moved away from the point.", "cancel")
-        if (
-            actuation.bound_action(action)
-            and actuation.current_window(point) != target.window
-        ):
-            self.cancel()
-            return Result("Cancelled. The target window changed.", "cancel")
+        if actuation.bound_action(action) or self.application:
+            current = actuation.current_window(point)
+            if current != target.window or (
+                self.application and current.application != self.application
+            ):
+                self.cancel()
+                return Result("Cancelled. The target window changed.", "cancel")
         self.router.track(now, self.labels[point.screen.name])
         result = self.router.feed(Event(now, "confirm"))
         if not result:
@@ -398,14 +443,21 @@ class Session:
                 if not pending:
                     self.router.request_confirmation(action)
                 return Result("Practice · " + description, "confirm", name)
+            response = self.response
             self.cancel()
             if confirmed:
                 description = "Confirmed · " + description
-            return Result(description, "preview", name)
+            return Result(description, "preview", name, response)
         if pending:
             if name == "type":
                 x11.type_text(target.window.xid, action["text"], check_only=True)
             return Result(description, "confirm", name)
+        if self.application and not confirmed:
+            current = actuation.current_window(target.point)
+            if current != target.window or current.application != self.application:
+                self.cancel()
+                return Result("Cancelled. The target window changed.", "cancel")
+        response = self.response
         self.cancel()
         actuation.execute(action, target.point, target.window, self.outputs, self.warp)
-        return Result(description, "done", name)
+        return Result(description, "done", name, response)

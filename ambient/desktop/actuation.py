@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..intent import application_key
 from . import x11
 
 
@@ -19,6 +20,7 @@ class Window:
     # Only identity and geometry decide if this is still the same target.
     position: tuple = field(compare=False)
     logical_rect: tuple = field(compare=False)
+    application: str = field(default="", compare=False)
 
     @property
     def criterion(self):
@@ -47,6 +49,23 @@ def descendants(node):
 
 def rectangle(node):
     return tuple(node["rect"][k] for k in ("x", "y", "width", "height"))
+
+
+def window_class(leaf):
+    info = leaf.get("window_properties")
+    return application_key(info.get("class")) if isinstance(info, dict) else ""
+
+
+def open_applications(excluded):
+    return sorted(
+        {
+            name
+            for node in descendants(i3("get_tree"))
+            if node.get("window")
+            and node["window"] not in excluded
+            and (name := window_class(node))
+        }
+    )
 
 
 def at_point(tree, point):
@@ -120,7 +139,12 @@ def at_point(tree, point):
         round(h / sy),
     )
     return Window(
-        leaf["id"], leaf["window"], (a, b, w, h), (round(x), round(y)), logical
+        leaf["id"],
+        leaf["window"],
+        (a, b, w, h),
+        (round(x), round(y)),
+        logical,
+        window_class(leaf),
     )
 
 

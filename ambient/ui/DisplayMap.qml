@@ -18,7 +18,6 @@ Rectangle {
     border.color: S.line
     clip: true
     Canvas {
-        id: texture
         anchors.fill: parent
         anchors.margins: 2
         onPaint: {
@@ -42,15 +41,14 @@ Rectangle {
         Glyph { name: "display"; width: 17; color: S.sub }
         Copy { text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
         Item { Layout.fillWidth: true }
-        Copy {
-            objectName: "cameraAttention"
+        Rectangle {
             visible: root.shell.camera
-            text: root.shell.prefs.changingHands ? "Updating hands…" : S.label(root.shell.prefs.attention)
-            color: S.sub; size: 13
+            width: 7; height: 7; radius: 4
+            color: root.live.ready ? S.accent : S.amber
         }
-        Rectangle { width: 7; height: 7; radius: 4; color: root.live.ready ? S.accent : root.shell.camera ? S.amber : S.dim }
         Copy {
-            text: root.shell.camera ? root.live.status : root.shell.busy ? "Starting camera" : "Tracking off"
+            visible: root.shell.camera
+            text: root.shell.prefs.changingHands ? "Updating hands…" : root.live.status
             size: 13; color: root.live.ready ? S.accent : S.sub
         }
     }
@@ -65,7 +63,6 @@ Rectangle {
             delegate: Item {
                 id: monitor
                 required property var modelData
-                required property int index
                 readonly property bool here: root.live.valid && root.live.screen === modelData.name
                 readonly property var check: root.shell.prefs.accuracy.find(a => a.name === modelData.name)
                 x: (modelData.x - root.originX) * root.ratio
@@ -80,7 +77,6 @@ Rectangle {
                     border.width: monitor.here ? 2 : 1
                     border.color: monitor.here ? (root.live.ready ? S.accent : S.amber) : "#687e83"
                     Canvas {
-                        id: wallpaper
                         anchors.fill: parent
                         anchors.margins: 5
                         onWidthChanged: requestPaint()

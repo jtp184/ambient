@@ -19,8 +19,9 @@ Item {
     readonly property string hint: {
         if (trial.feedback) return trial.feedback
         if (trial.outside) return second ? "Target outside view   ·   Z to step back" : "Target outside view   ·   Space to skip"
-        if (direct) return "G    Point at the marked square"
-        if (!enlarged) return "Z    Enlarge the marked square"
+        const goal = trial.switched ? "the new mint square" : "the mint square"
+        if (direct) return "G    Point at " + goal
+        if (!enlarged) return "Z    Enlarge " + goal
         return "G    Point       Z    " + (second ? "Step back" : "Zoom again")
     }
     clip: true
@@ -98,7 +99,7 @@ Item {
             Copy {
                 Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
                 color: root.ready ? S.accent : S.sub; size: 14
-                text: root.trial.feedback ? "Preview  ·  Pointer unchanged" :
+                text: root.trial.feedback ? "Pointer unchanged" :
                       (root.aiming || !root.live.valid ? root.live.status : "Look at this display") +
                       (root.enlarged ? "    ·    " + root.live.practiceSeconds + "s" : "")
             }

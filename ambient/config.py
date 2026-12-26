@@ -61,6 +61,7 @@ def merge(base, patch):
 
 def validate(data):
     options = data.copy()
+    options.pop("notes", None)  # Ignore retired alpha 1 preferences.
     outputs = options.pop("outputs", None)
     if "centers" not in options:
         # The desktop only needs logical names. Legacy yaw recordings can
@@ -119,6 +120,7 @@ class Config:
                         "controls",
                         "desktop",
                         "appearance",
+                        "hands",
                         "whistle",
                     ),
                 )
