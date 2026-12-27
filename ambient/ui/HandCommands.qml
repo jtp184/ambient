@@ -2,69 +2,128 @@ import QtQuick
 import QtQuick.Layouts
 import "Style.js" as S
 
-PageScroll {
+ColumnLayout {
     id: root
     required property var shell
     readonly property var prefs: shell.prefs
     readonly property var settings: prefs.hand
-    readonly property var instructions: ({
-        Open_Palm: "Spread all five fingers. Cancels immediately.",
-        Thumb_Up: "Make a fist and raise your thumb.",
-        Thumb_Down: "Make a fist with your thumb pointing down.",
-        Closed_Fist: "Curl all four fingers in and fold your thumb over them.",
-        Victory: "Make a V with your index and middle fingers.",
-        Pointing_Up: "Extend only your index finger.",
-        ILoveYou: "Extend your thumb, index finger and little finger."
-    })
+    readonly property string profile: prefs.profile
+    readonly property string latest: settings.latest
     readonly property bool available: prefs.models.hands === "ready"
     readonly property bool configured: available && prefs.gestures && prefs.level >= 3
-    Section {
-        OptionRow {
-            title: "Hand tracking"
-            detail: !root.available ? "Get the hand model in Setup to use gestures." :
-                "Hold a pose until it registers, then lower your hand to repeat. Desktop actions ask for confirmation."
-            ActionButton {
-                text: root.available ? "Test or add a pose" : "Set up hands"; small: true
-                objectName: "addPose"
-                onClicked: if (root.available) root.shell.calibrate(3); else root.shell.go("Setup")
-            }
-            Toggle {
-                visible: root.available
-                objectName: "handGestures"; Accessible.name: "Hand tracking"
-                checked: root.configured
-                enabled: !root.prefs.changingHands
-                onToggled: {
-                    if (checked && root.prefs.level < 3) desk.edit("level", 3)
-                    desk.edit("controls.gestures", checked)
-                }
+    readonly property bool compact: root.width < 680
+    property string selected: "Closed_Fist"
+    readonly property var pose: settings.poses.find(p => p.id === selected) || settings.poses[1]
+    onLatestChanged: if (latest) { selected = latest; library.reset() }
+    onProfileChanged: {
+        selected = "Closed_Fist"
+        if (library) library.reset()
+    }
+    spacing: 12
+    RowLayout {
+        Layout.fillWidth: true; spacing: 10
+        Toggle {
+            visible: root.available
+            objectName: "handGestures"; Accessible.name: "Hand tracking"
+            checked: root.configured
+            enabled: !root.prefs.changingHands
+            onToggled: {
+                if (checked && root.prefs.level < 3) desk.edit("level", 3)
+                desk.edit("controls.gestures", checked)
             }
         }
-        ScaleRow {
-            title: "Hold time"; key: "hands.hold_ms"
-            low: 300; high: 1500; step: 100; current: root.settings.hold
+        Copy {
+            Layout.fillWidth: true; strong: true; wrapMode: Text.Wrap
+            text: !root.available ? "Hand model needed for tracking" : root.configured ?
+                "Hand tracking on" : "Hand tracking off"
+        }
+        ActionButton {
+            text: "Test or add a pose"; glyph: "plus"; small: true; primary: true
+            objectName: "addPose"
+            onClicked: root.shell.calibrate(3)
         }
     }
-    Section {
-        heading: "Gesture actions"
-        description: "To confirm, lower your hand after the prompt, look back at the target and hold your confirmation pose."
-        Repeater {
-            model: root.settings.poses
-            OptionRow {
-                id: row
-                required property var modelData
-                title: modelData.name
-                detail: root.instructions[modelData.id] || "Custom pose"
-                ActionButton {
-                    visible: row.modelData.removable; glyph: "close"; quiet: true; small: true; help: "Remove gesture"
-                    onClicked: desk.hands.bind(row.modelData.id, "")
+    RowLayout {
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        spacing: root.compact ? 10 : 16
+        CommandLibrary {
+            id: library
+            entries: root.settings.poses
+            groups: root.settings.groups
+            gestures: true
+            selected: root.pose.id
+            onChoose: entry => { root.selected = entry.id; editor.contentY = 0 }
+        }
+        PageScroll {
+            id: editor
+            Layout.fillWidth: true; Layout.preferredWidth: 444; Layout.minimumWidth: 280
+            Layout.fillHeight: true; Layout.minimumHeight: 0
+            Section {
+                inset: root.compact ? 13 : 18; gap: 10
+                OptionRow {
+                    title: root.pose.name
+                    detail: root.pose.group + "  ·  " + (root.pose.custom ? "Custom" : "Built-in")
+                    Glyph { visible: root.pose.locked; width: 18; name: "lock"; color: S.dim }
                 }
-                Picker {
-                    objectName: "gesture-" + row.modelData.id
-                    Accessible.name: row.modelData.name
-                    enabled: row.modelData.id !== "Open_Palm"
-                    model: root.settings.actions.map(c => c.name)
-                    currentIndex: root.settings.actions.findIndex(c => c.id === row.modelData.action)
-                    onActivated: i => desk.hands.bind(row.modelData.id, root.settings.actions[i].id)
+                Copy {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; size: 13
+                    text: root.pose.locked ? "Spread all five fingers on either hand to cancel immediately." :
+                        !root.pose.custom ? "Curl all four fingers in and fold your thumb over them." :
+                        root.pose.group === "Both hands" ? "Hold both shapes at the same time, with each hand in view." :
+                        "Hold the finger positions you recorded."
+                }
+                Copy { text: "Action"; color: S.sub; size: 13 }
+                HandAction {
+                    objectName: "gesture-" + root.pose.id
+                    Accessible.name: root.pose.name + " action"
+                    enabled: !root.pose.locked
+                    Layout.fillWidth: true
+                    actions: root.settings.actions
+                    currentIndex: actions.findIndex(c => c.id === root.pose.action)
+                    onActivated: i => desk.hands.bind(root.pose.id, actions[i].id)
+                }
+                Copy {
+                    visible: root.pose.action === "confirm"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; size: 13
+                    text: "After the prompt, lower both hands, look at the target and hold this pose. Some actions require keyboard confirmation."
+                }
+                ActionButton {
+                    visible: root.pose.changed || root.pose.removable
+                    objectName: "resetPose"
+                    small: true; quiet: true; danger: root.pose.removable
+                    text: root.pose.removable ? "Remove gesture" : "Reset action"
+                    glyph: root.pose.removable ? "close" : "undo"
+                    onClicked: if (root.pose.removable) remove.open(); else desk.hands.bind(root.pose.id, "")
+                }
+                Prompt {
+                    id: remove
+                    heading: "Remove gesture?"
+                    Copy {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
+                        text: "This deletes the recorded pose and action for “" + root.pose.name + "” from this profile."
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Item { Layout.fillWidth: true }
+                        ActionButton { text: "Keep"; small: true; onClicked: remove.close() }
+                        ActionButton {
+                            objectName: "removePose"
+                            text: "Remove"; small: true; danger: true
+                            onClicked: { remove.close(); desk.hands.bind(root.pose.id, "") }
+                        }
+                    }
+                }
+            }
+            Section {
+                inset: root.compact ? 13 : 18; gap: 8
+                ScaleRow {
+                    title: "Hold time"; key: "hands.hold_ms"
+                    trackWidth: root.compact ? 88 : 170
+                    low: 300; high: 1500; step: 100; current: root.settings.hold
+                }
+                Copy {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; size: 13
+                    text: "Applies to all gestures except open palm. Lower both hands between gestures. Desktop actions ask for confirmation."
                 }
             }
         }

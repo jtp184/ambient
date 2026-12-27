@@ -2,6 +2,10 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
+## Alpha 0.3.0a3
+
+The detailed gaze pass now gives color and motion feedback at the target, with a manual pose fallback. The tour explains how to use it. A guided whistle check measures range and pauses before testing patterns. Voice and hands use searchable libraries. Voice supports custom hotkeys, app launches, snippets and automatic destination names. Hand capture supports side-specific and simultaneous poses.
+
 ## Alpha 0.3.0a2 · 2026-12-25
 
 Follow the [alpha test guide](alpha-testing.md) for installation, workflow checks and safe exits. This release responds to feedback on ultrawide layout, gaze jitter and screen edges, ring readability, first-use setup and command customization. It includes a replayable tour, a common Calibration page, per-phrase switches and spoken replies, recorded static hand poses, whistle confirmation and a movable dock.

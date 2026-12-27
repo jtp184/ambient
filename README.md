@@ -2,13 +2,13 @@
 
 Look at a window and say **“focus here.”** Or look at a small target, magnify it and put the pointer there with a shortcut. Ambient learns where you look across your displays using a regular webcam. Gaze selects a target. You decide when to act.
 
-**Alpha 0.3.0a2 · Linux, X11 and i3.** Start in Preview with a disposable window. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
+**Alpha 0.3.0a3 · Linux, X11 and i3.** Start in Preview with a disposable window. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
 
 ![A settled gaze point on the ultrawide center display, flanked by two portrait displays](docs/screenshots/tracking.png)
 
 *The Workspace in Preview with simulated gaze. Ambient draws the display layout without capturing your desktop.* [View all screenshots](docs/screenshots/README.md)
 
-**Calibration** is the place to try inputs. You can check keys, practice whistles and test English phrase recognition without a camera. In **Commands**, choose what each phrase, hand pose or whistle should do.
+**Calibration** is the place to try inputs. You can check keys, calibrate whistles and test English phrase recognition without a camera. In **Commands**, choose what each phrase, hand pose or whistle should do.
 
 ## Install on Linux
 
@@ -43,7 +43,7 @@ Keep that environment if you use its menu entry. `ambient launcher remove` remov
 ## First look
 
 1. Take the four-step tour on first launch. You can skip it or choose **Setup → Replay tour** later. Choose **Start camera**. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
-2. In **Calibration → Gaze**, choose **Begin calibration**. The default **Detailed pass** takes about 75 seconds per display. Look at the filled dot until the ring closes. Follow the gentle head movements or press **Space** to skip them. For close pairs, move just your eyes. **P** pauses, **Backspace** repeats a target and **Esc** exits. Turn Detailed off for a quick pass of about 16 seconds per display.
+2. In **Calibration → Gaze**, choose **Begin calibration**. Allow about 75 seconds per display. Look at the filled dot. Amber brackets mean adjust, a mint ring fills during a hold, and a red cross means tracking was lost. If a [head movement](docs/screenshots/head-turn.png) stays amber when you’re in position, press **Enter** or choose **Use this pose** and keep still until the ring closes. **Space** skips the remaining movements on this display. Follow nearby dots with just your eyes. **P** pauses, **Backspace** repeats a target and **Esc** exits.
 3. Inspect the five accuracy checks and the separate results for nearby dots. Save a useful calibration. In **Calibration → Gaze → Practice pointing**, compare direct pointing and the lens on 24 and 44 px squares. Try to hit both neighbors in each pair.
 4. Open **Calibration → Actions → Start practice**. Choose Point, look at a target and press **Enter** once the ring turns bold mint. Look back at the target and press Enter again to confirm, or **Esc** to cancel. Confirming here leaves your desktop unchanged.
 5. Select **Control** when the results look right. Read which actions take effect immediately. **Ctrl+Alt+R** returns to Preview. **Ctrl+Alt+P** or **Stop all** releases both inputs and returns to Preview.
@@ -80,13 +80,17 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 
 **Voice.** Get the English voice model in **Setup**. In **Calibration → Voice**, select a phrase, choose **Test phrase** and wait for **Speak now**. Say it once, then pause. Compare the transcript with the expected command. Testing sends no desktop actions.
 
-**Phrases and replies.** In **Commands → Voice**, search, edit or switch off any installed phrase. Add “take five”, choose **Pause media** and enter “Enjoy your break.” Or choose **Reply only** to respond without sending desktop input. Choose **Find apps** to [change phrases for a particular app](docs/configuration.md#personal-commands). Live speech follows the window you look at. To hear responses, turn on **Spoken replies**. Choose a system or neural voice in **Settings → Speech**. Both need eSpeak NG and either `paplay` or `aplay`. The [neural model](docs/configuration.md#spoken-replies) is an optional 23 MB download.
+**Phrases and replies.** In **Commands → Voice**, use **Ctrl+F**, filter by action or status, then select a phrase to edit it. Choose **Test voice** to try the selected phrase. Switch individual phrases or the filtered set on or off. Choose [**Nicknames**](docs/screenshots/nicknames.png) to see automatically detected displays and i3 workspaces. **Find apps** lets you [customize commands per application](docs/configuration.md#personal-commands).
+
+Try “take five” with **Pause media** and the reply “Enjoy your break.” Or use **Reply only**. Enable **Spoken replies** in **Settings → Speech**. Both the system voice and optional [23 MB neural voice](docs/configuration.md#spoken-replies) need eSpeak NG and either `paplay` or `aplay`.
+
+**Custom actions.** In the [voice editor](docs/screenshots/shortcuts.png), record or type a hotkey, choose an application, or save a shell or Python snippet. These actions always require explicit confirmation in Control. Scripts run as your user. Review any configuration you import.
 
 **Live speech.** In Control, choose **One command** in Workspace to use the mic once, or use the microphone button in the footer for continuous voice. With voice on, choose **Speak once** or press **Ctrl+Alt+Space**. Wait for **Speak now**, look at the target and say “point here” or “focus here”. Ambient uses your gaze at speech onset. Review confirmations and time limits in **Settings → Safety**. Typing and closing start locked and always need explicit confirmation.
 
-**Whistles.** Use **Calibration → Whistles** to [match an example and find your range](docs/whistles.md). In **Commands → Whistles**, try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
+**Whistles.** Choose **Calibration → Whistles → Start calibration**. [Measure your range and pauses](docs/whistles.md), match the highlighted patterns, then review and save. In **Commands → Whistles**, try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
 
-**Hands.** Get the hand model in Setup. Open **Calibration → Hands → Preview hands** and compare your fingers with the wireframe. Hold a pose, capture it and name it. **Commands → Hands** lets you assign built-in and custom poses. Lower your hand between gestures. Open palm always cancels. A held confirmation pose or whistle can approve ordinary actions. Typing and closing need the keyboard or an explicit button.
+**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off. Get the hand model in Setup, then choose **Preview hands**. Record a pose for either hand, a specific side or both hands together. Search and assign poses in **Commands → Hands**. Closed fist starts off. Open palm on either side cancels immediately. Lower both hands between gestures. [See the hand setup guide](docs/configuration.md#hand-gestures).
 
 | Keep working with the panel hidden | Follow a tune through its closing pause |
 | --- | --- |
@@ -94,7 +98,7 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 
 ## Local by design
 
-Opening Ambient leaves the camera, microphone and desktop control off. Downloads are explicit. Camera frames, microphone audio, dictated text and lens images are never saved by the app. Phrase text, configured replies and custom hand proportions are saved in your preferences. Fitted gaze maps and model files stay in separate local directories. [Configuration and profiles](docs/configuration.md) covers these paths, spoken shortcuts, i3 bindings and permission settings.
+Opening Ambient leaves the camera, microphone and desktop control off. Downloads are explicit. Camera frames, microphone audio, dictated text and lens images are never saved by the app. Phrases, replies, application arguments, snippets and custom hand proportions are saved in your preferences. Fitted gaze maps and model files stay in separate local directories. [Configuration and profiles](docs/configuration.md) covers these paths, spoken shortcuts, i3 bindings and permission settings.
 
 Use `ambient doctor` for a readable installation check or `ambient doctor --json` for scripts. Both leave devices closed. `ambient control status` reports the running session without images or transcripts. Window actions need i3 and `i3-msg`. Wayland desktop actions are unsupported.
 

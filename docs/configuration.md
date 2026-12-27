@@ -8,13 +8,13 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
 - **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. A thin amber ring means wait. A bolder mint ring means the gaze has settled.
 - **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Command speech always needs arming. Changing attention level or hand tracking returns to Preview. Switching between Watching and Attentive reuses the camera and keeps a continuous mic session. The Workspace indicator shows the active level, so a missing or unavailable hand model leaves it at Watching. Off stops both inputs.
-- **Safety** controls speech and whistle confirmation, timeouts and permissions. Set up hand gestures and live whistles in **Commands**. Set tones and replies in **Settings → Speech**. Typing and closing require both permission and explicit keyboard or button confirmation.
+- **Safety** controls speech and whistle confirmation, timeouts and permissions. Set up hand gestures and live whistles in **Commands**. Set tones and replies in **Settings → Speech**. Typing and closing require permission. These actions, hotkeys, app launches and snippets require explicit confirmation. A whistle or pose cannot approve them.
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
 ## Combining inputs
 
-After saving a usable calibration, choose **Calibration → Actions → Start practice**. The app checks the same target and deadline as Control, with the desktop unchanged. Try a keyboard proposal, a spoken command and a direct whistle shortcut. Assign **Confirm** to a whistle or pose in Commands. Wait for the prompt, look back, then whistle or lower your hand and hold your confirmation pose. An open palm cancels with hand tracking on. **End practice** or leaving this tab returns to Preview, cancels pending requests and closes a mic started here.
+After saving a usable calibration, choose **Calibration → Actions → Start practice**. The app checks the same target and deadline as Control, with the desktop unchanged. Try a keyboard proposal, a spoken command and a direct whistle shortcut. Assign **Confirm** to a whistle or pose in Commands. Wait for the prompt, look back, then whistle or lower both hands and hold your confirmation pose. An open palm cancels with hand tracking on. **End practice** or leaving this tab returns to Preview, cancels pending requests and closes a mic started here.
 
 **One command** in Workspace during Control or in Actions practice opens the mic for one request. It arms when the model and device are ready and releases the mic on completion, cancellation or timeout. For continuous input, select the microphone in the bottom bar. When both modes are available, choose **Whistles only** or **Voice + whistles**. The arrow switches modes. Click the active microphone to stop it and leave the camera on.
 
@@ -47,10 +47,10 @@ You can replay the welcome tour from **Setup**. Use the tabs under **Calibration
 
 | Tab | Try | Look for |
 | --- | --- | --- |
-| Gaze | Align the camera and follow the filled dot. Skip head movements with Space. | [Five checks](live-validation.md) grade each display. A detailed pass also compares movements and landings on close pairs. **Practice pointing** scores direct and lens-assisted hits. |
+| Gaze | Align the camera and follow the filled dot. If a movement stays amber, press Enter to use your pose. | [Five checks](live-validation.md) grade each display. Close pairs compare movements and landings. **Practice pointing** scores direct and lens-assisted hits. |
 | Voice | Get the English model. Choose a phrase, select **Test phrase**, wait for **Speak now** and say it once. | The meter shows the input level. Compare the transcript, matched action and reply. Try **Listen** to hear a reply. Increase **Pause after speaking** if you get cut off. |
-| Whistles | Pick a [reference shape](whistles.md) and start practice. | The line rises with pitch, time runs left to right and gaps mark silence. After a pause, compare the shape and action. |
-| Hands | Choose **Preview hands**, then raise one hand. | Compare your finger positions to the wireframe. Check the pose name and its current assignment. |
+| Whistles | Start [guided calibration](whistles.md). Hold a low note and a high one, whistle two groups of three, then match each shape. | The mic stops for review. Compare your proposed range and closing pause with your saved settings. |
+| Hands | Check the labeled examples, choose **Preview hands**, then raise one or both hands. | Both sets of fingertips follow your movements. Check the gesture name and action. |
 | Keyboard | Stop the inputs and press the displayed shortcut with the panel focused. | The local check highlights the matching command. Check global X11 conflicts in **Commands → Keyboard** with the camera running. |
 | Actions | Choose **Start practice** and aim at a target. | [Confirm or cancel](live-validation.md#practice-confirming) with your actual inputs. Even a confirmed command leaves the desktop unchanged. |
 
@@ -60,21 +60,20 @@ Voice and whistle tests stop other inputs and leave desktop control off. Voice w
 
 Get the hand model in **Setup**. **Calibration → Hands → Preview hands** enables Attentive tracking, pauses desktop commands and stops the mic. The camera stays on in Preview after the test. Use **Stop all** to release it. You can turn hand tracking off in **Commands → Hands**.
 
-1. In the wireframe preview, raise one hand and keep all fingers visible. For a custom pose, vary the finger shape. Rotating a hand or using the other hand can give the same match.
-2. Choose **Capture pose**. Hold still for seven consecutive frames. Retake if needed, name the pose, choose an action and save. The profile stores 55 normalized distances between hand landmarks. It stores no camera image.
-3. In **Commands → Hands**, choose an action or Off for each pose. Built-ins are thumbs up, thumbs down, index up, victory, closed fist, I love you and open palm. Open palm always cancels. Thumbs down defaults to Cancel. Thumbs up only confirms if assigned or enabled in older preferences.
-4. Practice with the camera running. Lower your hand between gestures. The default hold is 600 ms. Hand-triggered desktop actions require confirmation. After a prompt, lower your hand again, look at the target and hold a confirmation pose. Similar poses can be ambiguous. Choose distinct shapes and test each one.
+1. Compare your fingers with the [numbered fingertips](screenshots/hands.png). Choose **Auto** to capture one hand for use on either side or both hands together. Choose **Left hand** or **Right hand** for a side-specific pose. Choose **Both hands** to wait until both appear.
+2. Choose **Capture pose**. Hold the finger positions for seven consecutive frames. Keep your hands apart if the side is unclear. **Retake** if necessary, then name the pose, choose an action and save. The profile stores 55 distances per hand normalized to palm size. Moving the same shape to another location or rotating it usually gives the same match.
+3. In **Commands → Hands**, filter by hand, origin or status. Use **Ctrl+F** to search by name or action. Select a pose to change the action or turn it off. **Open palm** always cancels from either side. **Closed fist** starts off. Previous bindings for other built-in poses and `desktop.confirm_gesture` are ignored. You can record your own finger shapes.
+4. In **Calibration → Actions**, start practice. Lower both hands, then show a gesture for the hold time, 600 ms by default. For a pair, both hands must match together. If only one should trigger an action, keep the other out of view. After a prompt, lower both hands again, look back at the target and hold your confirmation pose.
 
 ```toml
 [hands]
 hold_ms = 600
 
 [hands.bindings]
-Thumb_Up = "confirm"
-Closed_Fist = "lens"
-Victory = "point"
-Pointing_Up = "scroll_up"
+Closed_Fist = "confirm"
 ```
+
+The capture editor writes `[hands.poses]` and `[hands.bindings]`. For a left-only or right-only pose it also writes `[hands.sides]`. A two-hand pose stores the left measurements followed by the right ones. Existing single-hand templates work on either side.
 
 ## Spoken replies
 
@@ -177,20 +176,38 @@ Use two to six hyphenated steps from `up`, `down` and `same`, including a pitch 
 
 ## Personal commands
 
-**Commands → Voice** lists installed and personal phrases together. Search for words or an action. Each switch affects just that phrase in the selected profile. For example, turning off “point here” leaves “move pointer here” alone. **Edit** changes the words, action or reply. Saving different words turns off the original phrase and gives the new one its previous switch setting. You can enable both at any time. **Display and workspace nicknames** creates variants such as “focus the big screen” and “workspace research”.
+**Commands → Voice** has a searchable library and a separate editor. Press **Ctrl+F** to search for words or actions. Filter by category, source or status. Select a row to edit the words, action or reply. Each switch affects one phrase in the current profile and application. To change the whole filtered list, check the match count before confirming the bulk change. Saving different words turns the original off and gives the replacement its previous switch setting. You can enable both later.
+
+**Nicknames** lists automatic display and workspace names. Depending on the layout, try “focus the left screen”, “move this to the main screen” or “workspace research” for an i3 workspace named `2: Research`. Ambient also uses screen order, orientation, distinctive monitor names and laptop panels. It skips ambiguous names and gives saved nicknames priority. **Refresh** checks the current destinations. Live voice refreshes the list when you arm a command.
 
 Choose **Reply only** to respond without sending desktop input. Enter up to 240 printable characters. Other actions can have a reply or use the standard feedback. All live speech uses the same arming and gaze workflow. **Calibration → Voice** tests recognition and replies without a camera.
 
-For different commands across applications, use **Find apps** in Commands → Voice. Pick an open i3 app from **Edit phrases for**, or press **+** and enter its window class. Turn a phrase off, edit its action or reply, or add one that only works here. The undo arrow restores an inherited phrase. Pick **All apps** to edit the defaults. You can simulate an app in **Calibration → Voice** with the same selector.
+For different commands across applications, use **Find apps** in Commands → Voice. Pick an open i3 app from the **All apps** menu, or press **+** and enter its window class. Turn a phrase off, edit its action or reply, or add one that only works here. The undo arrow restores an inherited phrase. Pick **All apps** to edit the defaults. You can simulate an app in **Calibration → Voice** with the same selector.
 
 Live commands choose the application automatically from the window under your gaze at speech onset. They use the X11 window class, so two windows with the same class share phrases. Look well inside a single window. When no class can be determined, the default phrases apply. The editor selection never directs live actions. The active profile still controls all permissions and confirmation rules. You can also make separate profiles such as Reading and Editor.
 
-The following example assumes a `center` output. Leave out the output nickname if you use different names.
+### Custom voice actions
+
+Under **System**, choose **Send hotkey** and select **Record**. Press the keys together or type a combination such as `Ctrl+Shift+S`, `Super+Return` or `Ctrl++`. For a desktop-reserved shortcut, type the key names instead. The target i3 window must be focused both when the command is proposed and when you confirm. Release your keys and mouse buttons before the shortcut is sent. X11 and desktop shortcut grabs still apply.
+
+**Launch application** can open an installed desktop entry through `gtk-launch` or `gio`. You can also type an executable followed by optional arguments. Quote paths that contain spaces. Ambient passes an argument list directly to the program. Shell expansion is available in a **Custom code** action.
+
+For **Run shell snippet** or **Run Python snippet**, enter up to 16,384 characters of trusted code. These run with your user permissions through `/bin/sh` or Ambient’s Python interpreter. Code and arguments are saved in plain text in your configuration. Avoid secrets and review any imported profile. The program runs independently after launch. Ambient reports dispatch and discards its output. Stopping the mic or leaving Control does not stop a launched process.
+
+**Calibration → Voice**, Preview and confirmation practice never run these actions. In Control, look back at your target and use the confirmation shortcut or button. This still applies if you turn off **Confirm spoken commands**. Only the saved effect runs. Speech selects a phrase and never supplies program arguments or code.
+
+### Example configuration
+
+The following example assumes a `center` output. Leave out the output nickname if you use different names. The launch and snippet examples assume Firefox and `notify-send` are installed.
 
 ```toml
 [vocabulary.phrases]
 "take five" = "pause"
 "hello there" = "reply"
+"save a copy" = ["hotkey", "Ctrl+Shift+S"]
+"open browser" = ["launch", "firefox --new-window"]
+"show reminder" = ["shell", "notify-send 'Take a break'"]
+"show the date" = ["python", "from datetime import date\nimport subprocess\nsubprocess.run(['notify-send', str(date.today())])"]
 
 [vocabulary.responses]
 "take five" = "Enjoy your break."
@@ -243,7 +260,7 @@ bindsym $mod+p exec --no-startup-id ambient control stop
 
 | What | Usual location |
 | --- | --- |
-| Preferences, configured app classes, phrases, replies and pose measurements | `~/.config/ambient/config.toml` |
+| Preferences, app classes, phrases, code, replies and pose measurements | `~/.config/ambient/config.toml` |
 | First-use tour completion | `~/.local/share/ambient/tour-complete` |
 | Fitted gaze maps and numeric accuracy | `~/.local/share/ambient/calibration/` |
 | Downloaded models | `~/.cache/ambient/models/` |

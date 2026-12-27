@@ -240,7 +240,7 @@ ColumnLayout {
             gap: 18
             OptionRow {
                 title: "Confirm spoken commands"
-                detail: "Ask before acting on hotkey speech. Your other confirmation rules still apply."
+                detail: "Ask before acting on voice commands started by a shortcut. Sensitive actions always ask."
                 Toggle {
                     objectName: "speechConfirm"; Accessible.name: "Confirm spoken commands"
                     checked: root.opts.confirm_speech
@@ -271,7 +271,7 @@ ColumnLayout {
         }
         Section {
             heading: "Sensitive actions"
-            description: "These permissions start off. Both actions require a fresh look at the original window and explicit confirmation."
+            description: "Typing and closing windows start off. Both require a fresh look at the original window and explicit confirmation."
             OptionRow {
                 title: "Allow closing windows"
                 detail: "A confirmed close can discard unsaved work."
@@ -289,6 +289,11 @@ ColumnLayout {
                     checked: root.opts.allow_typing
                     onToggled: desk.edit("desktop.allow_typing", checked)
                 }
+            }
+            OptionRow {
+                title: "Custom voice actions"
+                detail: "Hotkeys, app launches and saved scripts always ask for confirmation. Whistles and gestures can’t approve them. Scripts run as your user."
+                ActionButton { small: true; text: "Manage"; onClicked: root.shell.commandsPage(1) }
             }
         }
     }

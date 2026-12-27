@@ -64,7 +64,7 @@ class Devices:
     def testing(self):
         return self.mic_mode in ("practice", "voice-test")
 
-    def start_mic(self, settings, mode="voice", deadline=0):
+    def start_mic(self, settings, mode="voice", deadline=0, *, calibration=None):
         if "mic" in self.active:
             raise ValueError("Turn off the microphone before switching inputs.")
         once = mode == "once"
@@ -79,7 +79,8 @@ class Devices:
             settings.desktop.whistle and "whistle" in settings.controls.triggers
         ):
             raise ValueError("Enable whistles in Commands first.")
-        self.start("mic", workers.mic, self.root, settings, mode, deadline)
+        extra = (calibration,) if calibration is not None else ()
+        self.start("mic", workers.mic, self.root, settings, mode, deadline, *extra)
         self.mic_mode = mode
         self.mic_once = once
 

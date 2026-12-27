@@ -6,12 +6,13 @@ from collections import deque
 from dataclasses import asdict
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
-from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtGui import QCursor, QGuiApplication, QKeySequence
 
 from ..diagnostics import desktop_session, i3_available, version
-from ..intent import application_key, normalize, phrase_key
+from ..effects import EFFECTS, SENSITIVE, key_symbols
+from ..intent import Vocabulary, application_key, normalize, phrase_key
 from ..settings import CHOICES
-from . import actuation, displays, workers
+from . import actuation, destinations, displays, launcher, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
 from .hands import HandControls
@@ -73,6 +74,7 @@ class Bridge(QObject):
         self.rehearsal_mic = False
         self.phrase_app = ""
         self.found_apps = []
+        self.workspaces = self.read_workspaces()
         self.voice_test = {}
         self.voice_until = 0
         self.report = {}
@@ -92,6 +94,7 @@ class Bridge(QObject):
         app = QGuiApplication.instance()
         app.screenAdded.connect(self.screen_added)
         app.screenRemoved.connect(self.layout_changed)
+        app.primaryScreenChanged.connect(self.refreshDestinations)
         for display in app.screens():
             display.geometryChanged.connect(self.layout_changed)
 
@@ -108,7 +111,68 @@ class Bridge(QObject):
         return self._playback
 
     def new_session(self):
-        return Session(self.prefs, QCursor.setPos, self.own_windows)
+        session = Session(self.prefs, QCursor.setPos, self.own_windows)
+        self.install_destinations(session)
+        return session
+
+    def read_workspaces(self):
+        if self.i3:
+            try:
+                workspaces = actuation.i3("get_workspaces")
+                if isinstance(workspaces, list):
+                    return destinations.workspace_rows(workspaces)
+            except ERRORS:
+                pass
+        return destinations.workspace_rows([])
+
+    def display_aliases(self, session):
+        primary = QGuiApplication.primaryScreen()
+        return destinations.display_aliases(
+            self.screens,
+            session.outputs,
+            primary.name() if primary else "",
+            {
+                s.name(): (s.manufacturer(), s.model())
+                for s in QGuiApplication.screens()
+            },
+        )
+
+    def install_destinations(self, session):
+        self.display_names = self.display_aliases(session)
+        detected = destinations.detected_commands(self.display_names, self.workspaces)
+        router = session.router
+        router.vocabulary = Vocabulary(
+            router.centers, router.vocabulary.tables, detected=detected
+        )
+
+    @Slot()
+    def refreshDestinations(self):
+        was_available = self.i3
+        if self.x11 and not self.i3:
+            self.i3 = i3_available()
+        rows = self.read_workspaces()
+        if (
+            was_available != self.i3
+            or rows != self.workspaces
+            or self.display_names != self.display_aliases(self.session)
+        ):
+            self.workspaces = rows
+            self.install_destinations(self.session)
+            self.stateChanged.emit()
+
+    @Slot(result="QVariantList")
+    def installedApps(self):
+        return launcher.installed_apps()
+
+    @Slot(int, int, result=str)
+    def describeHotkey(self, key, modifiers):
+        chord = QKeySequence(key | modifiers).toString(QKeySequence.PortableText)
+        try:
+            key_symbols(chord)
+        except ValueError:
+            self.show(Result("Enter the X11 key names for this shortcut.", "error"))
+            return ""
+        return chord
 
     @property
     def can_request(self):
@@ -172,6 +236,8 @@ class Bridge(QObject):
                     )
                 )
             self.devices.scan()
+            self.workspaces = self.read_workspaces()
+            self.install_destinations(self.session)
             self.stateChanged.emit()
         except ERRORS as exc:
             self.error(exc)
@@ -238,7 +304,7 @@ class Bridge(QObject):
         explicit = (
             prefs.config.base if profile == "base" else prefs.config.profiles[profile]
         )
-        vocab = prefs.router.vocabulary
+        vocab = self.session.router.vocabulary
         editable = explicit.get("vocabulary", {})
         if self.phrase_app:
             editable = editable.get("applications", {}).get(self.phrase_app, {})
@@ -276,8 +342,18 @@ class Bridge(QObject):
             "phraseApp": self.phrase_app,
             "phraseApps": sorted(apps),
             "phrases": vocab.for_app(self.phrase_app).entries(editable),
-            "voiceTargets": list(prefs.router.vocabulary.targets),
-            "vocabulary": prefs.router.vocabulary.tables,
+            "voiceTargets": list(
+                dict.fromkeys(
+                    [
+                        *vocab.targets,
+                        *EFFECTS,
+                        *("workspace " + row["id"] for row in self.workspaces),
+                    ]
+                )
+            ),
+            "vocabulary": vocab.tables,
+            "displayNames": self.display_names,
+            "workspaces": self.workspaces,
             "explicit": editable,
             "shortcuts": shortcuts,
             "conflicts": self.keys.failed if self.keys else [],
@@ -302,6 +378,11 @@ class Bridge(QObject):
             or "whistle" in settings.controls.confirm_sources,
             "voiceConfirm": "hotkey"
             in self.session.router.settings.controls.confirm_sources,
+            "customEffects": any(
+                scope.enabled.get(key, True) and key in scope.commands
+                for scope in (vocab, *vocab.applications.values())
+                for key in scope.effects
+            ),
             "mirror": self.mirror,
             "linux": self.x11,
             "i3Running": self.i3,
@@ -337,6 +418,9 @@ class Bridge(QObject):
             "x": u,
             "y": v,
             "progress": g.progress,
+            "status": g.status,
+            "poseProgress": g.pose_progress,
+            "manual": g.manual,
             "number": len(g.samples) + 1,
             "total": len(g.steps),
             "phase": g.phase,
@@ -403,7 +487,7 @@ class Bridge(QObject):
             if session.armed
             else 0,
             "confirm": bool(pending),
-            "sensitive": bool(pending and pending[1]["action"] in ("type", "close")),
+            "sensitive": bool(pending and pending[1]["action"] in SENSITIVE),
             "onTarget": session.on_target(now_ms()),
             "prompt": prompt,
             "canGesture": self.devices.hands and session.gesture_allowed,
@@ -490,7 +574,7 @@ class Bridge(QObject):
         if (
             action != "confirm"
             or not pending
-            or pending[1]["action"] not in ("type", "scroll")
+            or pending[1]["action"] not in ("type", "scroll", "hotkey")
         ):
             self.action(action)
             return
@@ -589,14 +673,13 @@ class Bridge(QObject):
 
     def setup(self, mode):
         self.prepare_guide()
-        self.calibration_mode = mode
+        self.calibration_mode = "detailed" if mode == "calibrate" else mode
         self.tracker = self.proposal = None
         self.report.clear()
         self.guide = Guide(
             self.screens,
             now_ms(),
             previous=self.model if mode in ("recenter", "check") else None,
-            detailed=mode == "detailed",
             check_only=mode == "check",
         )
         self.guideChanged.emit()
@@ -742,6 +825,7 @@ class Bridge(QObject):
                 self.playback.arm_after = True
                 self.show(Result("Getting ready…"))
             return
+        self.refreshDestinations()
         self.whistle_after = now_ms()
         arm = self.session.arm(self.whistle_after, source)
         self.whistles.hint = {}
@@ -788,10 +872,7 @@ class Bridge(QObject):
                 self.show(Result("Cancelled by whistle", "cancel"))
             return
         if meaning == "confirm":
-            if session.pending and session.pending[1]["action"] not in (
-                "type",
-                "close",
-            ):
+            if session.pending and session.pending[1]["action"] not in SENSITIVE:
                 proposed = (
                     session.pending[0] - session.router.settings.timing.confirm_ms
                 )
@@ -890,11 +971,12 @@ class Bridge(QObject):
             self.voice_test = {"prompt": "Listening… Pause to finish."}
         elif kind == "final":
             text = data[2]
-            vocab = self.prefs.router.vocabulary.for_app(self.phrase_app)
+            vocab = self.session.router.vocabulary.for_app(self.phrase_app)
             entry = next(
                 (e for e in vocab.entries() if e["phrase"] == phrase_key(text)), None
             )
             if entry and vocab.resolve(text):
+                entry.pop("value", None)
                 self.voice_test = dict(entry, heard=text)
             else:
                 self.voice_test = {
@@ -967,11 +1049,11 @@ class Bridge(QObject):
         elif kind == "installed":
             self.show(Result(f"{data[0].capitalize()} model ready"))
         elif kind == "whistle_test":
-            if self.devices.testing:
+            if self.devices.mic_mode == "practice":
                 self.whistles.update(data[0])
             return
         elif kind == "whistle_end":
-            if self.devices.testing:
+            if self.devices.mic_mode == "practice":
                 self.finish_test()
             return
         elif kind == "microphone":
@@ -1045,6 +1127,8 @@ class Bridge(QObject):
                 self.test_event("timeout", ())
             if self.tracker:
                 self.tracker.expire(now)
+            if self.guide and self.guide.expire(now):
+                self.guideChanged.emit()
             if self.aim and now >= self.aim_until:
                 self.aim = ""
                 self.show(
@@ -1199,6 +1283,8 @@ class Bridge(QObject):
                 self.guide.back(now_ms())
             elif action == "skip" and not self.guide.paused:
                 self.guide.skip_poses(now_ms())
+            elif action == "confirm-pose":
+                self.guide.confirm_pose(now_ms())
             else:
                 return
             self.guideChanged.emit()
@@ -1506,6 +1592,7 @@ class Bridge(QObject):
                 "controls.falling",
             ):
                 self.devices.stop("mic")
+                self.whistles.clear()
             self.session = self.new_session()
             if hand_change:
                 self.devices.update_hands(self.prefs.router)
@@ -1572,8 +1659,9 @@ class Bridge(QObject):
         return normalize(words)
 
     @Slot(str, str, str, str, result=bool)
-    def phrase(self, name, target, response, original):
-        vocab = self.prefs.router.vocabulary.for_app(self.phrase_app)
+    @Slot(str, str, str, str, str, result=bool)
+    def phrase(self, name, target, response, original, value=""):
+        vocab = self.session.router.vocabulary.for_app(self.phrase_app)
         key = normalize(name)
         if original and original not in vocab.commands:
             self.show(Result("Reopen the phrase before editing it.", "error"))
@@ -1588,7 +1676,9 @@ class Bridge(QObject):
         quoted = json.dumps(key, ensure_ascii=False)
         group = "phrases" if creating else "actions"
         edits = {
-            f"{self.phrase_path}.{group}.{quoted}": target,
+            f"{self.phrase_path}.{group}.{quoted}": [target, value]
+            if target in EFFECTS
+            else target,
             f"{self.phrase_path}.responses.{quoted}": response.strip(),
         }
         if creating and original:
@@ -1603,13 +1693,19 @@ class Bridge(QObject):
 
     @Slot(str, bool)
     def enablePhrase(self, name, enabled):
-        if name in self.prefs.router.vocabulary.for_app(self.phrase_app).commands:
-            self.save_commands(
-                {
-                    f"{self.phrase_path}.enabled."
-                    + json.dumps(name, ensure_ascii=False): enabled
-                }
-            )
+        self.enablePhrases([name], enabled)
+
+    @Slot("QStringList", bool)
+    def enablePhrases(self, names, enabled):
+        vocab = self.session.router.vocabulary.for_app(self.phrase_app)
+        edits = {
+            f"{self.phrase_path}.enabled."
+            + json.dumps(name, ensure_ascii=False): enabled
+            for name in names
+            if name in vocab.commands and vocab.enabled.get(name, True) != enabled
+        }
+        if edits:
+            self.save_commands(edits)
 
     def phrase_overrides(self, name):
         explicit = self.state["explicit"]
@@ -1640,9 +1736,10 @@ class Bridge(QObject):
                 removals.extend(self.phrase_overrides(name))
             return self.save_commands({}, removals)
         if group == "workspaces":
-            if target not in map(str, range(1, 11)):
+            if target not in (row["id"] for row in self.workspaces):
                 return False
-            target = int(target)
+            if target.isdecimal():
+                target = int(target)
         return self.save_commands({key: target})
 
     def save_commands(self, edits, removals=()):

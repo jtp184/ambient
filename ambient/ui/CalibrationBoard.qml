@@ -13,6 +13,13 @@ Item {
     Shortcut { sequence: "P"; autoRepeat: false; onActivated: desk.action("pause-guide") }
     Shortcut { sequence: "Space"; enabled: root.posing && !root.paused; autoRepeat: false; onActivated: desk.action("skip") }
 
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.posing && !root.paused && root.guide.status === "adjust"
+        autoRepeat: false
+        onActivated: desk.action("confirm-pose")
+    }
+
     // The two dot centers stay fixed as the filled one changes sides.
     Rectangle {
         objectName: "calibrationNeighbor"
@@ -26,33 +33,15 @@ Item {
             border.color: S.dim; border.width: 1.5; color: "transparent"
         }
     }
-    Item {
+    CalibrationReticle {
         id: dot
         objectName: "calibrationDot"
         visible: !root.paused
         width: root.paired ? 42 : 82
-        height: width
         x: (root.guide.x || 0) * root.width - width / 2
         y: (root.guide.y || 0) * root.height - height / 2
-        Rectangle { anchors.fill: parent; radius: width / 2; color: "#132b29" }
-        Rectangle { width: parent.width * 0.6; height: width; radius: width / 2; anchors.centerIn: parent; color: "#265046" }
-        Rectangle { anchors.centerIn: parent; width: root.paired ? 12 : 18; height: width; radius: width / 2; color: S.accent }
-        Rectangle { anchors.centerIn: parent; width: root.paired ? 4 : 6; height: width; radius: width / 2; color: S.ink }
-        Canvas {
-            anchors.fill: parent
-            property real progress: root.guide.progress || 0
-            onProgressChanged: requestPaint()
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                ctx.lineWidth = root.paired ? 2.5 : 3.25
-                ctx.lineCap = "round"
-                ctx.strokeStyle = S.accent
-                ctx.beginPath()
-                ctx.arc(width / 2, height / 2, width * 0.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress)
-                ctx.stroke()
-            }
-        }
+        status: root.guide.status || "aim"
+        progress: status === "adjust" ? root.guide.poseProgress || 0 : holding ? root.guide.progress || 0 : 0
     }
 
     // Keep instructions close to the fixation instead of pulling the eyes
@@ -72,15 +61,29 @@ Item {
         spacing: 14
         Copy {
             Layout.alignment: Qt.AlignHCenter
-            text: root.guide.hint === root.guide.instruction ? "Keep your eyes on the dot" : root.guide.hint || ""
-            color: root.guide.progress ? S.accent : S.sub; size: 16
+            objectName: "poseHint"
+            text: root.guide.status === "aim" && root.guide.hint === root.guide.instruction ?
+                  "Look at the center of the dot" : root.guide.hint || ""
+            color: dot.tint; size: 16
         }
-        ActionButton {
-            objectName: "skipPoses"
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            small: true; text: "Skip head movements   Space"
-            help: "Skip the remaining movements on this display"
-            onClicked: desk.action("skip")
+            spacing: 12
+            ActionButton {
+                objectName: "confirmPose"
+                // Keep Skip in one place as the head crosses the threshold.
+                enabled: root.guide.status === "adjust"
+                Layout.preferredWidth: 180
+                small: true; glyph: "check"; text: root.guide.manual ? "Using this pose" : "Use this pose   Enter"
+                help: "Accept this head position and measure a fresh, steady hold"
+                onClicked: desk.action("confirm-pose")
+            }
+            ActionButton {
+                objectName: "skipPoses"
+                small: true; text: "Skip head movements   Space"
+                help: "Skip the remaining movements on this display"
+                onClicked: desk.action("skip")
+            }
         }
     }
     ColumnLayout {
@@ -99,7 +102,7 @@ Item {
         Copy {
             visible: !root.posing
             Layout.alignment: Qt.AlignHCenter; size: 17; strong: true
-            text: root.guide.hint || ""
+            text: root.guide.hint || ""; color: dot.tint
         }
         Copy {
             Layout.alignment: Qt.AlignHCenter; color: S.sub

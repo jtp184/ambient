@@ -5,6 +5,7 @@ ColumnLayout {
     id: root
     required property var shell
     spacing: 16
+    function choosePhrase(phrase) { if (phrase) voice.selected = phrase }
     function tryWhistle(pattern, range) { whistles.choose(pattern, range) }
     Tabs {
         prefix: "calibrate"
@@ -16,7 +17,7 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         currentIndex: root.shell.calibrationIndex
         GazeCalibration { shell: root.shell }
-        VoiceCalibration { shell: root.shell }
+        VoiceCalibration { id: voice; shell: root.shell }
         WhistlePractice { id: whistles; shell: root.shell }
         HandCalibration { shell: root.shell }
         KeyCheck { shell: root.shell }

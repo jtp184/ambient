@@ -11,11 +11,12 @@ OptionRow {
     required property real current
     required property string key
     property string suffix: " ms"
+    property int trackWidth: 188
     Slider {
         id: control
         objectName: root.key
         Accessible.name: root.title
-        Layout.preferredWidth: 188
+        Layout.preferredWidth: root.trackWidth
         from: root.low; to: root.high
         stepSize: root.step; value: root.current
         snapMode: Slider.SnapAlways

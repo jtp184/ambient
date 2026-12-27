@@ -256,34 +256,47 @@ def stream_camera(
             result = recognizer.recognize(
                 mp.Image(image_format=mp.ImageFormat.SRGB, data=hand_rgb)
             )
-            pipe.send(("hand", ms, *hand_sample(result, shape[1] / shape[0])))
+            pipe.send(("hand", ms, hand_sample(result, shape[1] / shape[0])))
 
 
 def hand_sample(result, aspect):
-    from ..gestures import signature
+    from itertools import zip_longest
 
-    label = hand_label(result.gestures)
-    if len(result.hand_landmarks) != 1:
-        if result.hand_landmarks and label != "Open_Palm":
-            label = "Unknown"
-        return label, [], []
-    # Only an absent hand can count toward a release.
-    if label == "None":
+    from ..gestures import POSES, Hand, signature
+
+    # Keep the model's subject-relative handedness. Only the wire is mirrored.
+    hands = []
+    for gestures, sides, points, world in zip_longest(
+        result.gestures,
+        result.handedness,
+        result.hand_landmarks,
+        result.hand_world_landmarks,
+        fillvalue=(),
+    ):
+        side = ""
+        if (
+            sides
+            and sides[0].score >= 0.70
+            and sides[0].category_name in ("Left", "Right")
+        ):
+            side = sides[0].category_name.lower()
+        wire = [[(1 - p.x) * aspect, p.y] for p in points]
+        if len(wire) != 21 or not all(
+            math.isfinite(v) for point in wire for v in point
+        ):
+            wire = []
         label = "Unknown"
-    wire = [[(1 - p.x) * aspect, p.y] for p in result.hand_landmarks[0]]
-    shape = signature([(p.x, p.y, p.z) for p in result.hand_world_landmarks[0]])
-    return label, wire, shape
-
-
-def hand_label(gestures):
-    if not gestures:
-        return "None"
-    if any(g and g[0].category_name == "Open_Palm" for g in gestures):
-        return "Open_Palm"
-    if len(gestures) != 1 or not gestures[0]:
-        return "Unknown"
-    top = gestures[0][0]
-    return top.category_name if top.score >= 0.70 else "Unknown"
+        if gestures:
+            top = gestures[0]
+            if top.category_name == "Open_Palm" or (
+                wire and top.category_name in POSES and top.score >= 0.70
+            ):
+                label = top.category_name
+        shape = signature([(p.x, p.y, p.z) for p in world]) if wire else []
+        hands.append(Hand(side, label, wire, shape))
+    if len(hands) == 2 and hands[0].side == hands[1].side:
+        hands[0].side = hands[1].side = ""
+    return hands
 
 
 def microphones(pipe):
@@ -294,7 +307,7 @@ def microphones(pipe):
     )
 
 
-def mic(pipe, root, settings, mode, deadline=0):
+def mic(pipe, root, settings, mode, deadline=0, calibration=None):
     from .speech import SpeechInput, endpoint, recognizer
 
     if mode == "practice":
@@ -302,7 +315,12 @@ def mic(pipe, root, settings, mode, deadline=0):
 
         if not 0 < deadline - now_ms() <= TEST_MS:
             raise ValueError("Whistle practice timed out. Start again when ready.")
-        audio = Coach(settings.whistle)
+        if calibration is None:
+            audio = Coach(settings.whistle)
+        else:
+            from .whistle_calibration import CalibrationCoach
+
+            audio = CalibrationCoach(settings.whistle, calibration)
     elif mode in ("voice", "voice-test"):
         require_models(root, "voice")
         audio = SpeechInput(
@@ -420,6 +438,13 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                 for ms, frame in frames.timed(data, stamp, queued):
                     if result := audio.push(ms, frame):
                         pipe.send(result)
+                        if (
+                            deadline
+                            and result[1].get("calibration", {}).get("stage")
+                            == "review"
+                        ):
+                            pipe.send(("whistle_end",))
+                            return
                     if not deadline and audio.whistles:
                         progress = audio.progress()
                         if progress != previous:

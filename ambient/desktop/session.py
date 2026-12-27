@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import count
 
 from ..core import Event
+from ..effects import EFFECTS, SENSITIVE
 from ..gestures import HandFilter
 from ..intent import phrase_key
 from ..melody import COMMANDS, INTERRUPTS
@@ -110,7 +111,7 @@ class Session:
         self.options = self.router.settings.desktop
         self.controls = self.router.settings.controls
         self.hands = self.router.settings.hands
-        self.bindings = self.hands.actions(self.options.confirm_gesture)
+        self.bindings = self.hands.actions()
         self.hand = HandFilter(self.controls, hold_ms=self.hands.hold_ms)
         self.router.require_window = True
         # Hotkey and whistle activation stay explicit at every live level.
@@ -223,10 +224,10 @@ class Session:
             and self.router.level >= 3
             and self.controls.gestures
             and bool(self.pending)
-            and self.pending[1]["action"] not in ("type", "close")
+            and self.pending[1]["action"] not in SENSITIVE
         )
 
-    def hand_command(self, now, stamp, label):
+    def hand_command(self, now, stamp, label, side=""):
         if not self.controls.gestures or self.router.level < 3:
             return
         if not 0 <= now - stamp <= self.router.settings.gaze.stale_ms:
@@ -236,7 +237,7 @@ class Session:
             and stamp < self.pending[0] - self.router.settings.timing.confirm_ms
         ):
             return
-        edge = self.hand.observe(stamp, label)
+        edge = self.hand.observe(stamp, label, side)
         command = self.bindings.get(edge)
         if command == "confirm" and not self.gesture_allowed:
             return
@@ -439,7 +440,7 @@ class Session:
         if not self.enabled or self.rehearsing:
             # Rehearsal uses the real target, deadline and gesture checks. It
             # never sends an action or opens a prompt containing dictated text.
-            if self.rehearsing and not confirmed and name not in ("type", "close"):
+            if self.rehearsing and not confirmed and name not in SENSITIVE:
                 if not pending:
                     self.router.request_confirmation(action)
                 return Result("Practice · " + description, "confirm", name)
@@ -451,6 +452,8 @@ class Session:
         if pending:
             if name == "type":
                 x11.type_text(target.window.xid, action["text"], check_only=True)
+            if name == "hotkey":
+                x11.hotkey(target.window.xid, action["label"], check_only=True)
             return Result(description, "confirm", name)
         if self.application and not confirmed:
             current = actuation.current_window(target.point)
@@ -458,6 +461,13 @@ class Session:
                 self.cancel()
                 return Result("Cancelled. The target window changed.", "cancel")
         response = self.response
+        if name in EFFECTS:
+            vocab = self.router.vocabulary.for_app(self.application)
+            effect = vocab.effects.get(action["phrase"])
+            if not confirmed or not effect or effect.kind != name:
+                self.cancel()
+                return Result("Confirm the saved action first.", "cancel")
+            action = dict(action, effect=effect)
         self.cancel()
         actuation.execute(action, target.point, target.window, self.outputs, self.warp)
         return Result(description, "done", name, response)

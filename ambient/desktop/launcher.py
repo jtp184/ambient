@@ -65,3 +65,57 @@ def update(remove=False):
     finally:
         temp.unlink(missing_ok=True)
     return path
+
+
+def installed_apps():
+    """Offer desktop entries by ID. Never parse an Exec line as shell code."""
+    import configparser
+    import shlex
+    import shutil
+
+    gtk = shutil.which("gtk-launch")
+    if not gtk and not shutil.which("gio"):
+        return []
+    roots = [
+        Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"),
+        *map(
+            Path,
+            (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(
+                ":"
+            ),
+        ),
+    ]
+    seen = set()
+    choices = []
+    for root in roots:
+        directory = root / "applications"
+        if not directory.is_absolute():
+            continue
+        for path in directory.rglob("*.desktop"):
+            key = "-".join(path.relative_to(directory).parts)
+            if key in seen or not key.isprintable() or key.startswith("-"):
+                continue
+            seen.add(key)
+            try:
+                doc = configparser.ConfigParser(interpolation=None, strict=False)
+                if not path.is_file() or path.stat().st_size > 1024 * 1024:
+                    continue
+                doc.read(path, encoding="utf-8")
+                entry = doc["Desktop Entry"]
+                name = entry["Name"]
+                if (
+                    entry["Type"] != "Application"
+                    or not name.strip()
+                    or not name.isprintable()
+                    or entry.getboolean("Hidden", False)
+                    or entry.getboolean("NoDisplay", False)
+                    or not (
+                        entry.get("Exec") or entry.getboolean("DBusActivatable", False)
+                    )
+                ):
+                    continue
+            except (configparser.Error, ValueError, OSError, KeyError):
+                continue
+            args = ["gtk-launch", key] if gtk else ["gio", "launch", str(path)]
+            choices.append({"name": name, "value": shlex.join(args)})
+    return sorted(choices, key=lambda row: row["name"].casefold())

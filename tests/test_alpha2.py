@@ -12,7 +12,7 @@ from ambient.desktop import actuation, bridge, workers
 from ambient.desktop.playback import reply
 from ambient.desktop.preferences import Preferences
 from ambient.desktop.session import Session
-from ambient.gestures import HAND_ACTIONS, identify, signature
+from ambient.gestures import HAND_ACTIONS, Hand, identify, signature
 from tests.qt_helpers import click_control, fake_mic, item, mock_calibration, overlay
 from tests.test_desktop import POINT, SCREEN
 
@@ -239,11 +239,13 @@ def test_pose_template_and_hand_worker_classification():
     landmarks = [SimpleNamespace(x=x, y=y, z=z) for x, y, z in points]
     result = SimpleNamespace(
         gestures=[[SimpleNamespace(category_name="None", score=1)]],
+        handedness=[[SimpleNamespace(category_name="Left", score=1)]],
         hand_landmarks=[landmarks],
         hand_world_landmarks=[landmarks],
     )
-    label, wire, ratios = workers.hand_sample(result, 2)
-    assert label == "Unknown" and wire[0] == [2, 0] and ratios == shape
+    (hand,) = workers.hand_sample(result, 2)
+    assert hand.label == "Unknown" and hand.wire[0] == [2, 0] and hand.shape == shape
+    assert hand.side == "left"
 
 
 def test_custom_hand_record_hold_release_and_cancel(workspace, monkeypatch):
@@ -271,9 +273,16 @@ def test_custom_hand_record_hold_release_and_cancel(workspace, monkeypatch):
             "hand",
             (
                 clock.now,
-                label,
-                [[i / 22, i / 30] for i in range(21)],
-                shape if label == "Unknown" else [],
+                []
+                if label == "None"
+                else [
+                    Hand(
+                        "left",
+                        label,
+                        [[i / 22, i / 30] for i in range(21)],
+                        shape if label == "Unknown" else [],
+                    )
+                ],
             ),
         )
 
@@ -466,7 +475,7 @@ def test_whistle_and_hands_cannot_confirm_close(workspace, monkeypatch):
     d.edit("desktop.whistle", True)
     d.edit("controls.rising", "confirm")
     d.edit("level", 3)
-    d.edit("hands.bindings.Victory", "confirm")
+    d.edit("hands.bindings.Closed_Fist", "confirm")
     d.session.enabled = True
     d.devices.mic = "Test mic"
     d.devices.mic_mode = "voice"
@@ -477,12 +486,12 @@ def test_whistle_and_hands_cannot_confirm_close(workspace, monkeypatch):
     d.show(d.session.final(1000, serial, "close"))
     pending = d.session.pending
     assert pending
-    for label in ["None"] * 2 + ["Victory"] * 8:
+    for label in ["None"] * 2 + ["Closed_Fist"] * 8:
         clock.now += 100
         d.session.observe(
             clock.now, replace(POINT, screen=s, x=220, y=120, ms=clock.now)
         )
-        d.handle("hand", (clock.now, label))
+        d.handle("hand", (clock.now, [] if label == "None" else [Hand("right", label)]))
     d.handle("whistle", (clock.now, "rise", None))
     assert d.session.pending is pending
 

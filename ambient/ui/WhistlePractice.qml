@@ -15,7 +15,8 @@ PageScroll {
     readonly property bool mic: prefs.mic !== "off"
     readonly property bool recorded: !!trace.trace && !!trace.trace.length
     readonly property bool example: !testing && !recorded
-    property bool findRange: false
+    property bool single: false
+    property bool manual: false
     property string selected: bends ? "arch" : "up-down"
     onBendsChanged: selected = bends ? "arch" : "up-down"
     readonly property var examples: {
@@ -27,14 +28,12 @@ PageScroll {
     readonly property var result: {
         // Invalidate the reference when the user changes pitch range or timing.
         const options = settings
-        return example && visible && options ? coach.preview(selected) : trace
+        return single && example && visible && options ? coach.preview(selected) : trace
     }
     readonly property string heard: result.pattern || ""
     readonly property string tune: trace.lastTune || ""
     readonly property string guidance: {
         if (!example) {
-            if (findRange && testing)
-                return "Hold each note steady. Wait a second between notes."
             if (!heard) return result.tip || (bends ? "Sweep up and back, or down and back. Pause briefly to finish." :
                                                     "Try a smooth glide or 3–7 short, separate notes.")
             const key = settings.commands.find(c => settings.patterns[c.id] === heard)
@@ -59,16 +58,43 @@ PageScroll {
         contentY = Math.max(0, Math.min(item.y, contentHeight - height))
     }
     function choose(pattern, range) {
-        coach.clear()
+        coach.clearTest()
         if (pattern) selected = pattern
-        findRange = range
+        single = !!pattern && !range
         contentY = 0
+        manual = range
+        if (range) Qt.callLater(() => root.jump(tuning))
     }
     onVisibleChanged: {
         if (!visible && testing) coach.finish()
         if (visible) contentY = 0
     }
+    WhistleGuide {
+        shell: root.shell
+        visible: !root.single
+        testing: root.testing && !root.single
+    }
+    RowLayout {
+        visible: !root.testing
+        Layout.fillWidth: true
+        ActionButton {
+            objectName: "togglePatternTest"
+            text: root.single ? "Guided calibration" : "Test a pattern"; small: true; glyph: root.single ? "Calibration" : "voice"
+            onClicked: { root.coach.clearTest(); root.single = !root.single; root.contentY = 0 }
+        }
+        ActionButton {
+            text: root.manual ? "Hide settings" : "Pitch & timing"; small: true; quiet: true
+            objectName: "togglePitch"
+            onClicked: {
+                root.manual = !root.manual
+                if (root.manual) Qt.callLater(() => root.jump(tuning))
+            }
+        }
+        Item { Layout.fillWidth: true }
+        ActionButton { objectName: "practiceToLive"; text: "Whistle commands"; small: true; quiet: true; glyph: "right"; onClicked: root.shell.commandsPage(2) }
+    }
     Section {
+        visible: root.single
         id: practice
         gap: 12
         edge: root.testing ? S.accent : S.divider
@@ -78,15 +104,15 @@ PageScroll {
                 Layout.fillWidth: true; spacing: 5
                 Copy {
                     Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap; color: S.sub
-                    text: root.testing ? "Mic only. Speech, camera and actions are off. Esc stops practice." :
-                        (root.shell.activeCapture ? "Practice stops the camera, voice and Control. " : "") +
+                    text: root.testing ? "Mic only. Esc stops the test." :
+                        (root.shell.activeCapture ? "The test stops the camera, voice and Control. " : "") +
                         "Match the example with your mic for up to " + root.settings.seconds + " seconds. The line rises with pitch. Gaps are pauses."
                 }
             }
             ActionButton {
                 objectName: "whistleTest"
                 glyph: root.testing ? "stop" : "mic"
-                text: root.testing ? "Stop practice" : "Start practice"
+                text: root.testing ? "Stop test" : "Test pattern"
                 primary: !root.testing; danger: root.testing
                 enabled: !root.prefs.review
                 onClicked: if (root.testing) root.coach.finish(); else root.coach.start()
@@ -115,8 +141,8 @@ PageScroll {
                 objectName: "clearWhistle"
                 visible: root.recorded && !root.testing
                 small: true; quiet: true; text: "Clear"; glyph: "close"
-                help: "Clear practice results and return to examples"
-                onClicked: root.coach.clear()
+                help: "Clear results and return to examples"
+                onClicked: root.coach.clearTest()
             }
             Item { Layout.fillWidth: true }
             Copy {
@@ -150,29 +176,20 @@ PageScroll {
                 visible: !!root.tune; text: "Use last tune"; glyph: "plus"; small: true
                 onClicked: root.shell.assignTune(root.tune)
             }
-            ActionButton { objectName: "practiceToLive"; text: "Whistle commands"; small: true; quiet: true; onClicked: root.shell.commandsPage(2) }
-            ActionButton {
-                visible: review.visible
-                text: "Pitch & timing"; small: true; quiet: true
-                onClicked: root.jump(tuning)
-            }
         }
-    }
-    WhistleReview {
-        id: review
-        visible: root.testing || root.recorded || root.findRange
-        testing: root.testing
-        coach: root.coach; settings: root.settings
-        reference: root.selected; choices: root.examples
-        findRange: root.findRange
-        onSelectPattern: pattern => root.selected = pattern
-        onChooseRange: enabled => root.findRange = enabled
+        WhistleReview {
+            visible: root.testing || root.recorded
+            coach: root.coach; settings: root.settings
+            reference: root.selected; choices: root.examples
+            onSelectPattern: pattern => root.selected = pattern
+        }
     }
     Section {
         id: tuning
-        visible: !root.testing
+        visible: root.manual && !root.testing
         heading: "Pitch & timing"
-        description: "Choose a comfortable range. A wider range can also pick up more background sounds."
+        description: root.coach.draft.stage ? "Changing pitch or timing here discards the unfinished calibration." :
+            "Choose a comfortable range. A wider range can also pick up more background sounds."
         ScaleRow {
             title: "Lowest pitch"; suffix: " Hz"; key: "whistle.low_hz"
             low: 500; high: root.settings.high_hz - 500; step: 50; current: root.settings.low_hz
@@ -198,8 +215,8 @@ PageScroll {
         RowLayout {
             Layout.fillWidth: true
             ActionButton {
-                objectName: "findRange"; text: "Find my range"; small: true; glyph: "voice"
-                onClicked: { root.findRange = true; root.jump(practice) }
+                objectName: "findRange"; text: "Guided calibration"; small: true; glyph: "Calibration"
+                onClicked: { root.single = root.manual = false; root.contentY = 0 }
             }
             ActionButton { text: "Microphone settings"; small: true; quiet: true; onClicked: root.shell.settings(0) }
         }

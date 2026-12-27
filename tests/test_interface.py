@@ -340,6 +340,7 @@ def test_whistle_page_guards_navigation_cancel_and_uses_detected_tune(
     QTest.qWait(40)
     click_control(desk, "navCalibration")
     click_control(desk, "calibrateWhistles")
+    click_control(desk, "togglePatternTest")
     for control in ("calibrateVoice", "navWorkspace", "micDock", "stop", "Escape"):
         click_control(desk, "whistleTest")
         worker = desk.devices.active["mic"]
@@ -406,7 +407,7 @@ def test_tab_and_backtab_reveal_controls_and_edit_a_melody_at_minimum_size(works
     assert desk.prefs.router.settings.whistle.patterns == {"focus": "up-same-up"}
 
 
-def test_quiet_practice_keeps_voice_off_and_explicitly_applies_a_range(
+def test_quiet_pattern_test_scores_repeats_without_applying_a_range(
     workspace, monkeypatch
 ):
     from ambient.desktop.whistles import demonstrate
@@ -418,6 +419,7 @@ def test_quiet_practice_keeps_voice_off_and_explicitly_applies_a_range(
     QTest.qWait(60)
     click_control(desk, "navCalibration")
     click_control(desk, "calibrateWhistles")
+    click_control(desk, "togglePatternTest")
     click_control(desk, "whistleTest")
     desk.pump()
     worker = desk.devices.active["mic"]
@@ -428,15 +430,12 @@ def test_quiet_practice_keeps_voice_off_and_explicitly_applies_a_range(
     desk.handle("whistle_test", (trace,))
     QTest.qWait(40)
     assert item(desk.window, "repeatResult").property("text") == "2 of 3 matched"
-    click_control(desk, "tabFind my range")
+    click_control(desk, "whistleTest")
     assert desk.prefs.saved is None
-    click_control(desk, "applyWhistleRange")
     assert worker.closed and not desk.devices.mic
     assert not desk.prefs.router.settings.desktop.whistle
     assert desk.prefs.router.settings.controls.triggers == ("hotkey",)
-    assert desk.prefs.router.settings.whistle.low_hz == 500
-    assert desk.prefs.router.settings.whistle.high_hz == 3600
-    assert desk.prefs.config.select("base")[0].settings.whistle.low_hz == 1000
+    assert desk.prefs.router.settings.whistle.low_hz == 1000
 
 
 def test_arming_prompt_waits_for_the_current_worker_and_ignores_stale_retries(

@@ -1,19 +1,19 @@
 # Getting accurate gaze
 
-Allow about 75 seconds per display for the default **Detailed pass**, plus time for pauses, blinks and head movements. Turn it off for a quick pass of about 16 seconds per display. Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
+Allow about 75 seconds per display for calibration, plus time for pauses, blinks and head movements. Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
 
 ## Align once
 
 1. Start the camera and open **Calibration → Gaze**. In the mirror, look for two green eye markers and **Both eyes in view**. Turn toward the furthest corners of your workspace. Check that your eyes remain in view.
 2. Use **Center** for a typical widescreen webcam. Choose **Close** if the face is distant or **Wide** for more room to turn. These change the crop before detection. They cannot restore detail that the camera missed. If your eyes look blurred, improve the light or try a higher capture size in Settings.
-3. Choose **Begin calibration**. Look at the filled dot until its ring closes. Blink as needed. The ring starts over if tracking drops or your gaze drifts. Follow the arrows between displays. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** exits without replacing your saved calibration.
-4. For the detailed pass, look at 17 positions on each display. Each hold takes at least 900 ms after settling. At the center, [follow the instructions](screenshots/head-turn.png) to turn slightly left and right, raise and lower your chin, tilt toward each shoulder and return to your usual position. Keep your eyes on the same dot. Small movements are enough. **Space** skips the remaining movements on that display.
+3. Choose **Begin calibration**. Follow the filled dot and the arrows between displays. Amber brackets mean the target is settling or you need to adjust. A mint ring fills while Ambient measures a hold. A red cross means it lost the eye signal. Blink as needed. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** exits without replacing your saved calibration.
+4. Look at 17 positions on each display. Each hold takes at least 900 ms after settling. At the center, [follow the instructions](screenshots/head-turn.png) to turn, raise and lower your chin, tilt toward each shoulder and return to your usual position. Keep your eyes on the center. If the dot stays amber while you’re already in position, press **Enter** or click **Use this pose**. It accepts the head angle for this target and measures a fresh hold. **Space** skips the remaining head movements on this display.
 5. When [two dots appear](screenshots/close-pair.png), look at the filled one. When they swap, move just your eyes. The app repeats the pair if your head turns between holds. Each display has four training pairs, one in each direction.
 6. Finish **Checking accuracy** and **Checking close pairs**. These use five single targets and four new pairs per display. Inspect the [plot](screenshots/calibration.png). Longer lines mean larger errors. **Save calibration** applies the results to all displays. **Keep previous** leaves your stored map alone.
 
-The quick pass has nine positions, shorter holds and five checks per display. It skips head movements and close pairs. Neither pass changes how long your gaze must settle for everyday commands. Adjust that separately under **Settings → Tracking → Hold time**.
+The reticle reports whether Ambient can measure your pose and a steady gaze. The independent checks tell you how closely the finished map predicts the targets. Adjust everyday dwell time separately under **Settings → Tracking → Hold time**.
 
-Use **Check again** to repeat just the checks with your existing fit. Detailed maps include the fresh pair tests. Quick and older maps use the five single targets. The [comparison](screenshots/recheck.png) puts saved numbers below fresh ones and flags a drop in grade. **Save checks** updates the measurements without changing the fit. **Keep previous** discards the new results.
+Use **Check again** to repeat just the checks with your existing fit. New maps include the fresh pair tests. Older maps saved without pairs still use the five single targets. The [comparison](screenshots/recheck.png) puts saved numbers below fresh ones and flags a drop in grade. **Save checks** updates the measurements without changing the fit. **Keep previous** discards the new results.
 
 ## Interpret your result
 
@@ -91,7 +91,9 @@ The lens shows a frozen image. Leave it and start again if the content changes. 
 | Symptom | What to try |
 | --- | --- |
 | The marker consistently lands to one side | Choose **Recenter**. Look at each display center and repeat the checks for your map. Save if the offsets improve. |
-| Accuracy varies across a display | Run a **Detailed pass** from your usual seat. Keep looking at the center during head movements. Compare both the plot and the close pairs before saving. |
+| The left shoulder movement stays amber | Tilt your left ear gently toward your shoulder. Keep your face toward the display. Check the cue below the dot. If you’re already there, use Enter and hold still. |
+| The reticle turns red | Bring both eyes back into view. For frequent losses near a side screen, check the mirror while turning and try Wide framing. |
+| Accuracy varies across a display | Calibrate from your usual seat. Keep looking at the center during head movements. Compare both the plot and the close pairs before saving. |
 | Accuracy falls after returning to your seat | Use **Check again**. This measures the existing map without refitting it. Recenter for a small shift. Recalibrate after moving the camera. |
 | The marker shakes or trails | Increase smoothing for jitter, decrease it for lag. If the reported frame rate is low, improve lighting, lower capture size or turn off hand tracking. |
 | No camera or a busy camera | Run `ambient doctor`. Check camera permissions, close other camera apps and choose the video input in Devices. A disconnected pinned camera stays selected until changed. |

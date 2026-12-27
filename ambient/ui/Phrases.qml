@@ -2,150 +2,81 @@ import QtQuick
 import QtQuick.Layouts
 import "Style.js" as S
 
-Section {
+ColumnLayout {
     id: root
     required property var shell
     readonly property var prefs: shell.prefs
-    readonly property var targets: prefs.voiceTargets.filter(t => t !== "type")
     readonly property string profile: prefs.profile
-    property string editing: ""
-    signal reveal()
-    function reset() {
-        editing = ""
-        words.clear()
-        response.clear()
-        actionPicker.currentIndex = 0
-    }
     readonly property string application: prefs.phraseApp
-    onProfileChanged: { reset(); search.clear() }
-    onApplicationChanged: { reset(); search.clear() }
-    function edit(row) {
-        editing = row.phrase
-        words.text = editing
-        actionPicker.currentIndex = targets.indexOf(row.target)
-        response.text = row.response
-        reveal()
-        response.forceActiveFocus()
+    spacing: 12
+    onProfileChanged: reset()
+    onApplicationChanged: reset()
+    onVisibleChanged: if (visible) desk.refreshDestinations()
+    function reset() {
+        if (!editor || !library) return
+        editor.reset()
+        library.reset()
+        names.checked = false
+    }
+    function entry(p) {
+        const locked = prefs.disabled.includes(p.action) ||
+            (p.action === "close" && !prefs.options.allow_close) ||
+            (p.action === "type" && !prefs.options.allow_typing)
+        return Object.assign({}, p, {
+            id: p.phrase, name: S.label(p.phrase) + (p.phrase === "type" ? " …" : ""),
+            group: S.voiceGroup(p.target), locked: locked,
+            detail: S.voiceAction(p.target, prefs.workspaces) + (p.action === "hotkey" ? "  ·  " + p.value : "") +
+                    (locked ? "  ·  Locked" : p.detected ? "  ·  Detected" : p.custom ? "  ·  Custom" : "")
+        })
     }
     RowLayout {
-        Layout.fillWidth: true
+        Layout.fillWidth: true; spacing: 6
+        PhraseScope {
+            visible: !names.checked
+            prefs: root.prefs
+            Layout.minimumWidth: 1
+        }
         Copy {
-            Layout.fillWidth: true; strong: true; size: 17
-            text: root.editing ? "Edit phrase" : "Add a phrase"
+            visible: names.checked; Layout.fillWidth: true
+            text: "Displays and workspaces"; size: 18; strong: true
         }
         ActionButton {
-            objectName: "phraseReplies"
-            text: "Spoken replies"; glyph: "speaker"; small: true; quiet: true
-            help: "Adjust replies in Settings → Speech"
-            onClicked: root.shell.settings(5)
+            id: names; objectName: "showNicknames"
+            visible: !root.application
+            small: true; quiet: true; checkable: true; selected: checked
+            text: checked ? "Back to phrases" : "Nicknames"; glyph: checked ? "undo" : "display"
+            onClicked: if (checked) desk.refreshDestinations()
         }
         ActionButton {
             objectName: "testPhrase"
             text: "Test voice"; glyph: "mic"; small: true
-            onClicked: root.shell.calibrate(1)
+            onClicked: root.shell.tryVoice(editor.editing ||
+                (library.matches.length === 1 ? library.matches[0].phrase : ""))
         }
     }
-    PhraseScope { prefs: root.prefs }
-    RowLayout {
-        Layout.fillWidth: true; spacing: 12
-        Field {
-            id: words; objectName: "phraseWords"
-            Accessible.name: "Words to say"
-            Layout.fillWidth: true; maximumLength: 96
-            readOnly: root.editing === "type"
-            placeholderText: "What you’ll say, e.g. Take a break"
-        }
-        Glyph { name: "arrow"; width: 17 }
-        Picker {
-            id: actionPicker; objectName: "phraseAction"
-            Accessible.name: "Action"
-            implicitWidth: root.width < 680 ? 202 : 240
-            enabled: root.editing !== "type"
-            model: root.targets.map(S.voiceAction)
-            displayText: enabled ? currentText : "Type dictated text"
-        }
+    PageScroll {
+        visible: names.checked
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        Nicknames { prefs: root.prefs }
     }
     RowLayout {
-        Layout.fillWidth: true; spacing: 8
-        Field {
-            id: response; objectName: "phraseResponse"
-            Layout.fillWidth: true; maximumLength: 240
-            placeholderText: root.targets[actionPicker.currentIndex] === "reply" ? "What should Ambient say?" : "Optional reply, e.g. Enjoy your break."
-            Accessible.name: "Response"
-            onAccepted: if (save.enabled) save.clicked()
+        visible: !names.checked
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+        spacing: root.width < 680 ? 10 : 16
+        CommandLibrary {
+            id: library
+            entries: root.visible ? root.prefs.phrases.map(p => root.entry(p)) : []
+            groups: S.voiceGroups
+            selected: editor.editing
+            onChoose: entry => editor.edit(entry)
+            onToggleEntry: (key, on) => desk.enablePhrase(key, on)
+            onToggleMatches: (keys, on) => desk.enablePhrases(keys, on)
+            onRestore: key => { if (editor.editing === key) editor.reset(); desk.resetPhrase(key) }
         }
-        ActionButton {
-            visible: !!root.editing
-            text: "Cancel"; small: true; quiet: true
-            onClicked: root.reset()
-        }
-        ActionButton {
-            id: save; objectName: "savePhrase"
-            small: true; primary: true; text: root.editing ? "Save" : "Add"
-            enabled: !!words.text.trim() && (root.targets[actionPicker.currentIndex] !== "reply" || !!response.text.trim())
-            onClicked: {
-                const target = root.editing === "type" ? "type" : root.targets[actionPicker.currentIndex]
-                if (desk.phrase(words.text, target, response.text, root.editing)) {
-                    search.text = desk.phraseKey(words.text)
-                    root.reset()
-                }
-            }
+        PhraseEditor {
+            id: editor
+            shell: root.shell
+            onSaved: key => library.reset(key)
         }
     }
-    Copy {
-        visible: !!root.editing && !!words.text.trim() && desk.phraseKey(words.text) !== root.editing
-        Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-        text: "Saving adds the new words and turns off “" + root.editing + "” here. You can switch it back on."
-    }
-    ActionButton {
-        id: names; objectName: "showNicknames"
-        visible: !root.application
-        small: true; quiet: true; tint: S.accent; checkable: true
-        text: "Display and workspace nicknames"
-        glyph: checked ? "down" : "right"
-    }
-    Nicknames { visible: names.visible && names.checked; prefs: root.prefs }
-    Rectangle { Layout.fillWidth: true; height: 1; color: S.line }
-    RowLayout {
-        Layout.fillWidth: true
-        Copy { Layout.fillWidth: true; text: root.application ? "Phrases for " + root.application : "Phrases in " + S.label(root.profile); strong: true; size: 17 }
-        Field {
-            id: search; objectName: "searchPhrases"
-            Accessible.name: "Search phrases"
-            placeholderText: "Search phrases or actions"
-            Layout.preferredWidth: Math.min(root.width * 0.5, 315)
-        }
-        ActionButton { visible: !!search.text; small: true; glyph: "close"; help: "Clear search"; onClicked: search.clear() }
-    }
-    Repeater {
-        id: rows
-        model: root.visible ? root.prefs.phrases.filter(p => (p.phrase + " " + S.voiceAction(p.target)).toLowerCase().includes(search.text.trim().toLowerCase())) : []
-        OptionRow {
-            id: entry
-            required property var modelData
-            readonly property string key: modelData.phrase
-            readonly property string removable: modelData.removable
-            readonly property bool changed: !removable && modelData.changed
-            readonly property bool locked: root.prefs.disabled.includes(modelData.action) ||
-                (modelData.action === "close" && !root.prefs.options.allow_close) ||
-                (modelData.action === "type" && !root.prefs.options.allow_typing)
-            title: "“" + S.label(key) + (key === "type" ? " …" : "") + "”"
-            detail: S.voiceAction(modelData.target) + (modelData.response ? "   ·   “" + modelData.response + "”" : "")
-            ActionButton { visible: entry.locked; text: "Locked"; glyph: "lock"; small: true; quiet: true; onClicked: root.shell.settings(2) }
-            ActionButton {
-                objectName: "reset-" + entry.key
-                visible: entry.changed; small: true; quiet: true; glyph: "undo"; help: "Restore inherited phrase"
-                onClicked: { root.reset(); desk.resetPhrase(entry.key) }
-            }
-            ActionButton { visible: !!entry.removable; small: true; quiet: true; glyph: "close"; help: "Remove phrase"; onClicked: { root.reset(); desk.alias("phrases", entry.removable, "") } }
-            ActionButton { objectName: "edit-" + entry.key; text: "Edit"; small: true; onClicked: root.edit(entry.modelData) }
-            Toggle {
-                objectName: "enable-" + entry.key
-                Accessible.name: "Enable " + entry.key
-                checked: entry.modelData.enabled
-                onToggled: desk.enablePhrase(entry.key, checked)
-            }
-        }
-    }
-    Copy { visible: root.visible && !rows.count; text: "No phrases match your search."; color: S.sub }
 }

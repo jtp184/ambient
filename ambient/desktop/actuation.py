@@ -1,14 +1,17 @@
-"""Spatial i3 targets. Translate only closed, validated desktop actions."""
+"""Spatial i3 targets and execution of confirmed, configured desktop actions."""
 
 import json
 import os
 import re
 import subprocess
+import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..intent import application_key
-from . import x11
+from ..effects import EFFECTS, VoiceEffect, launch_args
+from ..intent import application_key, workspace_id
+from . import destinations, x11
 
 
 @dataclass(frozen=True)
@@ -199,7 +202,7 @@ def connector(name):
 
 
 def bound_action(action):
-    return action["action"] in ("type", "close", "move", "scroll") or (
+    return action["action"] in ("type", "close", "move", "scroll", "hotkey") or (
         action["action"] == "focus" and "destination" not in action
     )
 
@@ -215,22 +218,64 @@ def describe(action, point, outputs):
         x, y = round(point.x - point.screen.x), round(point.y - point.screen.y)
         return f"Move pointer to {point.screen.name} · {x}, {y}"
     if name == "workspace":
-        return f"Switch to workspace {action['argument']}"
+        return f"Switch to workspace {action.get('workspaceName', action['argument'])}"
     if name == "scroll":
         return f"Scroll {action['argument']} on {point.screen.name}"
     if name == "type":
         return f"Type {len(action['text'])} characters on {point.screen.name}"
     if name == "close":
         return f"Close the window on {point.screen.name}"
+    if name == "hotkey":
+        return f"Send {action['label']} to the focused window"
+    if name == "launch":
+        return f"Launch {action['label']} · “{action['phrase']}”"
+    if name in ("python", "shell"):
+        return f"Run {action['label']} code for “{action['phrase']}”"
     return f"{name.capitalize()} media"
 
 
+def start_program(effect):
+    """Launch an argv directly, or pass only saved code to the chosen interpreter."""
+    source = None
+    if effect.kind == "launch":
+        args = launch_args(effect.value)
+    elif effect.kind in ("shell", "python"):
+        args = ["/bin/sh", "-s"] if effect.kind == "shell" else [sys.executable, "-"]
+        source = effect.value.encode()
+    else:
+        raise ValueError("Choose an application or a script.")
+    try:
+        process = subprocess.Popen(
+            args,
+            stdin=subprocess.PIPE if source else subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        raise ValueError(
+            "Could not start the configured program. Check its path."
+        ) from exc
+    # Feeding a long script or waiting for an application must never block Qt.
+    threading.Thread(target=process.communicate, args=(source,), daemon=True).start()
+
+
 def execute(action, point, window, outputs, warp):
-    """Never execute replay plans, command strings or transcripts as scripts."""
+    """Only a confirmed live session can attach the profile's VoiceEffect."""
     name = action["action"]
     if not point.ready or outputs[action["output"]] != point.screen.name:
         raise ValueError("The target is no longer available.")
-    if name == "point":
+    if name in EFFECTS:
+        effect = action.get("effect")
+        if not isinstance(effect, VoiceEffect) or effect.kind != name:
+            raise ValueError("Missing configured voice effect.")
+        if name == "hotkey":
+            if not window or window != current_window(point):
+                raise ValueError("Window changed. Look at it and try again.")
+            x11.hotkey(window.xid, effect.value)
+        else:
+            start_program(effect)
+    elif name == "point":
         if not point.precise:
             raise ValueError("Calibrate more precisely to move the pointer.")
         warp(round(point.x), round(point.y))
@@ -238,11 +283,28 @@ def execute(action, point, window, outputs, warp):
         invoke(["playerctl", name])
     elif name == "workspace":
         number = action["argument"]
-        if not re.fullmatch("[1-9]|10", number):
+        if not workspace_id(number):
             raise ValueError("Unknown workspace")
+        if not number.isdecimal() or "workspaceName" in action:
+            expected = action.get("workspaceName", number)
+            # A new workspace can make a once-unique spoken name ambiguous
+            # between arming and confirmation. Reapply the discovery rules.
+            rows = destinations.workspace_rows(i3("get_workspaces"))
+            if not any(
+                row["id"] == number
+                and row["name"] == expected
+                and ("workspaceName" not in action or row["alias"])
+                for row in rows
+            ):
+                raise ValueError("Workspace changed. Refresh your voice destinations.")
         output = connector(point.screen.name)
         i3("command", f"focus output {output}")
-        i3("command", f"workspace number {number}")
+        i3(
+            "command",
+            f"workspace number {number}"
+            if number.isdecimal()
+            else f'workspace "{number}"',
+        )
     elif name == "focus" and "destination" in action:
         dest = connector(outputs[action["destination"]])
         i3("command", f"focus output {dest}")

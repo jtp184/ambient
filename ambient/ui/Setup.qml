@@ -58,8 +58,8 @@ PageScroll {
         Repeater {
             model: [
                 ["voice", "Voice", "Test a phrase", "289 MB", 1],
-                ["mic", "Whistles", "Match a pattern", "", 2],
-                ["hands", "Hands", "Preview poses", "8.4 MB", 3]
+                ["mic", "Whistles", "Calibrate whistles", "", 2],
+                ["hands", "Hands", "Preview both hands", "8.4 MB", 3]
             ]
             OptionRow {
                 id: input

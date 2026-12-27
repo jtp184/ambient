@@ -1,4 +1,6 @@
-"""Convert consecutive hand classifier labels to one intentional gesture edge."""
+"""Represent one or two hands and recognize a single, deliberate gesture."""
+
+from dataclasses import dataclass, field
 
 
 class HandFilter:
@@ -13,6 +15,8 @@ class HandFilter:
         self.label = None
         self.count = 0
         self.since = -1
+        self.side = ""
+        self.pair = False
 
     @property
     def progress(self):
@@ -24,7 +28,7 @@ class HandFilter:
             (self.last - self.since) / self.hold_ms if self.hold_ms else 1.0,
         )
 
-    def observe(self, ms, label):
+    def observe(self, ms, label, side=""):
         if label == "Open_Palm":
             self.reset()
             return label
@@ -33,12 +37,19 @@ class HandFilter:
         if ms - self.last > self.settings.hand_gap_ms:
             self.reset()
         self.last = ms
-        if self.label != label:
+        # Lowering one hand after a pair must not trigger its single-hand pose.
+        if side == "both":
+            self.pair = True
+        elif self.pair and label != "None":
+            label = "Unknown"
+        if (self.label, self.side) != (label, side):
             self.since = ms
-        self.count = self.count + 1 if self.label == label else 1
-        self.label = label
+            self.count = 0
+        self.count += 1
+        self.label, self.side = label, side
         if label == "None" and self.count == self.settings.release_samples:
             self.neutral = True
+            self.pair = False
             return label
         if (
             label not in ("Unknown", "None")
@@ -50,15 +61,14 @@ class HandFilter:
             return label
 
 
-# MediaPipe's seven static poses. An open palm always remains an escape.
-POSES = {
-    "Open_Palm": "Open palm",
-    "Thumb_Up": "Thumbs up",
-    "Thumb_Down": "Thumbs down",
-    "Closed_Fist": "Closed fist",
-    "Victory": "Victory",
-    "Pointing_Up": "Index up",
-    "ILoveYou": "I love you",
+POSES = {"Open_Palm": "Open palm", "Closed_Fist": "Closed fist"}
+# Keep historical replay traces and old configuration files readable.
+LEGACY_POSES = ("Thumb_Up", "Thumb_Down", "Victory", "Pointing_Up", "ILoveYou")
+SIDES = {
+    "either": "Either hand",
+    "left": "Left hand",
+    "right": "Right hand",
+    "both": "Both hands",
 }
 HAND_ACTIONS = (
     "ignore",
@@ -82,6 +92,29 @@ SIZE = len(ANCHORS) * (len(ANCHORS) - 1) // 2
 MATCH = 0.105
 
 
+@dataclass
+class Hand:
+    side: str
+    label: str
+    wire: list = field(default_factory=list)
+    shape: list = field(default_factory=list)
+
+
+def observation(hands):
+    """One label and one template per frame. Always order a pair left, right."""
+    if not hands:
+        return "", "None", []
+    if any(h.label == "Open_Palm" for h in hands):
+        return "", "Open_Palm", []
+    if len(hands) == 1:
+        hand = hands[0]
+        return hand.side, hand.label, hand.shape
+    by_side = {h.side: h.shape for h in hands}
+    if len(hands) == 2 and by_side.get("left") and by_side.get("right"):
+        return "both", "Unknown", by_side["left"] + by_side["right"]
+    return "both", "Unknown", []
+
+
 def signature(points):
     from itertools import combinations
     from math import dist, isfinite
@@ -99,14 +132,22 @@ def signature(points):
 
 
 def difference(a, b):
+    # Require each half of a two-hand template to match independently.
+    if len(a) != len(b):
+        return float("inf")
+    if len(a) == 2 * SIZE:
+        return max(difference(a[:SIZE], b[:SIZE]), difference(a[SIZE:], b[SIZE:]))
     return (sum((x - y) ** 2 for x, y in zip(a, b, strict=True)) / SIZE) ** 0.5
 
 
-def identify(label, shape, poses):
+def identify(label, shape, poses, side="", sides=None):
     if label in ("None", "Open_Palm") or not shape:
         return label
+    sides = sides or {}
     distances = sorted(
-        (difference(shape, template), name) for name, template in poses.items()
+        (difference(shape, template), name)
+        for name, template in poses.items()
+        if len(shape) == len(template) and sides.get(name, "either") in ("either", side)
     )
     if distances and distances[0][0] <= MATCH:
         if len(distances) > 1 and distances[1][0] - distances[0][0] < 0.04:

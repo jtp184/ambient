@@ -13,18 +13,29 @@ Flickable {
     contentWidth: width
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
+    function keyboardFocus(item) {
+        // TextField and TextArea expose focusReason instead of visualFocus.
+        return item && (item.visualFocus || item.focusReason === Qt.TabFocusReason ||
+            item.focusReason === Qt.BacktabFocusReason || item.focusReason === Qt.ShortcutFocusReason)
+    }
     function revealFocus() {
         if (!visible || !Window.window || contentHeight <= height) return
         const item = Window.window.activeFocusItem
-        if (!item || !item.visualFocus) return
+        if (!keyboardFocus(item)) return
+        // A multiline snippet can be taller than the entire page. Reveal its
+        // scrollable viewport and let the editor keep the caret in view.
+        let target = item
         let ancestor = item.parent
-        while (ancestor && ancestor !== stack) ancestor = ancestor.parent
+        while (ancestor && ancestor !== stack) {
+            if (ancestor.clip && ancestor.height < target.height) target = ancestor
+            ancestor = ancestor.parent
+        }
         if (!ancestor) return
-        const y = item.mapToItem(root, 0, 0).y
-        const pad = Math.min(36, (height - item.height) / 2)
+        const y = target.mapToItem(root, 0, 0).y
+        const pad = Math.max(0, Math.min(36, (height - target.height) / 2))
         if (y < pad) contentY = Math.max(0, contentY + y - pad)
-        else if (y + item.height > height - pad)
-            contentY = Math.min(contentHeight - height, contentY + y + item.height - height + pad)
+        else if (y + target.height > height - pad)
+            contentY = Math.min(contentHeight - height, contentY + y + target.height - height + pad)
     }
     Connections {
         target: root.Window.window

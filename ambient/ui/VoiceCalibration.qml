@@ -45,7 +45,7 @@ PageScroll {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
             visible: root.shell.voiceReady && (!root.result.heard || root.result.phrase !== sample.currentText || (root.shell.activeCapture && !root.testing))
             text: (root.shell.activeCapture && !root.testing ? "Testing stops your other inputs. " : "") +
-                (root.examples[sample.currentIndex] ? "Expected action   ·   " + S.voiceAction(root.examples[sample.currentIndex].target) : "")
+                (root.examples[sample.currentIndex] ? "Expected action   ·   " + S.voiceAction(root.examples[sample.currentIndex].target, root.prefs.workspaces) : "")
         }
         Rectangle {
             visible: root.testing
@@ -59,7 +59,7 @@ PageScroll {
             readonly property bool mismatch: !!root.result.heard && !!sample.currentText && root.result.phrase !== sample.currentText
             color: mismatch ? S.amber : S.accent
             text: (root.result.heard ? (mismatch ? "Different phrase. Heard “" : "Heard “") + root.result.heard + "”   →   " : "") +
-                (root.result.target ? S.voiceAction(root.result.target) : root.result.prompt || "Starting microphone…")
+                (root.result.target ? S.voiceAction(root.result.target, root.prefs.workspaces) : root.result.prompt || "Starting microphone…")
         }
         OptionRow {
             visible: !!root.result.response

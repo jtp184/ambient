@@ -59,6 +59,7 @@ POSES = (
 )
 HEAD_AXES = (0, 1, 7)
 MIN_TURN = 3.5
+HOLD_GAP_MS = 225
 
 
 @dataclass(frozen=True)
@@ -79,13 +80,12 @@ def pair_steps(screen, pairs):
 class Guide:
     """Each target has a settling delay followed by a continuous, stable hold."""
 
-    def __init__(self, screens, ms, *, previous=None, detailed=False, check_only=False):
+    def __init__(self, screens, ms, *, previous=None, check_only=False):
         self.previous = previous
         self.screens = screens
-        self.detailed = (
-            any(check.pairs for check in previous.checks.values())
-            if previous
-            else detailed
+        # Only a recheck of a legacy map can have no close pairs.
+        self.detailed = not previous or any(
+            check.pairs for check in previous.checks.values()
         )
         if check_only and previous is None:
             raise ValueError("Calibrate before checking accuracy.")
@@ -94,7 +94,7 @@ class Guide:
             for s in screens:
                 points = NINE[:1] if previous else NINE
                 self.steps.extend(Step((s, u, v)) for u, v in points)
-                if self.detailed and not previous:
+                if not previous:
                     self.steps.extend(Step((s, u, v)) for u, v in EXTRA)
                     self.steps.extend(
                         Step((s, 0.5, 0.5), pose=i) for i in range(len(POSES))
@@ -169,6 +169,9 @@ class Guide:
     def start(self, ms):
         self.frames.clear()
         self.progress = 0.0
+        self.status = "aim"
+        self.manual = False
+        self.pose_progress = 0.0
         self.hint = self.instruction
         self.last_ms = ms
         self.hold_ms, self.minimum = (900, 10) if self.detailed else (425, 6)
@@ -210,64 +213,114 @@ class Guide:
             return ""
         neutral = self.samples[-index].features
         instruction, axis, direction = POSES[index]
-        if any(abs(features[i] - neutral[i]) > 7 for i in HEAD_AXES if i != axis):
-            return "Ease back toward your usual position"
+        # A small fluctuation near a boundary shouldn't keep restarting
+        # a good hold. Spread and drift are still checked on the full hold.
+        margin = 0.8 if self.frames else 0
+        self.pose_progress = 0.0
+        for i, adjustment in zip(
+            HEAD_AXES, ("Face the dot again", "Level your chin", "Straighten your tilt")
+        ):
+            if i != axis and abs(features[i] - neutral[i]) > 7 + margin:
+                return adjustment
         if axis is None:
-            if any(abs(features[i] - neutral[i]) > 4 for i in HEAD_AXES):
+            if any(abs(features[i] - neutral[i]) > 4 + margin for i in HEAD_AXES):
                 return instruction
         else:
             change = direction * (features[axis] - neutral[axis])
-            if change < -MIN_TURN:
+            if change < -1.5:
                 return "Try the other direction"
-            if change < MIN_TURN:
-                return instruction
-            if change > 14:
+            if change < MIN_TURN - margin:
+                self.pose_progress = max(0.0, float(change) / MIN_TURN)
+                return {
+                    0: "Turn a little farther",
+                    1: "Move your chin a little farther",
+                    7: "Tilt a little farther",
+                }[axis]
+            if change > 14 + margin:
                 return "A smaller movement is enough"
         return ""
 
-    def reset_hold(self, hint):
+    def reset_hold(self, hint, status="aim"):
         self.frames.clear()
         self.progress = 0.0
         self.hint = hint
+        self.status = status
+        self.manual = False
+        if status != "adjust":
+            self.pose_progress = 0.0
+
+    def expire(self, ms):
+        if (
+            not self.paused
+            and not self.result
+            and self.status != "lost"
+            and ms - max(self.ready, self.last_ms) > HOLD_GAP_MS
+        ):
+            self.reset_hold("Waiting for a fresh frame", "lost")
+            return True
+        return False
+
+    def confirm_pose(self, ms):
+        """Accept the user's pose for this hold only. Never supply a fixation."""
+        self.expire(ms)
+        if self.status != "adjust" or self.paused or ms < self.last_ms:
+            return
+        self.reset_hold("Pose accepted · Look at the dot and hold still")
+        self.manual = True
+        # Don't use frames queued before the user confirmed.
+        self.last_ms = ms
+
+    def movement(self, data, median):
+        """Show the same stability check during a hold that will decide it."""
+        axes = [0, 1, 7, 2, 3]
+        limits = np.array([1.5, 1.5, 1.5, 0.027, 0.022])
+        spread = np.median(abs(data - median), axis=0)
+        moving = spread[axes] > limits
+        if self.detailed:
+            # A slow drift can have a small median absolute deviation.
+            third = len(data) // 3
+            drift = np.median(data[-third:], axis=0) - np.median(data[:third], axis=0)
+            moving |= abs(drift[axes]) > 1.5 * limits
+        if moving[:3].any():
+            return "Hold your head still"
+        if moving[3:].any():
+            return "Keep your eyes still on the dot"
+        return ""
 
     def push(self, ms, features, reason=""):
         if self.result or self.paused or ms < self.ready or ms <= self.last_ms:
             return
+        self.expire(ms)
         self.last_ms = ms
         if (
             features is None
             or len(features) != FEATURES
             or not np.isfinite(features).all()
         ):
-            return self.reset_hold(reason or "Waiting for both eyes")
-        if hint := self.pose_hint(features):
-            return self.reset_hold(hint)
-        if self.frames and ms - self.frames[-1][0] > 225:
-            self.frames.clear()
+            return self.reset_hold(reason or "Waiting for both eyes", "lost")
+        if not self.manual and (hint := self.pose_hint(features)):
+            return self.reset_hold(hint, "adjust")
         self.frames.append((ms, features))
+        self.status = "hold"
         elapsed = ms - self.frames[0][0]
         self.progress = min(
             elapsed / self.hold_ms, len(self.frames) / self.minimum, 1.0
         )
         if self.step.pose is not None:
-            self.hint = "Hold still and look at the dot"
+            self.hint = "Hold this pose until the ring closes"
         else:
             self.hint = "Look at the filled dot" if self.step.pair else "Hold your gaze"
-        if self.progress < 1:
+        if len(self.frames) < 6:
             return
         data = np.array([values for _, values in self.frames])
         median = np.median(data, axis=0)
-        spread = np.median(abs(data - median), axis=0)
-        axes = [0, 1, 2, 3, 7]
-        limit = np.array([1.5, 1.5, 0.027, 0.022, 1.5])
-        if np.any(spread[axes] > limit):
-            return self.reset_hold("Hold still for a moment")
-        if self.detailed:
-            # A long drift can have a small median absolute deviation.
-            third = len(data) // 3
-            drift = np.median(data[-third:], axis=0) - np.median(data[:third], axis=0)
-            if np.any(abs(drift[axes]) > 1.5 * limit):
-                return self.reset_hold("Hold still for a moment")
+        if hint := self.movement(data, median):
+            if self.progress >= 1:
+                return self.reset_hold(hint)
+            self.status = "moving"
+            self.hint = hint
+        if self.progress < 1:
+            return
         if self.step.pair and self.samples[-1].pair == self.step.pair:
             # A turn between the two steady holds can masquerade as a small
             # eye movement. Repeat both dots from the new head position.

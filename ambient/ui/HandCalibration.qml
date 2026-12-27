@@ -11,102 +11,130 @@ PageScroll {
     readonly property bool ready: prefs.models.hands === "ready"
     readonly property bool needsCamera: !shell.camera && !["camera", "tracking"].includes(shell.cameraStep.action)
     readonly property bool tracking: running && prefs.hands
+    readonly property bool compact: shell.height < 650 || width < 650
+    readonly property bool captured: sample.captured
+    onCapturedChanged: if (captured) Qt.callLater(() => {
+        contentY = Math.max(0, contentHeight - height)
+        name.forceActiveFocus()
+    })
+    readonly property var fingers: ["Thumb", "Index", "Middle", "Ring", "Little"]
+    readonly property var colors: [S.amber, S.accent, "#96caff", "#c6b5ff", "#ffaac7"]
+    readonly property var scopes: ["auto", "either", "left", "right", "both"]
     onVisibleChanged: {
         if (!visible && running) desk.hands.practice(false)
         contentY = 0
     }
     Section {
+        inset: root.compact ? 11 : 18; gap: root.compact ? 7 : 14
         OptionRow {
-            title: "Try a hand pose"
-            detail: !root.ready ? "Get the hand model to preview gestures." :
+            title: root.running ? "Hand preview  ·  Commands off" : "Hand preview"
+            detail: !root.ready ? "Get the hand model to see your own movements." :
                 root.needsCamera ? root.shell.cameraStep.title + ". " + root.shell.cameraStep.detail : root.running ?
-                "Show one hand. Lower it between gestures." :
-                "Preview enables Attentive mode and stops the microphone and desktop control. Gestures won’t run commands."
+                root.compact ? "" : "Keep each hand in view. Open either palm to cancel a live command." :
+                "Preview turns on Attentive mode and stops the microphone and desktop control."
             ActionButton {
                 objectName: "previewHands"
-                text: root.running ? "End test" : !root.ready ? "Get hand model" :
+                text: root.running ? "End preview" : !root.ready ? "Get hand model" :
                     root.needsCamera ? root.shell.cameraStep.button : "Preview hands"
                 enabled: !root.prefs.review
                 small: true; primary: !root.running
                 onClicked: if (root.running) desk.hands.practice(false); else root.shell.handSetup()
             }
         }
+        RowLayout {
+            objectName: "handWire"
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.compact ? 154 : Math.max(205, Math.min(280, root.height-285))
+            spacing: 10
+            Repeater {
+                model: ["left", "right"]
+                HandView {
+                    required property string modelData
+                    side: modelData
+                    hand: root.tracking ? root.sample.panels[side] || null : null
+                    colors: root.colors
+                    running: root.running
+                }
+            }
+        }
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: root.width < 650 ? 12 : 28
+            Repeater {
+                model: root.fingers
+                RowLayout {
+                    id: finger
+                    required property string modelData
+                    required property int index
+                    spacing: 6
+                    Rectangle {
+                        width: 17; height: 17; radius: 9
+                        color: root.colors[finger.index]
+                        Copy { anchors.centerIn: parent; text: finger.index + 1; size: 11; strong: true; color: S.base }
+                    }
+                    Copy { text: finger.modelData; size: 12; color: S.sub }
+                }
+            }
+        }
         Rectangle {
-            visible: root.running
-            Layout.fillWidth: true; Layout.preferredHeight: root.shell.height < 650 ? 154 : 225
-            color: S.base; radius: 10
-            Canvas {
-                id: wire
-                objectName: "handWire"
-                anchors.fill: parent; anchors.margins: 14
-                readonly property var joints: root.sample.wire
-                visible: root.tracking && joints.length === 21
-                onJointsChanged: requestPaint()
-                onPaint: {
-                    const c = getContext("2d")
-                    c.reset()
-                    if (!visible) return
-                    const xs = joints.map(p => p[0]), ys = joints.map(p => p[1])
-                    const scale = Math.min((width-12)/Math.max(0.01, Math.max(...xs)-Math.min(...xs)),
-                                           (height-12)/Math.max(0.01, Math.max(...ys)-Math.min(...ys)))
-                    c.translate(width/2-scale*(Math.max(...xs)+Math.min(...xs))/2,
-                                height/2-scale*(Math.max(...ys)+Math.min(...ys))/2)
-                    c.strokeStyle = S.accent; c.lineWidth = 2.5
-                    for (const chain of [[0,1,2,3,4], [0,5,6,7,8], [5,9,10,11,12], [9,13,14,15,16], [13,17,18,19,20], [17,0]]) {
-                        c.beginPath()
-                        for (const j of chain) c.lineTo(xs[j]*scale, ys[j]*scale)
-                        c.stroke()
-                    }
-                    for (let i=0; i<21; ++i) {
-                        c.beginPath()
-                        c.arc(xs[i]*scale, ys[i]*scale, i && i%4 === 0 ? 5 : 3.5, 0, 2*Math.PI)
-                        c.fillStyle = i && i%4 === 0 ? S.amber : S.text
-                        c.fill()
-                    }
-                }
+            Layout.fillWidth: true; height: root.sample.recording ? 4 : 1; color: S.divider
+            Rectangle {
+                visible: root.sample.recording
+                height: parent.height; width: parent.width * root.sample.progress; color: S.accent
             }
-            Column {
-                visible: !wire.visible; spacing: 10; anchors.centerIn: parent
-                Glyph { width: 42; anchors.horizontalCenter: parent.horizontalCenter; name: "hand"; color: S.accent }
-                Copy {
-                    color: S.sub
-                    text: !root.tracking ? "Waiting for hand tracking" : "Show one hand"
-                }
-            }
-            Rectangle { visible: root.sample.recording; anchors.bottom: parent.bottom; height: 4; width: parent.width * root.sample.progress; color: S.accent }
         }
         OptionRow {
-            visible: root.running
-            title: root.sample.captured ? "Pose captured" : root.sample.recording ? "Hold still for seven frames" :
-                wire.visible ? (root.sample.label === "Unknown" ? "Unrecognized pose" : root.sample.label) : "Custom gestures"
-            detail: root.sample.captured ? "Name this pose and choose its action below." :
-                root.sample.recording ? "Keep your fingers visible. Open palm is reserved for Cancel." :
+            title: root.sample.captured ? "Captured  ·  " + root.sample.group :
+                root.sample.recording ? "Hold still for seven frames" :
+                !root.running ? "Create a gesture" :
+                !root.tracking ? "Starting hand tracking…" :
+                !root.sample.count ? "Show one or both hands" :
+                root.sample.label === "Unknown" ? (root.sample.count === 2 ? "New two-hand pose" : "New pose") :
+                root.sample.label
+            detail: root.sample.captured ? root.compact ? "" : "Name your pose and choose what it does." :
+                root.sample.recording ? root.sample.hint || "Hold your finger positions until the bar fills." :
                 root.sample.action ? "Assigned to " + root.sample.action :
-                wire.visible && root.sample.label !== "Unknown" ? "No action assigned. Choose one in Commands → Hands." :
-                "Use a distinct finger shape. Try a bent index or three raised fingers."
+                root.sample.count && root.sample.label !== "Unknown" ? "No action assigned. Choose one in Gesture commands." :
+                root.compact ? "Use a distinct shape. Open palm always cancels." :
+                "Try lifting one finger or combining two hand shapes. Open palm is reserved for Cancel."
             ActionButton {
                 objectName: "capturePose"
-                text: root.sample.captured ? "Retake" : "Capture pose"
-                small: true; enabled: root.tracking && !root.sample.recording
-                onClicked: desk.hands.record()
+                text: root.sample.recording ? "Cancel capture" : root.sample.captured ? "Retake" : "Capture pose"
+                small: true; enabled: root.tracking; primary: root.tracking && !root.sample.recording && !root.sample.captured
+                onClicked: desk.hands.record(root.sample.recording ? "" : root.scopes[scope.currentIndex])
             }
+        }
+        RowLayout {
+            visible: !root.sample.captured
+            Layout.fillWidth: true; spacing: 10
+            Picker {
+                id: scope
+                objectName: "poseHands"; Accessible.name: "Hands to capture"
+                enabled: !root.sample.recording
+                model: ["Auto · 1 or 2 hands", ...root.prefs.hand.groups]
+                implicitHeight: 36
+            }
+            Item { Layout.fillWidth: true }
+            ActionButton { text: "Gesture commands"; glyph: "right"; small: true; quiet: true; onClicked: root.shell.commandsPage(3) }
         }
         RowLayout {
             visible: root.sample.captured
             Layout.fillWidth: true; spacing: 8
             Field {
                 id: name; objectName: "poseName"; Accessible.name: "Gesture name"
-                placeholderText: "Pose name"; maximumLength: 40; Layout.fillWidth: true
+                placeholderText: "Pose name"; maximumLength: 40; Layout.fillWidth: true; implicitWidth: 1
             }
-            Picker {
-                id: command; objectName: "poseAction"; Accessible.name: "Gesture action"
-                model: root.prefs.hand.actions.map(c => c.name)
+            HandAction {
+                id: command; objectName: "poseAction"
+                actions: root.prefs.hand.actions
             }
             ActionButton {
                 objectName: "savePose"; text: "Save"; primary: true; small: true; enabled: !!name.text.trim()
-                onClicked: if (desk.hands.save(name.text, root.prefs.hand.actions[command.currentIndex].id)) name.clear()
+                onClicked: if (desk.hands.save(name.text, root.prefs.hand.actions[command.currentIndex].id)) {
+                    name.clear()
+                    command.currentIndex = 0
+                }
             }
         }
-        ActionButton { text: "Gesture commands"; small: true; onClicked: root.shell.commandsPage(3) }
     }
 }

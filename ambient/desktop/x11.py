@@ -176,3 +176,74 @@ def scroll(xid, position, direction):
             if (end.root_x, end.root_y) == position:
                 root.warp_pointer(start.root_x, start.root_y)
             client.sync()
+
+
+def chord_codes(client, chord):
+    from Xlib import XK
+
+    from ..effects import key_symbols
+
+    codes = []
+    shifted = False
+    for symbol in key_symbols(chord):
+        choices = [
+            (level, code)
+            for code, level in client.keysym_to_keycodes(symbol)
+            if level in (0, 1) and code
+        ]
+        if not choices:
+            raise ValueError("This shortcut is unavailable on your keyboard layout.")
+        level, code = min(choices)
+        if code in codes:
+            raise ValueError("Two keys in this shortcut use the same physical key.")
+        codes.append(code)
+        # A keypad digit is normally the second symbol of a navigation key.
+        # Preserve Num Lock just as a physical keypad press would.
+        if not XK.XK_KP_Space <= symbol <= XK.XK_KP_Equal:
+            shifted |= bool(level)
+    modifier_map = client.get_modifier_mapping()
+    if shifted and not set(codes).intersection(modifier_map[0]):
+        shift = next((code for code in modifier_map[0] if code), None)
+        if shift is None:
+            raise ValueError("This shortcut needs the Shift key.")
+        codes.insert(0, shift)
+    # Press modifiers first even when someone enters "S+Ctrl" by hand.
+    modifiers = {code for row in modifier_map for code in row if code}
+    return sorted(codes, key=lambda code: code not in modifiers)
+
+
+def has_keyboard_focus(client, xid):
+    """A toolkit may give a child editor the X focus inside its i3 window."""
+    focused = client.get_input_focus().focus
+    while getattr(focused, "id", None):
+        if focused.id == xid:
+            return True
+        focused = focused.query_tree().parent
+    return False
+
+
+def hotkey(xid, chord, *, check_only=False):
+    """Check focus and resolve the entire chord before generating any X input."""
+    with connection() as client:
+        if not client.has_extension("XTEST"):
+            raise ValueError("Hotkeys require the X11 XTEST extension.")
+        codes = chord_codes(client, chord)
+        if not has_keyboard_focus(client, xid):
+            raise ValueError("Focus the target window before sending a hotkey.")
+        if check_only:
+            return
+        if any(client.query_keymap()) or client.screen().root.query_pointer().mask & ~(
+            X.LockMask | X.Mod2Mask
+        ):
+            raise ValueError(
+                "Release the keyboard and mouse buttons before sending a hotkey."
+            )
+        pressed = []
+        try:
+            for code in codes:
+                xtest.fake_input(client, X.KeyPress, code)
+                pressed.append(code)
+        finally:
+            for code in reversed(pressed):
+                xtest.fake_input(client, X.KeyRelease, code)
+            client.sync()

@@ -11,18 +11,8 @@ from pathlib import Path
 import tomlkit
 
 from ..config import STARTER, Config, change, write_settings
+from .destinations import positions
 from .mapping import GazeMap
-
-
-def screen_names(screens):
-    n = len(screens)
-    if n == 1:
-        return ["center"]
-    if n == 2:
-        return ["left", "right"]
-    if n == 3:
-        return ["left", "center", "right"]
-    return [f"screen{i + 1}" for i in range(n)]
 
 
 def use_layout(text, screens):
@@ -30,9 +20,7 @@ def use_layout(text, screens):
     document = tomlkit.parse(text)
     old = document.get("centers", {})
     previous = list(document.get("outputs", {}))
-    names = (
-        sorted(old, key=old.get) if len(old) == len(screens) else screen_names(screens)
-    )
+    names = sorted(old, key=old.get) if len(old) == len(screens) else positions(screens)
     if not old and len(previous) == len(screens):
         names = previous
     if old and len(old) != len(screens):

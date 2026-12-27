@@ -20,6 +20,7 @@ class WhistleControls(QObject):
         self.hint = {}
         self.hint_until = 0
         self._trace = {}
+        self._draft = {}
 
     def settings(self):
         settings = self.desk.prefs.router.settings
@@ -39,14 +40,44 @@ class WhistleControls(QObject):
     def trace(self):
         return self._trace
 
+    @Property("QVariantMap", notify=changed)
+    def draft(self):
+        return self._draft
+
     def update(self, value):
         if value != self._trace:
             self._trace = value
+            if "calibration" in value:
+                self._draft = value["calibration"]
             self.changed.emit()
+            if value.get("calibration", {}).get("stage") == "review" and self.deadline:
+                self.finish()
 
     @Slot()
     def clear(self):
-        self.update({})
+        self._draft = {}
+        self.clearTest()
+
+    @Slot()
+    def clearTest(self):
+        self._trace = {}
+        self.changed.emit()
+
+    @Slot()
+    def redoPauses(self):
+        if self.deadline or not self._draft.get("band"):
+            return
+        self._draft = dict(
+            self._draft,
+            stage="timing",
+            pause=0,
+            matched=[],
+            feedback="",
+            retry=False,
+            count=0,
+            gaps=[],
+        )
+        self.clearTest()
 
     def reset(self):
         self.deadline = 0
@@ -85,6 +116,14 @@ class WhistleControls(QObject):
 
     @Slot()
     def start(self):
+        self.listen(None)
+
+    @Slot()
+    def calibrate(self):
+        if self._draft.get("stage") != "review":
+            self.listen(self._draft)
+
+    def listen(self, checkpoint):
         d = self.desk
         if d.settings_error or d.guide or d.practice or d.devices.testing:
             return
@@ -94,16 +133,26 @@ class WhistleControls(QObject):
         if d.playback.blocked:
             d.show(Result("Let the example finish before starting the mic."))
             return
+        # Starting a microphone-only test stops the live session. Keep this
+        # profile's completed calibration steps across an individual test.
+        draft = self._draft
         d.stop()
+        self._draft = draft
+        self.changed.emit()
         d.clear_message()
         try:
             self.deadline = now_ms() + TEST_MS
-            d.devices.start_mic(d.prefs.router.settings, "practice", self.deadline)
+            d.devices.start_mic(
+                d.prefs.router.settings,
+                "practice",
+                self.deadline,
+                calibration=checkpoint,
+            )
             d.timer.setInterval(32)
             d.stateChanged.emit()
             d.refresh_live()
         except (OSError, RuntimeError, ValueError) as exc:
-            self.reset()
+            self.deadline = 0
             d.error(exc)
 
     @Slot()
@@ -112,6 +161,10 @@ class WhistleControls(QObject):
         self.deadline = 0
         if d.devices.testing:
             d.devices.stop("mic")
+        if self._draft.get("stage") == "timing":
+            # Never join notes measured in different microphone sessions.
+            self._draft = dict(self._draft, count=0, gaps=[])
+            self.changed.emit()
         if not d.devices.camera:
             d.timer.setInterval(100)
         d.stateChanged.emit()
@@ -159,14 +212,20 @@ class WhistleControls(QObject):
             self.save_patterns(SIX_NOTES if six_notes else STARTERS)
 
     @Slot()
-    def applyRange(self):
-        band = self._trace.get("suggested", [])
-        if len(band) == 2:
-            if self.desk.devices.testing:
-                self.finish()
-            self.save(
-                {"whistle.low_hz": band[0], "whistle.high_hz": band[1]}, "Pitch range"
-            )
+    def applyCalibration(self):
+        draft = self._draft
+        if draft.get("stage") != "review" or self.desk.devices.testing:
+            return
+        low, high = draft["band"]
+        if self.save(
+            {
+                "whistle.low_hz": low,
+                "whistle.high_hz": high,
+                "whistle.pause_ms": draft["pause"],
+            },
+            "Whistle calibration",
+        ):
+            self.clear()
 
     def save_patterns(self, patterns):
         return self.save(

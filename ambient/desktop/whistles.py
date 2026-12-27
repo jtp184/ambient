@@ -30,12 +30,16 @@ TIPS = {
 }
 
 
+def bend_depth(low, high):
+    return min(5.5, 0.85 * 12 * log2(high / low))
+
+
 def example(pattern, options):
     """Make a quiet reference inside the chosen band, with no file on disk."""
     low, high = options.low_hz, options.high_hz
     key = sqrt(low * high)
     if pattern in ("arch", "dip"):
-        depth = min(5.5, 0.85 * 12 * log2(high / low))
+        depth = bend_depth(low, high)
         if depth < 4:
             raise ValueError("Widen your pitch range for a clear bend.")
         t = np.linspace(0, 2 * np.pi, 15 * SIZE)
@@ -114,13 +118,18 @@ class Coach:
 
     serial = None
 
-    def __init__(self, options):
-        self.whistles = Whistles(options, practice=True)
+    def __init__(self, options, *, guided=False):
+        # A melody-only calibration should never have a glide veto a note.
+        # Glides still need a note reader to measure pauses and the trace.
+        self.whistles = Whistles(
+            options, practice=not guided or options.mode == "glides"
+        )
         self.recent = deque(maxlen=5)
         self.held = deque(maxlen=2)
         self.last_tune = ""
         self.trace = deque(maxlen=640)
         self.pattern = ""
+        self.pattern_count = 0
         self.last_update = -100
         self.hint = ""
 
@@ -128,6 +137,7 @@ class Coach:
         self.whistles.reset()
         self.trace.clear()
         self.pattern = ""
+        self.pattern_count = 0
         self.hint = TIPS["interrupted"] if gap else ""
 
     def push(self, ms, frame):
@@ -137,6 +147,7 @@ class Coach:
         if previous and not melody.finished:
             self.trace.clear()
             self.pattern = ""
+            self.pattern_count = 0
             self.hint = ""
         if not melody.finished:
             for hz in self.whistles.pitches:
@@ -144,6 +155,7 @@ class Coach:
                     self.trace.append(round(hz or 0))
         if pattern:
             self.pattern = pattern
+            self.pattern_count += 1
             self.recent.appendleft(pattern)
             if pattern not in ("rise", "fall", "arch", "dip"):
                 self.last_tune = pattern

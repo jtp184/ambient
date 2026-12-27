@@ -73,15 +73,11 @@ ColumnLayout {
         }
         Copy { Layout.fillWidth: true; text: "The precision lens keeps a single screen crop in memory until it closes."; color: S.dim; size: 13; wrapMode: Text.Wrap }
     }
-    PageScroll {
-        id: voicePage
+    Phrases {
+        shell: root.shell
         Layout.fillWidth: true; Layout.fillHeight: true
         Layout.minimumHeight: 0
         visible: root.tab === 1
-        Phrases {
-            shell: root.shell
-            onReveal: voicePage.contentY = Math.max(0, Math.min(y, voicePage.contentHeight - voicePage.height))
-        }
     }
     Whistles {
         id: whistlePage

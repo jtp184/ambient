@@ -61,10 +61,27 @@ const icons = ({
         "voice": "M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"
     })
 
-function voiceAction(target) {
+function voiceAction(target, workspaces) {
     const names = {point: "Move pointer", focus: "Focus window", type: "Type dictated text",
-                   close: "Close window", reply: "Reply only", pause: "Pause media", play: "Play media"}
-    return names[target] || label(target)
+                   close: "Close window", reply: "Reply only", pause: "Pause media", play: "Play media",
+                   hotkey: "Send hotkey", launch: "Launch application",
+                   shell: "Run shell snippet", python: "Run Python snippet"}
+    if (target && target.startsWith("workspace ") && workspaces) {
+        const row = workspaces.find(w => w.id === target.slice(10))
+        if (row) return "Workspace " + row.name
+    }
+    return names[target] || (target ? label(target) : "")
+}
+
+const voiceGroups = ["Windows", "Media", "System", "Custom code", "Displays", "Workspaces", "Replies"]
+function voiceGroup(target) {
+    if (target === "pause" || target === "play") return "Media"
+    if (target === "hotkey" || target === "launch") return "System"
+    if (target === "shell" || target === "python") return "Custom code"
+    if (target === "reply") return "Replies"
+    if (target.startsWith("workspace ")) return "Workspaces"
+    if (target.startsWith("focus ") || target.startsWith("move this to ")) return "Displays"
+    return "Windows"
 }
 
 const hotkeys = [

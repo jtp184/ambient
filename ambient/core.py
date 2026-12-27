@@ -1,7 +1,8 @@
 import math
 from dataclasses import dataclass
 
-from .gestures import POSES, HandFilter
+from .effects import SENSITIVE
+from .gestures import LEGACY_POSES, POSES, HandFilter
 from .intent import Vocabulary
 from .interaction import Interaction
 from .settings import Settings
@@ -10,7 +11,7 @@ EMPTY_KINDS = frozenset(
     "blink cancel confirm focus hotkey input onset wake whistle".split()
 )
 VALUES = {
-    "hand": ("None", *POSES, "Unknown"),
+    "hand": ("None", *POSES, *LEGACY_POSES, "Unknown"),
     "contour": ("rise", "fall"),
     "target": ("agent", "os"),
     "voice": ("silent", "verbal"),
@@ -211,9 +212,9 @@ class Router:
                 return
             meaning = self.settings.whistle.meaning(e.value, self.settings.controls)
             if meaning == "confirm":
-                if not self.pending_action or self.pending_action[1]["action"] in (
-                    "type",
-                    "close",
+                if (
+                    not self.pending_action
+                    or self.pending_action[1]["action"] in SENSITIVE
                 ):
                     return
                 e = Event(e.ms, "confirm")
@@ -320,7 +321,7 @@ class Router:
                 return command
             if command and command.get("destination", output) in self.centers:
                 action = dict(output=output, **command)
-                if command["action"] in {"move", "close", "type", "scroll"}:
+                if command["action"] in {"move", "close", "type", "scroll", "hotkey"}:
                     container = self.windows.get(output)
                     if container is not None:
                         action["container"] = container
@@ -330,10 +331,10 @@ class Router:
                     return self.propose(action, speech.source)
 
     def propose(self, action, source=None):
-        if source in self.settings.controls.confirm_sources or action["action"] in (
-            "type",
-            "close",
-            *self.settings.controls.confirm_actions,
+        if (
+            source in self.settings.controls.confirm_sources
+            or action["action"] in SENSITIVE
+            or action["action"] in self.settings.controls.confirm_actions
         ):
             return self.request_confirmation(action)
         return action

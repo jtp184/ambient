@@ -4,7 +4,8 @@ import dataclasses
 from dataclasses import dataclass, fields
 from difflib import get_close_matches
 
-from .gestures import HAND_ACTIONS, MATCH, POSES, SIZE, difference
+from .effects import EFFECTS
+from .gestures import HAND_ACTIONS, LEGACY_POSES, MATCH, POSES, SIZE, difference
 from .melody import BEND_ACTIONS, COMMANDS, check_patterns
 
 
@@ -78,7 +79,7 @@ class Desktop:
     cues: bool = False
     confirm_speech: bool = True
     confirm_whistle: bool = True
-    confirm_gesture: bool = False
+    confirm_gesture: bool = False  # Read old profiles without reassigning thumbs up.
     allow_typing: bool = False
     allow_close: bool = False
     shortcuts: bool = True
@@ -103,43 +104,62 @@ class Hands:
     hold_ms: int = 600
     bindings: dict = dataclasses.field(default_factory=dict)
     poses: dict = dataclasses.field(default_factory=dict)
+    sides: dict = dataclasses.field(default_factory=dict)
+
+    def side(self, name):
+        if len(self.poses.get(name, [])) == 2 * SIZE:
+            return "both"
+        return self.sides.get(name, "either")
 
     def __post_init__(self):
+        check_keys(self.sides, self.poses, "hands.sides.")
         seen = []
+        reserved = {s.casefold() for s in (*POSES, *POSES.values(), "Unknown", "None")}
         for name, shape in self.poses.items():
             if (
                 not name
                 or not name.isprintable()
                 or len(name) > 40
                 or name != name.strip()
-                or name.lower()
-                in {s.lower() for s in (*POSES, *POSES.values(), "Unknown", "None")}
+                or name.casefold() in reserved
                 or not isinstance(shape, list)
-                or len(shape) != SIZE
+                or len(shape) not in (SIZE, 2 * SIZE)
                 or any(type(x) not in (float, int) or not 0 <= x <= 5 for x in shape)
             ):
                 raise ValueError(
                     "Choose a distinct gesture name and capture a complete hand pose."
                 )
-            if any(difference(shape, previous) < MATCH * 1.5 for previous in seen):
+            if name in self.sides and self.sides[name] not in (
+                ("both",) if len(shape) == 2 * SIZE else ("left", "right", "either")
+            ):
+                raise ValueError("Choose the hand or hands used to capture this pose.")
+            side = self.side(name)
+            if any(
+                (side == other or "either" in (side, other))
+                and difference(shape, previous) < MATCH * 1.5
+                for other, previous in seen
+            ):
                 raise ValueError(
                     "This pose is too similar to another gesture. Try a different shape."
                 )
-            seen.append(shape)
-        check_keys(self.bindings, (*POSES, *self.poses), "hands.bindings.")
+            reserved.add(name.casefold())
+            seen.append((side, shape))
+        check_keys(
+            self.bindings, (*POSES, *LEGACY_POSES, *self.poses), "hands.bindings."
+        )
         for name, action in self.bindings.items():
             if name == "Open_Palm" or action not in HAND_ACTIONS:
                 raise ValueError(
                     "Choose an available gesture action. Open palm always cancels."
                 )
 
-    def actions(self, thumb):
+    def actions(self):
         return {
-            **dict.fromkeys((*POSES, *self.poses), "ignore"),
+            **{
+                name: self.bindings.get(name, "ignore")
+                for name in (*POSES, *self.poses)
+            },
             "Open_Palm": "cancel",
-            "Thumb_Down": "cancel",
-            "Thumb_Up": "confirm" if thumb else "ignore",
-            **self.bindings,
         }
 
 
@@ -187,6 +207,7 @@ ACTIONS = (
     "pause",
     "play",
     "workspace",
+    *EFFECTS,
 )
 CHOICES = {
     "dock_position": (
@@ -314,6 +335,8 @@ def reference():
     yield "require_window = false  # true or false"
     yield "\n[vocabulary.phrases]"
     yield '# "take five" = "pause"'
+    yield '# "save this" = ["hotkey", "Ctrl+S"]'
+    yield '# "open browser" = ["launch", "firefox"]'
     yield "\n[vocabulary.enabled]"
     yield '# "focus here" = false'
     yield "\n[vocabulary.actions]"
@@ -325,6 +348,8 @@ def reference():
     for group in fields(Settings):
         yield f"\n[{group.name}]"
         for field in fields(group.type):
+            if field.name == "confirm_gesture":
+                continue
             if field.type in (int, float):
                 lo, hi = LIMITS.get(field.name, (1, 60000))
                 allowed = f"{lo}..{hi}"
@@ -332,7 +357,7 @@ def reference():
                 if group.name == "hands":
                     yield f"\n[hands.{field.name}]"
                     if field.name == "bindings":
-                        yield '# Victory = "point"'
+                        yield '# Closed_Fist = "point"'
                     continue
                 yield "\n[whistle.patterns]"
                 yield "# Actions include " + ", ".join(COMMANDS)

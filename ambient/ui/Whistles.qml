@@ -25,7 +25,7 @@ PageScroll {
     onVisibleChanged: if (visible) contentY = 0
     RowLayout {
         Layout.fillWidth: true
-        ActionButton { objectName: "practiceWhistles"; text: "Practice"; glyph: "mic"; small: true; onClicked: root.shell.calibrate(2) }
+        ActionButton { objectName: "practiceWhistles"; text: "Calibrate"; glyph: "mic"; small: true; onClicked: root.shell.tryWhistle("") }
         ActionButton { objectName: "toMelodies"; text: "Melodies"; small: true; quiet: true; onClicked: root.jump(editor) }
         ActionButton { objectName: "toRange"; text: "Pitch & timing"; small: true; quiet: true; onClicked: root.shell.tryWhistle("", true) }
     }

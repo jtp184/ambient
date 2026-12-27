@@ -6,7 +6,15 @@ from statistics import median
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from ..gestures import HAND_ACTIONS, MATCH, POSES, difference, identify
+from ..gestures import (
+    HAND_ACTIONS,
+    MATCH,
+    POSES,
+    SIDES,
+    difference,
+    identify,
+    observation,
+)
 from ..melody import COMMANDS
 from .session import Result
 
@@ -19,6 +27,7 @@ class HandControls(QObject):
         self.desk = desk
         self.frames = deque(maxlen=7)
         self.testing = False
+        self.last_saved = ""
         self.reset()
 
     def reset(self):
@@ -26,21 +35,30 @@ class HandControls(QObject):
         self.recording = False
         self.captured = []
         self.last = -1
-        self.wire = []
+        self.hands = []
+        self.side = ""
+        self.scope = "auto"
+        self.hint = ""
         self.label = ""
         self.changed.emit()
 
-    def settings(self):
-        d = self.desk
-        session = d.session
-        explicit = (
-            d.prefs.config.base
-            if d.prefs.profile == "base"
-            else d.prefs.config.profiles[d.prefs.profile]
+    def explicit(self):
+        prefs = self.desk.prefs
+        profile = (
+            prefs.config.base
+            if prefs.profile == "base"
+            else prefs.config.profiles[prefs.profile]
         )
+        return profile.get("hands", {})
+
+    def settings(self):
+        session = self.desk.session
+        explicit = self.explicit()
         return {
             "testing": self.testing,
             "hold": session.hands.hold_ms,
+            "latest": self.last_saved,
+            "groups": list(SIDES.values()),
             "actions": [
                 {"id": k, "name": COMMANDS.get(k, "Off")} for k in HAND_ACTIONS
             ],
@@ -49,7 +67,15 @@ class HandControls(QObject):
                     "id": k,
                     "name": POSES.get(k, k),
                     "action": v,
-                    "removable": k in explicit.get("hands", {}).get("poses", {}),
+                    "group": SIDES[session.hands.side(k)],
+                    "custom": k in session.hands.poses,
+                    "locked": k == "Open_Palm",
+                    "enabled": v != "ignore",
+                    "changed": k in explicit.get("bindings", {}),
+                    "removable": k in explicit.get("poses", {}),
+                    "detail": COMMANDS.get(v, "Off")
+                    + "  ·  "
+                    + SIDES[session.hands.side(k)],
                 }
                 for k, v in session.bindings.items()
             ],
@@ -57,8 +83,21 @@ class HandControls(QObject):
 
     @Property("QVariantMap", notify=changed)
     def preview(self):
+        panels = {}
+        for hand in sorted(self.hands, key=lambda h: (not h.side, h.wire[:1])):
+            # Place ambiguous detections for display only. Never infer an action
+            # from a hand's position in the camera image.
+            panel = hand.side or ("right" if "left" in panels else "left")
+            panels[panel] = {
+                "wire": hand.wire,
+                "side": hand.side,
+                "label": POSES.get(hand.label, "Tracking"),
+            }
         return {
-            "wire": self.wire,
+            "panels": panels,
+            "count": len(self.hands),
+            "hint": self.hint,
+            "group": SIDES.get(self.scope, ""),
             "label": POSES.get(self.label, self.label),
             "action": COMMANDS.get(self.desk.session.bindings.get(self.label), ""),
             "recording": self.recording,
@@ -87,12 +126,51 @@ class HandControls(QObject):
         d.refresh_live()
         d.stateChanged.emit()
 
-    @Slot()
-    def record(self):
-        if self.testing and self.desk.devices.hands:
-            self.reset()
+    @Slot(str)
+    def record(self, scope):
+        if not self.testing or not self.desk.devices.hands:
+            return
+        self.reset()
+        if scope in ("auto", *SIDES):
             self.recording = True
+            self.scope = scope
             self.changed.emit()
+
+    def collect(self, stamp, side, label, shape):
+        controls = self.desk.session.controls
+        if (
+            stamp - self.last > controls.hand_gap_ms
+            or side != self.side
+            or self.frames
+            and difference(shape, self.frames[0]) > MATCH
+        ):
+            self.frames.clear()
+        self.hint = ""
+        if label == "Open_Palm":
+            self.hint = "Open palm always cancels. Try a different shape."
+        elif self.scope == "both" and side != "both":
+            self.hint = "Bring both hands into view together."
+        elif self.scope in ("left", "right") and side != self.scope:
+            self.hint = f"Show only your {self.scope} hand."
+        elif self.scope == "either" and side == "both":
+            self.hint = "Show just one hand to use the pose on either side."
+        elif not shape:
+            self.hint = (
+                "Keep both hands apart and fully visible."
+                if side == "both"
+                else "Keep your whole hand in view."
+            )
+        if self.hint:
+            self.frames.clear()
+            return
+        self.frames.append(shape)
+        if len(self.frames) == self.frames.maxlen:
+            self.captured = [
+                median(column) for column in zip(*self.frames, strict=True)
+            ]
+            self.recording = False
+            if self.scope == "auto":
+                self.scope = "both" if side == "both" else "either"
 
     @Slot(str, str, result=bool)
     def save(self, name, command):
@@ -103,32 +181,41 @@ class HandControls(QObject):
             self.desk.show(Result("That gesture name is already in use.", "error"))
             return False
         key = json.dumps(name, ensure_ascii=False)
-        if self.desk.save_commands(
-            {f"hands.poses.{key}": self.captured, f"hands.bindings.{key}": command}
-        ):
+        edits = {f"hands.poses.{key}": self.captured, f"hands.bindings.{key}": command}
+        if self.scope in ("left", "right"):
+            edits[f"hands.sides.{key}"] = self.scope
+        if self.desk.save_commands(edits):
+            self.last_saved = name
             self.reset()
+            self.desk.stateChanged.emit()
             return True
         return False
 
     @Slot(str, str)
     def bind(self, name, command):
-        if name in self.desk.session.bindings:
-            key = json.dumps(name, ensure_ascii=False)
-            if command:
-                self.desk.save_commands({f"hands.bindings.{key}": command})
-            else:
-                self.desk.save_commands(
-                    {}, [f"hands.bindings.{key}", f"hands.poses.{key}"]
-                )
+        if name not in self.desk.session.bindings or name == "Open_Palm":
+            return
+        key = json.dumps(name, ensure_ascii=False)
+        if command:
+            self.desk.save_commands({f"hands.bindings.{key}": command})
+        else:
+            explicit = self.explicit()
+            keys = [
+                f"hands.{section}.{key}"
+                for section in ("bindings", "sides", "poses")
+                if name in explicit.get(section, {})
+            ]
+            if keys:
+                self.desk.save_commands({}, keys)
 
     def expire(self, now):
-        if self.wire and not self.captured and now - self.last > 350:
-            self.wire = []
-            self.label = ""
+        if self.hands and not self.captured and now - self.last > 350:
+            self.hands = []
+            self.label = self.side = self.hint = ""
             self.frames.clear()
             self.changed.emit()
 
-    def observe(self, now, stamp, label, wire=None, shape=None):
+    def observe(self, now, stamp, hands):
         d = self.desk
         session = d.session
         if (
@@ -136,34 +223,23 @@ class HandControls(QObject):
             or not 0 <= now - stamp <= session.router.settings.gaze.stale_ms
         ):
             return
-        matched = identify(label, shape, session.hands.poses)
+        side, label, shape = observation(hands)
+        matched = identify(label, shape, session.hands.poses, side, session.hands.sides)
         if self.testing:
             if self.captured or stamp <= self.last:
                 return
             self.label = matched
-            self.wire = wire or []
+            self.hands = hands
             if self.recording:
-                if (
-                    stamp - self.last > session.controls.hand_gap_ms
-                    or not shape
-                    or self.frames
-                    and difference(shape, self.frames[0]) > MATCH
-                ):
-                    self.frames.clear()
-                if shape and label not in ("Open_Palm", "None"):
-                    self.frames.append(shape)
-                else:
-                    self.frames.clear()
-                if len(self.frames) == self.frames.maxlen:
-                    self.captured = [median(column) for column in zip(*self.frames)]
-                    self.recording = False
+                self.collect(stamp, side, label, shape)
             self.last = stamp
+            self.side = side
             self.changed.emit()
             return
 
         if d.guide or d.practice or d.capturing or d.proposal or not d.devices.camera:
             return
-        command = session.hand_command(now, stamp, matched)
+        command = session.hand_command(now, stamp, matched, side)
         busy = d.aim or session.armed or session.pending or session.router.speech
         if command == "cancel" and (busy or d.lens):
             d.action("cancel")

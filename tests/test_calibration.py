@@ -59,11 +59,14 @@ def finish(guide):
     return guide.result
 
 
-def test_quick_pass_and_legacy_maps_still_use_five_checks():
+def test_new_maps_always_use_detailed_pass_and_legacy_maps_keep_five_checks():
     guide = Guide([SCREEN], 0)
-    assert guide.targets == [(SCREEN, *p) for p in NINE + CHECKS]
-    assert guide.split == 9 and guide.hold_ms == 425
+    assert len(guide.targets) == 46
+    assert guide.split == 33 and guide.hold_ms == 900
     model = finish(guide)
+    model.checks[SCREEN.name] = replace(
+        model.checks[SCREEN.name], pairs=0, shifts=0, landed=0
+    )
     legacy = model.dump()
     for key in ("pairs", "shifts", "landed"):
         del legacy["checks"][SCREEN.name][key]
@@ -78,7 +81,7 @@ def test_quick_pass_and_legacy_maps_still_use_five_checks():
 
 
 def test_long_hold_requires_fresh_stable_frames_and_restarts_after_loss():
-    g = Guide([SCREEN], 0, detailed=True)
+    g = Guide([SCREEN], 0)
     start = g.ready
     f = sample(g)
     g.push(start - 1, f)
@@ -106,7 +109,7 @@ def test_long_hold_requires_fresh_stable_frames_and_restarts_after_loss():
 
 @pytest.mark.parametrize("checking", [False, True])
 def test_a_turn_between_neighbors_repeats_both_dots_in_the_same_phase(checking):
-    guide = Guide([SCREEN], 0, detailed=True)
+    guide = Guide([SCREEN], 0)
     while not (guide.checking == checking and guide.step.pair):
         hold(guide)
     start = guide.step
@@ -124,7 +127,7 @@ def test_a_turn_between_neighbors_repeats_both_dots_in_the_same_phase(checking):
 
 
 def test_invalid_measurements_and_excessive_turns_cannot_fill_a_hold():
-    guide = Guide([SCREEN], 0, detailed=True)
+    guide = Guide([SCREEN], 0)
     while guide.step.pose != 1:
         hold(guide)
     for i, bad in enumerate(
@@ -146,7 +149,7 @@ def test_invalid_measurements_and_excessive_turns_cannot_fill_a_hold():
 
 def test_head_instructions_enforce_relative_axis_direction_and_return():
     side = Screen("side", -1080, -400, 1080, 1920)
-    g = Guide([side], 0, detailed=True)
+    g = Guide([side], 0)
     while g.step.pose is None:
         hold(g)
     assert len(g.samples) == len(NINE + EXTRA)
@@ -171,7 +174,7 @@ def test_head_instructions_enforce_relative_axis_direction_and_return():
 
 
 def test_skip_back_pause_and_reenter_training_preserve_boundaries():
-    g = Guide([SCREEN], 0, detailed=True)
+    g = Guide([SCREEN], 0)
     while g.step.pose != 2:
         hold(g)
     count = len(g.samples)
@@ -206,7 +209,7 @@ def test_detailed_pairs_and_independent_results_across_displays(tmp_path):
         Screen("left", -1080, -300, 1080, 1920),
         Screen("wide", 0, 0, 3440, 1440),
     ]
-    g = Guide(screens, 0, detailed=True)
+    g = Guide(screens, 0)
     assert not set(g.targets[: g.split]) & set(g.targets[g.split :])
     for steps in (g.steps[: g.split], g.steps[g.split :]):
         for s in screens:
@@ -244,7 +247,7 @@ def test_detailed_pairs_and_independent_results_across_displays(tmp_path):
 
 
 def test_head_samples_teach_the_map_to_ignore_compensated_turns():
-    g = Guide([SCREEN], 0, detailed=True)
+    g = Guide([SCREEN], 0)
     detailed = finish(g)
     baseline = GazeMap.fit(g.samples[: len(NINE + EXTRA)])
     target = (930, 640)
@@ -257,7 +260,7 @@ def test_head_samples_teach_the_map_to_ignore_compensated_turns():
 def test_head_movements_alone_cannot_pass_as_following_the_dots(jitter):
     rng = np.random.default_rng(424)
     sigma = np.array([0.035, 0.035, 0.0004, 0.00025, *([0.0001] * 9)]) * jitter
-    guide = Guide([SCREEN], 0, detailed=True)
+    guide = Guide([SCREEN], 0)
     with pytest.raises(ValueError, match="hard to distinguish"):
         for step in guide.steps[: guide.split]:
             # Respond to every pose instruction, but always look at the center.
@@ -273,7 +276,7 @@ def test_live_filter_resolves_eye_only_switches_after_a_head_turn():
 
     rng = np.random.default_rng(92)
     sigma = [0.03, 0.035, 0.0004, 0.00025, *([0.0001] * 9)]
-    guide = Guide([SCREEN], 0, detailed=True)
+    guide = Guide([SCREEN], 0)
     for _ in guide.steps:
         f = sample(guide)
         for ms in range(guide.ready, guide.ready + 950, 50):
@@ -295,7 +298,7 @@ def test_live_filter_resolves_eye_only_switches_after_a_head_turn():
 
 
 def test_close_checks_detect_collapse_offset_and_drift_without_refitting():
-    g = Guide([SCREEN], 0, detailed=True)
+    g = Guide([SCREEN], 0)
     original = finish(g)
     checks = g.samples[g.split :]
     for mode, expected in (("collapse", (0, 0)), ("offset", (4, 0)), ("drift", (0, 0))):
@@ -362,7 +365,6 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
     monkeypatch.setattr(actuation, "execute", lambda *_: pytest.fail("acted"))
     desk.session.enabled = True
     desk.devices.mic = "example mic"
-    assert item(desk.window, "detailed").property("checked")
     item(desk.window, "beginCalibration").click()
     QTest.qWait(40)
     assert desk.guide.detailed and not desk.devices.mic and not desk.session.enabled
@@ -391,6 +393,20 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
     assert "left" in item(board, "poseInstruction").property("text")
     dot()
     assert "right" in item(board, "poseInstruction").property("text")
+    while desk.guide.step.pose != 5:
+        dot()
+    clock = desk.guide.ready
+    below = observation(*s.point(0.5, 0.5), (0, 0, 2))
+    desk.frame(clock, below, "", None)
+    assert item(board, "calibrationDot").property("status") == "adjust"
+    assert "Tilt" in item(board, "poseHint").property("text")
+    item(board, "confirmPose")
+    key(Qt.Key_Return)
+    assert desk.guide.manual
+    for _ in range(10):
+        clock += 100
+        desk.frame(clock, below, "", None)
+    assert desk.guide.step.pose == 6 and not desk.guide.manual
     item(board, "skipPoses")
     key(Qt.Key_Space)
     assert desk.guide.step.pair
@@ -423,10 +439,9 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
     assert load_map(desk.map_path, [s]).checks[s.name].landed == 4
     desk.navigate.emit("Calibration")
     QTest.qWait(30)
-    item(desk.window, "detailed").click()
     item(desk.window, "beginCalibration").click()
     QTest.qWait(40)
-    assert len(desk.guide.targets) == 14
+    assert len(desk.guide.targets) == 46
     board = overlay("guide-" + s.name)
     key(Qt.Key_Escape)
     assert not desk.guide and desk.can_request and desk.accuracy()[0]["pairs"] == 4
@@ -454,3 +469,70 @@ def test_practice_only_lists_outcomes_that_occurred(workspace, monkeypatch):
     assert " ".join(direct.split()) == "Withheld 1 · Skipped 5"
     assert item(desk.window, "outcomes-Lens").property("text") == "Skipped 6"
     assert desk.rounds[screen.name][0]["rows"][0]["neighbor"] == 0
+
+
+def test_shoulder_on_left_display_can_be_confirmed_without_faking_eye_data():
+    left = Screen("left", -1080, -400, 1080, 1920)
+    guide = Guide([left, SCREEN], 0)
+    while guide.step.pose != 5:
+        hold(guide)
+    stamp = guide.ready
+    near = observation(*left.point(0.5, 0.5), (0, 0, 2))
+    for t in range(stamp, stamp + 3000, 100):
+        guide.push(t, near)
+    assert guide.status == "adjust" and 0 < guide.pose_progress < 1
+    guide.confirm_pose(t + 230)
+    assert not guide.manual and guide.status == "lost"
+    stamp = t + 300
+    for invalid in (None, (np.nan,) * 13):
+        guide.push(stamp, near)
+        guide.confirm_pose(stamp + 10)
+        assert guide.manual
+        guide.push(stamp + 100, near)
+        assert guide.status == "hold"
+        guide.push(stamp + 200, invalid)
+        assert not guide.frames and not guide.manual and guide.status == "lost"
+        stamp += 300
+    guide.push(stamp, near)
+    guide.confirm_pose(stamp + 20)
+    guide.push(stamp + 5, near)
+    assert not guide.frames
+    for t in range(stamp + 100, stamp + 1000, 100):
+        guide.push(t, near)
+    assert guide.step.pose == 5
+    guide.push(stamp + 1000, near)
+    assert guide.step.pose == 6 and not guide.manual
+    assert guide.samples[-1].features == near and len(guide.samples[-1].frames) == 10
+    assert finish(guide).checks[left.name].precise(left)
+
+
+def test_tilt_threshold_jitter_can_settle_but_an_unsteady_override_cannot():
+    guide = Guide([SCREEN], 0)
+    while guide.step.pose != 5:
+        hold(guide)
+    for i in range(10):
+        angle = 3.6 if i % 2 == 0 else 3.3
+        guide.push(guide.ready + 100 * i, observation(960, 540, (0, 0, angle)))
+    assert guide.step.pose == 6
+    guide.push(guide.ready, observation(960, 540))
+    guide.confirm_pose(guide.ready)
+    for i in range(10):
+        guide.push(guide.ready + 100 * (i + 1), observation(960, 540, (0, 0, i)))
+    assert guide.step.pose == 6 and not guide.manual and not guide.progress
+
+
+@pytest.mark.parametrize("axis,offset,part", [(7, 5, "head"), (2, 0.085, "eyes")])
+def test_moving_feedback_precedes_a_rejected_hold(axis, offset, part):
+    guide = Guide([SCREEN], 0)
+    f = list(sample(guide))
+    for i in range(6):
+        frame = f.copy()
+        if i >= 3:
+            frame[axis] += offset
+        guide.push(guide.ready + 100 * i, frame)
+    assert guide.status == "moving" and part in guide.hint and guide.progress < 1
+    guide.push(guide.ready + 600, None, "Eyes closed")
+    assert guide.status == "lost" and not guide.frames
+    for i in range(10):
+        guide.push(guide.ready + 700 + 100 * i, f)
+    assert len(guide.samples) == 1

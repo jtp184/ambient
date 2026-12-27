@@ -15,7 +15,6 @@ PageScroll {
     readonly property bool recheck: prefs.reviewMode === "check"
     readonly property bool hasPairs: prefs.accuracy.some(a => a.pairs > 0 || a.saved.pairs > 0)
     readonly property int pairSpacing: results ? prefs.accuracy[0].spacing : 0
-    property bool extended: true
     property bool forgetting: false
     readonly property bool practicing: !!desk.guideState.practice
     onPracticingChanged: {
@@ -31,7 +30,7 @@ PageScroll {
         return cells.concat(check.grade)
     }
     function duration() {
-        const seconds = (extended ? 75 : 16) * screens
+        const seconds = 75 * screens
         const min = Math.floor(seconds / 60)
         const sec = seconds % 60
         return (min ? min + " min " : "") + (sec ? sec + " sec" : "")
@@ -84,7 +83,7 @@ PageScroll {
         Copy {
             visible: !root.prefs.review && !root.checked
             Layout.fillWidth: true; wrapMode: Text.Wrap
-            text: "Try a detailed pass in even light. Keep both eyes visible."
+            text: "Calibrate again in even light. Keep both eyes visible."
             size: 13; color: S.amber
         }
         RowLayout {
@@ -94,14 +93,11 @@ PageScroll {
             Item { Layout.fillWidth: true }
             ActionButton {
                 objectName: "retryMap"; glyph: "refresh"
-                text: root.recheck ? "Repeat check" : root.checked || root.prefs.reviewMode === "detailed" ? "Try again" : "Try detailed"
+                text: root.recheck ? "Repeat check" : "Try again"
                 onClicked: {
                     if (root.recheck) desk.action("check")
                     else if (root.prefs.reviewMode === "recenter" && root.checked) desk.action("recenter")
-                    else {
-                        root.extended = !root.checked || root.prefs.reviewMode === "detailed"
-                        desk.action(root.extended ? "detailed" : "calibrate")
-                    }
+                    else desk.action("calibrate")
                 }
             }
             ActionButton { objectName: "saveMap"; text: root.recheck ? "Save checks" : "Save calibration"; primary: true; glyph: "check"; onClicked: desk.action("accept") }
@@ -217,21 +213,13 @@ PageScroll {
     }
     Section {
         visible: !root.prefs.review
-        heading: root.results ? "New calibration" : "Follow the dots"
-        description: "Look at the filled dot until its ring closes. " + (root.extended ?
-            "When asked, keep looking at the center and gently turn or tilt your head. Press Space to skip these movements." :
-            "Let your head turn naturally between displays.") + " The microphone turns off during calibration."
-        gap: 14
-        OptionRow {
-            title: "Detailed pass"
-            detail: (root.extended ? "Longer holds, optional head movements and close pairs" :
-                "Quick pass with 9 targets and 5 checks per display") + "   ·   About " + root.duration()
-            Toggle {
-                objectName: "detailed"
-                Accessible.name: "Detailed pass"
-                checked: root.extended
-                onToggled: root.extended = checked
-            }
+        heading: (root.results ? "New calibration" : "Follow the dots") + "   ·   About " + root.duration()
+        description: "Look at the filled dot until the mint ring closes. Follow the head movements, then switch between nearby dots with just your eyes. The microphone turns off."
+        gap: 12
+        ReticleKey {}
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub
+            text: "If a head movement stays amber, keep looking at the dot and press Enter to use that pose. Space skips the remaining movements on this display."
         }
         RowLayout {
             Layout.fillWidth: true
@@ -243,7 +231,7 @@ PageScroll {
                 objectName: "beginCalibration"
                 primary: true; enabled: root.on && root.prefs.layoutOK
                 text: "Begin calibration"; glyph: "Calibration"
-                onClicked: desk.action(root.extended ? "detailed" : "calibrate")
+                onClicked: desk.action("calibrate")
             }
         }
     }

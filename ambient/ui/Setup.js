@@ -15,7 +15,7 @@ function camera(p) {
         if (p.feedback.target !== "os")
             return step("profiles", "Desktop commands paused", "Choose a profile with the OS target to try desktop commands.", "Profiles", "profile")
         if (!p.canRequest)
-            return step("calibration", "Preview only", "Try a detailed pass to improve your calibration.", "Review accuracy", "Calibration")
+            return step("calibration", "Preview only", "Check your camera alignment and recalibrate.", "Review accuracy", "Calibration")
         return step("calibration", "Gaze calibrated", "Review accuracy or practice pointing.", "Calibration", "Calibration")
     }
     if (!p.layoutOK)

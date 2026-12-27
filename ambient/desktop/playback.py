@@ -31,6 +31,10 @@ def reply(result):
         "pause": "pause",
         "type": "typing",
         "close": "close window",
+        "launch": "application launch",
+        "hotkey": "keyboard shortcut",
+        "shell": "shell script",
+        "python": "Python script",
     }.get(result.action, "action")
     return {
         "confirm": f"Confirm {action}.",

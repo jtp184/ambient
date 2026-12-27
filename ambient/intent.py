@@ -1,4 +1,8 @@
-"""Exact, editable spoken phrases compiled to closed actions."""
+"""Exact, editable spoken phrases compiled to configured actions."""
+
+import re
+
+from .effects import EFFECTS, VoiceEffect
 
 NUMBERS = [
     "one",
@@ -23,6 +27,13 @@ def application_key(name):
     if not isinstance(name, str) or not name.isprintable() or len(name) > 128:
         return ""
     return name.strip().casefold()
+
+
+def workspace_id(value):
+    """Only these identifiers may be used in an i3 workspace command."""
+    return isinstance(value, str) and bool(
+        re.fullmatch(r"[0-9]{1,5}|[^\W\d][\w .:+-]{0,95}", value)
+    )
 
 
 def defaults():
@@ -97,12 +108,14 @@ def vocabulary_table(tables, name, path="vocabulary."):
 class Vocabulary:
     """Profiles inherit individual bindings, switches and feedback independently."""
 
-    def __init__(self, centers, tables):
+    def __init__(self, centers, tables, *, detected=None):
         from .settings import check_keys
 
         groups = ("outputs", "workspaces", "phrases", "actions", "enabled", "responses")
         check_keys(tables, (*groups, "applications"), "vocabulary.")
         self.tables = tables
+        self.effects = {}
+        self.detected = set()
         self.commands = {
             k: v
             for k, v in DEFAULTS.items()
@@ -119,6 +132,12 @@ class Vocabulary:
         self.responses = {}
         self.custom = {}
         for group in groups:
+            if group == "actions" and detected:
+                # Configured phrases and aliases always win over discovery.
+                for phrase, command in detected.items():
+                    if phrase not in self.commands:
+                        self.commands[phrase] = command
+                        self.detected.add(phrase)
             entries = vocabulary_table(tables, group)
             for name, target in entries.items():
                 key = normalize(name)
@@ -131,9 +150,9 @@ class Vocabulary:
                         self.add(phrase, command)
                         self.targets[target_name(command)] = command
                 elif group == "workspaces":
-                    if type(target) is not int or not 1 <= target <= 10:
+                    if type(target) not in (int, str) or not workspace_id(str(target)):
                         raise ValueError(
-                            f"Expected workspace number 1..10 for {name!r}"
+                            f"Expected a workspace name or number for {name!r}"
                         )
                     self.add(
                         f"workspace {key}",
@@ -156,9 +175,21 @@ class Vocabulary:
                         )
                     self.responses[key] = target
                 else:
-                    if not isinstance(target, str):
+                    if isinstance(target, list) and len(target) == 2:
+                        effect = VoiceEffect(*target)
+                        self.effects[key] = effect
+                        command = effect.command(key)
+                    elif isinstance(target, str):
+                        self.effects.pop(key, None)
+                        command = self.targets.get(target) or parse(target)
+                        if (
+                            not command
+                            and target.startswith("workspace ")
+                            and workspace_id(target[10:])
+                        ):
+                            command = {"action": "workspace", "argument": target[10:]}
+                    else:
                         raise ValueError("Choose a command for this phrase.")
-                    command = self.targets.get(target) or parse(target)
                     if (
                         not command
                         or (
@@ -198,7 +229,7 @@ class Vocabulary:
             for key in patch:
                 merged[key].update(vocabulary_table(patch, key, path))
             if any(patch.values()):
-                self.applications[app] = Vocabulary(centers, merged)
+                self.applications[app] = Vocabulary(centers, merged, detected=detected)
 
     def for_app(self, name):
         return self.applications.get(application_key(name), self)
@@ -225,8 +256,13 @@ class Vocabulary:
                 if self.custom.get(key) in additions
                 else "",
                 "changed": key in overrides,
+                "custom": key in self.custom,
+                "detected": key in self.detected,
                 "target": target_name(command),
                 "action": command["action"],
+                "value": self.effects[key].value
+                if command["action"] in EFFECTS
+                else "",
                 "response": self.responses.get(key, ""),
                 "enabled": self.enabled.get(key, True),
             }

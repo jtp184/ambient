@@ -20,7 +20,7 @@ The [welcome tour](welcome.png) introduces Preview and explains what to try firs
 
 ## Calibration and control
 
-The [detailed pass](../live-validation.md) includes [guided head movements](head-turn.png) and [nearby dots](close-pair.png). Keep looking at the center during head movements. For pairs, keep your head still and follow the filled dot.
+The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.png) to tell you when to adjust, hold still or bring your eyes back into view. Keep looking at the center as you turn or tilt. If the [shoulder tilt](head-turn.png) stays amber when you’re in position, press **Enter** to accept the angle and hold still as the ring closes. For [nearby dots](close-pair.png), move just your eyes and follow the filled one.
 
 [Accuracy review](calibration.png) compares the gaze estimates with five check targets per display. Here the portrait displays qualify for window actions and the center display qualifies for direct pointing. **Shifts** and **Both dots** show how well the map distinguished four fresh pairs on each display.
 
@@ -36,27 +36,29 @@ The [detailed pass](../live-validation.md) includes [guided head movements](head
 
 ![Session control permission dialog](consent.png)
 
-## Test inputs
+## Calibrate inputs
 
-[Voice calibration](test-voice.png) compares an example phrase with a sample transcript, matched action and response. [Whistle practice](test-whistle.png) shows how to reproduce a pitch pattern. [Keyboard calibration](test-keys.png) checks a shortcut without running it.
+[Voice calibration](test-voice.png) compares your example with the transcript, matched action and reply. [Keyboard calibration](test-keys.png) checks a shortcut without running it.
 
-| A phrase and its response | Whistle reference |
+[Whistle calibration](../whistles.md#calibrate-your-whistles) starts with your low and high notes. Then whistle two groups of three to measure your natural pause. Match each [highlighted shape](whistle-check.png) before you [review the changes](whistle-review.png).
+
+| An exact voice match | A pause between groups |
 | --- | --- |
-| ![Voice test for Take five](test-voice.png) | ![Example of three notes and two gaps](test-whistle.png) |
+| ![Voice test for Take five](test-voice.png) | ![Three notes detected, waiting for the second group](test-whistle.png) |
 
-The [hand preview](hands.png) draws 21 joints detected in a fixture image. Capture a pose here, then assign or change its action in [Commands → Hands](gestures.png).
+[Hand calibration](hand-idle.png) shows the five fingertips of each hand before you turn on the camera. **Preview hands** shows the measured joints. The example below uses a test image and its reflection. “Double lift” is a custom two-hand pose. You can assign it an action in [Commands → Hands](gestures.png).
 
-![Wireframe of a thumbs-up in the hand calibration page](hands.png)
+![Left and right hand landmarks with a custom gesture detected](hands.png)
 
 ## Commands and settings
 
-[Commands → Voice](voice.png) brings installed and personal phrases into one searchable list. Each phrase has a switch and an Edit button.
+[Commands → Voice](voice.png) keeps the phrase list next to the editor. Filter by action, source or status and switch all matches on or off together. [Nicknames](nicknames.png) lists the names Ambient found on your displays and i3 workspaces.
 
-![English phrases and corresponding actions](voice.png)
+![The phrase library and the grouped action menu for Pause](voice.png)
 
-The [phrase editor](shortcuts.png) pairs “Take five” with Pause media and a custom reply. The [Firefox example](apps.png) switches it off for one application.
+The [phrase editor](shortcuts.png) pairs “Save draft” with **Ctrl+Shift+S**. Other options include launching an application or running a saved shell or Python snippet. The [Firefox example](apps.png) disables “Take five” only in that application.
 
-![Adding a personal spoken shortcut](shortcuts.png)
+![Recording a keyboard shortcut for a personal phrase](shortcuts.png)
 
 [Tracking settings](settings.png) control the gaze marker, hold time, smoothing and attention level. [Safety](safety.png) collects confirmation settings, timeouts and permissions.
 

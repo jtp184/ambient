@@ -1,0 +1,222 @@
+"""Feed real pitch detection and the guided mic session without opening a device."""
+
+import sys
+
+import numpy as np
+import pytest
+
+from ambient.audio import FRAME_MS, SIZE
+from ambient.desktop import workers
+from ambient.desktop.whistle_calibration import CalibrationCoach, closing_pause
+from ambient.desktop.whistles import example
+from ambient.settings import Settings, Whistle
+from tests.test_speech import Microphone
+
+
+def tone(hz, count=16):
+    return (0.07 * np.sin(2 * np.pi * hz * np.arange(count * SIZE) / 16000)).astype("f")
+
+
+def gap(n=30):
+    return np.zeros(n * SIZE, dtype="f")
+
+
+def triplets(gaps=(4, 4, 17, 5, 4, 30)):
+    return np.concatenate([np.r_[tone(1700, 6), gap(rest)] for rest in gaps])
+
+
+def play(coach, *samples):
+    events = []
+    for i, frame in enumerate(np.concatenate(samples).reshape(-1, SIZE)):
+        if event := coach.push(100 + i * FRAME_MS, frame):
+            assert event[0] == "whistle_test"
+            events.append(event[1])
+    return events[-1]
+
+
+@pytest.mark.parametrize("quick", [False, True])
+@pytest.mark.parametrize("mode", ["glides", "both", "melodies", "bends"])
+def test_guided_whistles_adapt_then_require_complete_matching_patterns(mode, quick):
+    options = Whistle(mode=mode, quick_notes=quick, pause_ms=256)
+    coach = CalibrationCoach(options, {})
+    low = play(coach, tone(900), gap())
+    assert low["calibration"]["stage"] == "range"
+    assert not coach.band
+    play(coach, tone(1000), gap())
+    assert not coach.band and "higher" in coach.feedback
+    play(coach, tone(2600), gap())
+    assert coach.stage == "timing" and coach.band == [800, 2850]
+    play(coach, triplets((9, 4, 5, 3, 5, 30)))
+    assert coach.stage == "timing" and "again" in coach.feedback
+    play(coach, triplets((9, 4, 20, 4, 4, 30)))
+    assert coach.stage == "patterns" and 288 < coach.pause < 640
+    assert coach.whistles.melody.pause * coach.whistles.melody.frame_ms == coach.pause
+    assert coach.whistles.glides.low == 800
+    play(coach, example(coach.patterns[-1], coach.options), gap())
+    assert not coach.matched
+    for pattern in coach.patterns:
+        play(coach, example(pattern, coach.options))
+        assert pattern not in coach.matched
+        result = play(coach, gap())
+        assert coach.matched[-1] == pattern
+    assert result["calibration"]["stage"] == "review"
+    assert options.low_hz == 1000 and options.pause_ms == 256
+
+
+def test_pauses_reject_ambiguous_or_impossible_spacing_and_reset_partial_attempts():
+    assert closing_pause([96, 128, 800, 224, 128]) == 416
+    assert closing_pause([64, 64, 320, 64, 64]) == 256
+    assert not closing_pause([220, 96, 256, 100, 100])
+    assert not closing_pause([820, 90, 1500, 120, 120])
+    coach = CalibrationCoach(Whistle(), {"band": [900, 2400]})
+    play(coach, tone(1300, 6), gap(4), tone(1300, 6), gap())
+    assert coach.timing.count == 2
+    coach.cancel(gap=True)
+    assert not coach.timing.count and coach.stage == "timing"
+    play(coach, tone(1300, 2), gap())
+    assert not coach.timing.count and "longer" in coach.feedback
+    play(coach, tone(4000, 6), gap())
+    assert not coach.timing.count and "range" in coach.feedback
+
+
+def test_practice_worker_stops_at_review_without_starting_command_audio(monkeypatch):
+    samples = np.r_[
+        tone(900),
+        gap(),
+        tone(2600),
+        gap(),
+        triplets(),
+        example("rise", Whistle()),
+        gap(),
+        example("fall", Whistle()),
+        gap(),
+    ]
+    mic = Microphone(samples, 16000)
+    monkeypatch.setitem(sys.modules, "sounddevice", mic)
+    monkeypatch.setattr(workers, "require_models", lambda *_: pytest.fail("voice"))
+    monkeypatch.setattr(workers, "now_ms", lambda: 1000)
+    workers.mic(mic, None, Settings(), "practice", 60_000, {})
+    assert mic.closed and mic.events[-1] == ("whistle_end",)
+    assert mic.events[-2][1]["calibration"]["stage"] == "review"
+    assert {event[0] for event in mic.events} <= {
+        "microphone",
+        "level",
+        "whistle_end",
+        "whistle_test",
+    }
+
+
+def test_quiet_guide_resumes_and_saves_only_after_review(workspace, monkeypatch):
+    from PySide6.QtTest import QTest
+
+    from tests.qt_helpers import StubWorker, click_control, item
+
+    d = workspace
+    d.window.resize(1000, 800)
+    d.profile("quiet", False)
+    options = d.prefs.router.settings.whistle
+    checkpoints = []
+
+    def start(target, root, settings, mode, deadline, checkpoint):
+        assert target is workers.mic and mode == "practice" and deadline
+        checkpoints.append(checkpoint)
+        return StubWorker(("microphone", "Example mic"))
+
+    monkeypatch.setattr(workers, "Worker", start)
+    click_control(d, "navCalibration")
+    click_control(d, "calibrateWhistles")
+    click_control(d, "startWhistleGuide")
+    d.pump()
+    assert d.devices.testing and not d.session.enabled
+    first = CalibrationCoach(options, checkpoints[-1])
+    event = play(first, tone(900), gap(), tone(2600), gap())
+    d.handle("whistle_test", (event,))
+    assert "groups" in item(d.window, "whistleStep").property("text")
+    d.whistles.applyCalibration()
+    assert d.prefs.saved is None
+    d.whistles.tick(d.whistles.deadline)
+    QTest.qWait(40)
+    assert not d.devices.testing
+    assert item(d.window, "startWhistleGuide").property("text") == "Continue"
+    click_control(d, "startWhistleGuide")
+    d.pump()
+    coach = CalibrationCoach(options, checkpoints[-1])
+    assert coach.stage == "timing"
+    event = play(coach, triplets())
+    d.handle("whistle_test", (event,))
+    for shape in coach.patterns:
+        event = play(coach, example(shape, coach.options), gap())
+        d.handle("whistle_test", (event,))
+    QTest.qWait(40)
+    assert not d.devices.testing and not d.devices.active
+    assert d.prefs.saved is None and not d.session.enabled
+    click_control(d, "saveWhistleGuide")
+    proposed = d.prefs.router.settings
+    assert not proposed.desktop.whistle and proposed.controls.triggers == ("hotkey",)
+    assert proposed.whistle == coach.options
+    assert d.prefs.config.select("base")[0].settings.whistle == options
+    assert not d.whistles.trace
+
+
+def test_guide_rejects_multiple_glides_in_one_attempt_and_checks_the_active_mode():
+    options = Whistle()
+    draft = {"band": [900, 2900], "pause": 384, "matched": []}
+    coach = CalibrationCoach(options, draft)
+    play(coach, example("fall", options), gap(5), example("rise", options), gap())
+    assert coach.retry and not coach.matched and "One shape" in coach.feedback
+    play(coach, example("rise", options), gap())
+    assert not coach.retry and coach.matched == ["rise"]
+    assert not draft["matched"]
+    melodies = CalibrationCoach(Whistle(mode="melodies"), draft)
+    assert not melodies.whistles.use_glides
+    play(melodies, example("rise", options), gap())
+    assert not melodies.matched
+
+
+def test_bends_request_more_room_before_timing_and_timing_ignores_failed_tail():
+    coach = CalibrationCoach(Whistle(mode="bends"), {})
+    play(coach, tone(3900), gap(), tone(4300), gap())
+    assert coach.retry and coach.stage == "range" and not coach.pitches
+    play(coach, tone(1200), gap(), tone(2500), gap())
+    assert coach.stage == "timing"
+    play(coach, tone(1700, 2), gap(4), tone(1700, 6), gap(4), tone(1700, 6), gap())
+    assert not coach.timing.count and coach.retry
+    play(coach, triplets())
+    assert coach.stage == "patterns" and not coach.retry
+
+
+def test_can_test_one_shape_and_redo_pauses_without_losing_range(
+    workspace, monkeypatch
+):
+    from tests.qt_helpers import click_control, fake_mic, item
+
+    d = workspace
+    fake_mic(d, monkeypatch)
+    click_control(d, "navCalibration")
+    click_control(d, "calibrateWhistles")
+    coach = CalibrationCoach(Whistle(), {"band": [950, 3100], "pause": 448})
+    d.whistles.update(
+        play(
+            coach,
+            example("rise", coach.options),
+            gap(),
+            example("fall", coach.options),
+            gap(),
+        )
+    )
+    assert d.whistles.draft["stage"] == "review"
+    click_control(d, "togglePatternTest")
+    click_control(d, "whistleTest")
+    d.pump()
+    assert d.devices.testing and d.whistles.trace["pattern"] == "up-down"
+    click_control(d, "whistleTest")
+    click_control(d, "togglePatternTest")
+    assert d.whistles.draft["stage"] == "review"
+    click_control(d, "redoWhistlePauses")
+    assert not d.devices.active
+    assert d.whistles.draft["band"] == [950, 3100]
+    assert not d.whistles.draft["pause"] and not d.whistles.draft["matched"]
+    assert "groups of three" in item(d.window, "whistleStep").property("text")
+    assert not d.prefs.saved
+    d.profile("quiet", False)
+    assert not d.whistles.draft

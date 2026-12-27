@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 from ambient.desktop import actuation, bridge, workers
 from ambient.desktop.controls import ACTIONS, KEYS
 from ambient.desktop.tracking import Point
+from ambient.gestures import Hand
 from tests.qt_helpers import (
     StubWorker,
     click_control,
@@ -368,7 +369,7 @@ def test_compact_start_one_command_then_downgrade(ready):
 def test_hand_level_switch_reuses_camera_and_requires_a_fresh_neutral_pose(ready):
     d, gaze = ready
     d.devices.models["hands"] = "ready"
-    d.edit("desktop.confirm_gesture", True)
+    d.edit("hands.bindings.Closed_Fist", "confirm")
     d.action("use-voice")
     d.pump()
     mic = d.devices.active["mic"]
@@ -385,7 +386,11 @@ def test_hand_level_switch_reuses_camera_and_requires_a_fresh_neutral_pose(ready
     assert not d.session.enabled and d.attention == "watching"
     assert not camera.closed and not mic.closed and d.state["changingHands"]
     camera.events_to_send.extend(
-        [("hands", 1, True, ""), ("hand", gaze(), "Open_Palm"), ("hands", 2, False, "")]
+        [
+            ("hands", 1, True, ""),
+            ("hand", gaze(), [Hand("left", "Open_Palm")]),
+            ("hands", 2, False, ""),
+        ]
     )
     d.pump()
     assert not d.devices.hands and d.state["changingHands"]
@@ -395,18 +400,18 @@ def test_hand_level_switch_reuses_camera_and_requires_a_fresh_neutral_pose(ready
     d.action("rehearse")
     gaze(700)
     d.action("point")
-    for label in ["Thumb_Up"] * 8 + ["None"] * 2 + ["Thumb_Up"] * 6:
-        d.handle("hand", (gaze(100), label))
+    for label in ["Closed_Fist"] * 8 + ["None"] * 2 + ["Closed_Fist"] * 6:
+        d.handle("hand", (gaze(100), [] if label == "None" else [Hand("left", label)]))
     d.refresh_live()
     assert (
         d.live["canGesture"]
         and d.live["handReady"]
         and 0.7 < d.live["handProgress"] < 1
     )
-    d.handle("hand", (gaze(100), "Thumb_Up"))
+    d.handle("hand", (gaze(100), [Hand("left", "Closed_Fist")]))
     assert d.message["kind"] == "preview" and not d.session.pending
     d.action("arm")
-    d.handle("hand", (gaze(100), "Open_Palm"))
+    d.handle("hand", (gaze(100), [Hand("left", "Open_Palm")]))
     assert not d.session.armed and not mic.closed
     d.edit("level", 2)
     assert not d.devices.hands and not camera.closed and not mic.closed

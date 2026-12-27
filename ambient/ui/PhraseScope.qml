@@ -12,7 +12,7 @@ ColumnLayout {
     enabled: !testing
     RowLayout {
         Layout.fillWidth: true; spacing: 8
-        Copy { text: "Application"; color: S.sub }
+        Copy { visible: !root.editing || root.width > 520; text: "Application"; color: S.sub }
         Picker {
             objectName: root.prefix + "PhraseApp"
             Accessible.name: "Application for phrases"
@@ -23,7 +23,7 @@ ColumnLayout {
         }
         ActionButton {
             objectName: root.prefix + "FindApps"
-            text: "Find apps"; small: true; glyph: "refresh"
+            text: root.editing && root.width < 410 ? "" : "Find apps"; small: true; glyph: "refresh"
             help: "List open applications in i3"
             enabled: root.prefs.i3Running
             onClicked: desk.scanApps()

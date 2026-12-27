@@ -1,7 +1,6 @@
 """Regressions that need the live desktop policy, independent of X11 or sensors."""
 
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 
@@ -15,9 +14,15 @@ SCREEN = Screen("DP-1", -1080, 120, 1080, 1920)
 POINT = Point(1000, SCREEN, -680, 700, 50, 65, 1.0, True, True, "On target")
 
 
-def session_for(tmp_path, **options):
+def session_for(tmp_path, *, fist="ignore", **options):
     prefs = Preferences(tmp_path / "ambient.toml", [SCREEN])
-    prefs.edit({"level": 3, **{f"desktop.{k}": v for k, v in options.items()}})
+    prefs.edit(
+        {
+            "level": 3,
+            "hands.bindings.Closed_Fist": fist,
+            **{f"desktop.{k}": v for k, v in options.items()},
+        }
+    )
     moves = []
     session = Session(prefs, lambda x, y: moves.append((x, y)), set)
     session.observe(POINT.ms, POINT)
@@ -75,13 +80,13 @@ def test_command_uses_original_speech_target_and_fresh_confirmation(
 
 def test_gesture_needs_release_after_prompt_and_continuous_hold(tmp_path, monkeypatch):
     monkeypatch.setattr(actuation, "current_window", lambda p: None)
-    session, _ = session_for(tmp_path, confirm_gesture=True)
+    session, _ = session_for(tmp_path, fist="confirm")
     session.enabled = True
     serial, _ = session.arm(1000, "whistle")
     session.onset(1000, 1000, serial)
     session.final(1100, serial, "pause")
 
-    def hand(stamp, label="Thumb_Up"):
+    def hand(stamp, label="Closed_Fist"):
         return session.hand_command(stamp, stamp, label) == "confirm"
 
     assert not any(hand(t, "None") for t in (900, 1000))
@@ -93,9 +98,6 @@ def test_gesture_needs_release_after_prompt_and_continuous_hold(tmp_path, monkey
     assert not any(hand(t) for t in range(3100, 3700, 100))
     assert hand(3700)
     assert not hand(3800)
-    up = [SimpleNamespace(category_name="Thumb_Up", score=0.9)]
-    assert workers.hand_label([up, up]) == "Unknown"
-    assert workers.hand_label([up]) == "Thumb_Up"
 
 
 def test_sensitive_commands_reject_gestures_and_changed_windows(tmp_path, monkeypatch):
@@ -103,7 +105,7 @@ def test_sensitive_commands_reject_gestures_and_changed_windows(tmp_path, monkey
         1, 1, (0, 0, 1080, 1920), (400, 580), (-1080, 120, 1080, 1920)
     )
     monkeypatch.setattr(actuation, "current_window", lambda p: window)
-    session, _ = session_for(tmp_path, confirm_gesture=True, allow_close=True)
+    session, _ = session_for(tmp_path, fist="confirm", allow_close=True)
     session.enabled = True
     serial, _ = session.arm(1000, "hotkey")
     session.onset(1020, 1010, serial)

@@ -62,7 +62,7 @@ ApplicationWindow {
         return w.mode !== "glides" && w.patterns.confirm ? " or whistle " + S.tune(w.patterns.confirm) : ""
     }
     readonly property string handHint: !live.canGesture ? "" :
-        !live.handReady ? "   ·   Lower your hand first" :
+        !live.handReady ? "   ·   Lower your hands first" :
         live.handProgress ? "   ·   Hold " + Math.round(live.handProgress * 100) + "%" :
         " or hold " + prefs.hand.poses.filter(p => p.action === "confirm").map(p => p.name).join(" / ")
     readonly property string micLabel: prefs.mic === "starting" ? "Starting mic…" :
@@ -101,6 +101,10 @@ ApplicationWindow {
     function commandsPage(index) {
         commandIndex = index
         go("Commands")
+    }
+    function tryVoice(phrase) {
+        calibrate(1)
+        calibration.choosePhrase(phrase)
     }
     function tryWhistle(pattern, range = false) {
         calibrate(2)
@@ -590,6 +594,11 @@ ApplicationWindow {
                     "Point and Focus will ask for confirmation. " : "Shortcuts can move your pointer or change focus immediately. ") +
                 (root.prefs.voiceConfirm ? "Spoken actions need confirmation. " : "Voice commands armed by key can run immediately. ") +
                 (root.whistlesEnabled ? (root.prefs.whistleConfirm ? "Whistled actions ask first." : "Whistled actions can run immediately.") : "")
+        }
+        Copy {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.amber
+            visible: root.prefs.customEffects
+            text: "This profile has custom voice actions. Sending a hotkey, launching an app or running code always needs explicit confirmation."
         }
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.amber
