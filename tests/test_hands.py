@@ -57,12 +57,14 @@ def test_worker_keeps_both_hands_and_only_absence_counts_as_release():
     assert observation(workers.hand_sample(result(), 2)) == ("", "None", [])
 
 
-def test_invalid_landmarks_interrupt_a_pose_but_can_still_cancel():
+def test_invalid_landmarks_and_low_confidence_interrupt_every_pose():
     frame = result(("Left", "Closed_Fist", 0.96))
     frame.hand_landmarks[0][4].x = float("nan")
     assert observation(workers.hand_sample(frame, 1)) == ("left", "Unknown", [])
     frame.gestures[0][0].category_name = "Open_Palm"
-    assert observation(workers.hand_sample(frame, 1))[1] == "Open_Palm"
+    assert observation(workers.hand_sample(frame, 1))[1] == "Unknown"
+    frame = result(("Left", "Open_Palm", 0.55))
+    assert observation(workers.hand_sample(frame, 1))[1] == "Unknown"
 
 
 @pytest.mark.parametrize("retired", LEGACY_POSES)
@@ -92,7 +94,7 @@ def test_uncertain_sides_cannot_be_used_for_a_pair_or_a_left_only_gesture():
     side, label, shape = observation(hands[:1])
     assert identify(label, shape, {"One": shape}, side, {"One": "left"}) == "Unknown"
     frame.gestures[1][0].category_name = "Open_Palm"
-    assert observation(workers.hand_sample(frame, 1))[1] == "Open_Palm"
+    assert observation(workers.hand_sample(frame, 1)) == ("both", "Unknown", [])
 
 
 def test_simultaneous_match_is_order_independent_and_rejects_one_bad_half():
@@ -115,8 +117,8 @@ def test_simultaneous_match_is_order_independent_and_rejects_one_bad_half():
     assert match(replace(left, shape=b), replace(right, shape=a)) == "Unknown"
     assert match(left, replace(right, shape=[1.63] * SIZE)) == "Unknown"
     assert match(left, replace(right, side="")) == "Unknown"
-    assert match(left, replace(right, label="Open_Palm")) == "Open_Palm"
-    assert match(replace(left, label="Open_Palm"), right) == "Open_Palm"
+    assert match(left, replace(right, label="Open_Palm")) == "Together"
+    assert match(replace(left, label="Open_Palm"), right) == "Together"
     assert match(right) == "Closed_Fist"
     with pytest.raises(ValueError, match="similar"):
         Hands(poses=poses, sides={"Left": "left"})
@@ -148,7 +150,7 @@ def test_changing_hands_restarts_hold_and_pair_cannot_fall_back_to_single():
     assert not any(
         f.observe(ms, "Closed_Fist", "left") for ms in range(1900, 3100, 100)
     )
-    assert f.observe(3100, "Open_Palm", "right") == "Open_Palm"
+    assert not f.observe(3100, "Open_Palm", "right")
 
 
 @pytest.fixture
@@ -204,7 +206,7 @@ def test_record_preview_save_and_rehearse_two_hands(demo):
     frame(LEFT, RIGHT, gap=250)
     assert len(d.hands.frames) == 1
     frame(LEFT, replace(RIGHT, label="Open_Palm"))
-    assert not d.hands.frames and "Open palm" in d.hands.preview["hint"]
+    assert len(d.hands.frames) == 2 and not d.hands.preview["hint"]
     frame(LEFT, RIGHT, steps=7)
     assert d.hands.captured == LEFT.shape + RIGHT.shape
     assert not d.session.pending
@@ -241,6 +243,9 @@ def test_record_preview_save_and_rehearse_two_hands(demo):
     frame(LEFT, RIGHT)
     assert d.session.pending
     frame(LEFT, replace(RIGHT, label="Open_Palm"))
+    assert d.session.pending
+    frame(steps=2)
+    frame(replace(RIGHT, label="Open_Palm"), steps=7)
     assert not d.session.pending
     assert not d.session.hand.neutral
     frame(LEFT, RIGHT, steps=8)
@@ -274,3 +279,56 @@ def test_side_specific_capture_and_retake(demo):
     assert not d.hands.recording and not d.hands.frames
     d.hands.bind("Left pinch", "")
     assert d.session.hands.sides == {"Right pinch": "right"}
+
+
+@pytest.mark.parametrize(
+    "key,title", [("Open_Palm", "Open palm"), ("Closed_Fist", "Closed fist")]
+)
+def test_pose_presets_support_capture_scope_rebinding_and_restore(demo, key, title):
+    d, frame = demo
+    original = d.session.bindings[key]
+    d.hands.record("left")
+    frame(replace(LEFT, label=key), steps=7)
+    assert d.hands.captured == LEFT.shape
+    item(d.window, "poseName").setProperty("text", title)
+    item(d.window, "poseAction").setProperty(
+        "currentIndex", HAND_ACTIONS.index("point")
+    )
+    item(d.window, "savePose").click()
+    QTest.qWait(40)
+    assert d.session.bindings[key] == original
+    item(d.window, "confirmReplacePose").click()
+    assert d.session.bindings[key] == "point"
+    assert d.session.hands.side(key) == "left"
+    frame(replace(LEFT, label="Unknown"))
+    assert d.hands.preview["label"] == title
+    frame(replace(RIGHT, label=key))
+    assert d.hands.preview["label"] == "Unknown"
+    click_control(d, "navCommands")
+    click_control(d, "tabHands")
+    click_control(d, "pose-" + key)
+    assert item(d.window, "gesture-" + key).property("currentText") == "Move pointer"
+    item(d.window, "gestureSide").activated.emit(2)
+    d.hands.bind(key, "confirm")
+    assert d.session.hands.side(key) == "right"
+    assert d.session.bindings[key] == "confirm"
+    click_control(d, "enablePose-" + key)
+    assert d.session.bindings[key] == "ignore"
+    assert (
+        Config(d.prefs.path.read_text()).select()[0].settings.hands.binding(key)
+        == "confirm"
+    )
+    click_control(d, "enablePose-" + key)
+    assert d.session.bindings[key] == "confirm"
+    item(d.window, "resetPose").click()
+    assert d.session.bindings[key] == original
+    assert key not in d.session.hands.poses
+    assert not d.session.hands.sides
+
+
+def test_side_scoped_preset_filters_classifier_and_accepts_user_shape():
+    shape = [1.5] * SIZE
+    sides = {"Open_Palm": "left"}
+    assert identify("Open_Palm", shape, {}, "right", sides) == "Unknown"
+    assert identify("Open_Palm", shape, {}, "left", sides) == "Open_Palm"
+    assert identify("Open_Palm", shape, {"Five": shape}, "right", sides) == "Five"

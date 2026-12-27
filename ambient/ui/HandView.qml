@@ -29,6 +29,7 @@ Rectangle {
             strong: true; size: 13
         }
         Copy {
+            Layout.maximumWidth: root.width * 0.52
             text: root.status; size: 12
             color: root.detected ? root.certain ? S.accent : S.amber : S.dim
         }

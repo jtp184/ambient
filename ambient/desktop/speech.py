@@ -187,8 +187,11 @@ class SpeechInput:
             serial = self.serial
             self.cancel()
             return ("whistle", ms, pattern, serial)
-        if meaning == "ignore" or self.serial is not None:
+        if self.serial is not None:
             return None
+        if meaning == "ignore":
+            # An unassigned tune can be shown in Commands, never dispatched.
+            return ("whistle_unassigned", ms, pattern) if "-" in pattern else None
         if self.detector and meaning == "arm" and pattern not in ("rise", "fall"):
             if self.noisy_pause():
                 return ("whistle_retry", ms, pattern, None)

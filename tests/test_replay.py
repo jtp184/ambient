@@ -151,7 +151,7 @@ def test_invalid_window_id():
         tracked().process(Event(170, "window", "center=123;kill"))
 
 
-def test_open_palm_always_cancels():
+def test_default_palm_cancels_after_release():
     s = Session(CONFIG, "linux")
     for e in (
         Event(0, "level", "3"),
@@ -160,4 +160,6 @@ def test_open_palm_always_cancels():
         Event(3, "approval", "a"),
     ):
         s.process(e)
-    assert not s.process(Event(4, "gesture", "Open_Palm"))["status"]["approval"]
+    assert s.process(Event(4, "gesture", "Open_Palm"))["status"]["approval"]
+    s.process(Event(5, "gesture", "None"))
+    assert not s.process(Event(6, "gesture", "Open_Palm"))["status"]["approval"]

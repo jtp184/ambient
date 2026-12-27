@@ -54,7 +54,7 @@ continuous=true
         '[vocabulary.actions]\npause="type this"',
         "[hands.poses]\ntest=[1,2]",
         '[hands.bindings]\nVictory="type"',
-        '[hands.bindings]\nOpen_Palm="confirm"',
+        '[hands.bindings]\nOpen_Palm="not-an-action"',
         '[hands.bindings]\nPointing_Up="control"',
     ],
 )
@@ -233,7 +233,7 @@ def test_pose_template_and_hand_worker_classification():
         )
         == "OK"
     )
-    assert identify("Open_Palm", shape, {"OK": shape}) == "Open_Palm"
+    assert identify("Open_Palm", shape, {"OK": shape}) == "OK"
     assert identify("Unknown", shape, {"OK": shape, "other": shape}) == "Unknown"
     assert not signature([(0, 0, 0)] * 21)
     landmarks = [SimpleNamespace(x=x, y=y, z=z) for x, y, z in points]
@@ -304,6 +304,9 @@ def test_custom_hand_record_hold_release_and_cancel(workspace, monkeypatch):
     for label in ["None"] * 2 + ["Unknown"] * 7:
         hand(label)
     assert d.session.pending
+    for label in ["None"] * 2 + ["Open_Palm"] * 6:
+        hand(label)
+    assert d.session.pending
     hand("Open_Palm")
     assert not d.session.pending
     for _ in range(10):
@@ -317,11 +320,45 @@ def test_tour_is_replayable_and_keeps_inputs_closed(workspace):
     d = workspace
     click_control(d, "navSetup")
     click_control(d, "restartTour")
-    for _ in range(4):
+    for page, key, tab, highlight in (
+        ("Workspace", "", 0, ""),
+        ("Calibration", "calibrationIndex", 0, "calibrateGaze"),
+        ("Calibration", "calibrationIndex", 5, "calibrateActions"),
+        ("Commands", "commandIndex", 1, "tabVoice"),
+        ("Settings", "settingsIndex", 2, "tabSafety"),
+    ):
         click_control(d, "nextTour")
+        assert d.window.property("page") == page
+        if key:
+            assert d.window.property(key) == tab
+            item(d.window, "tour-" + highlight)
+        assert not d.devices.active and not d.session.enabled
+    click_control(d, "nextTour")
+    assert d.window.property("page") == "Setup"
     assert (bridge.data_path() / "tour-complete").is_file()
     click_control(d, "restartTour")
     click_control(d, "skipTour")
+    assert not d.window.property("touring")
+    assert not d.devices.active and not d.prefs.path.exists()
+
+
+@pytest.mark.parametrize("workspace", ["first-visit"], indirect=True)
+def test_first_launch_tour_back_resume_escape_in_a_small_panel(workspace):
+    d = workspace
+    d.window.resize(683, 384)
+    QTest.qWait(40)
+    assert d.window.property("page") == "Setup" and d.window.property("touring")
+    click_control(d, "nextTour")
+    click_control(d, "nextTour")
+    click_control(d, "backTour")
+    assert d.window.property("page") == "Workspace"
+    click_control(d, "navSettings")
+    assert item(d.window, "nextTour").property("text") == "Resume"
+    click_control(d, "nextTour")
+    assert d.window.property("page") == "Workspace"
+    QTest.keyClick(d.window, Qt.Key_Escape)
+    assert not d.window.property("touring")
+    assert (bridge.data_path() / "tour-complete").is_file()
     assert not d.devices.active and not d.prefs.path.exists()
 
 
@@ -374,7 +411,7 @@ def test_setup_input_links_open_calibration_without_starting_capture(workspace):
         assert not d.devices.active and not d.session.enabled
 
 
-def test_marker_modes_preserve_existing_preferences_and_settings_links(workspace):
+def test_marker_modes_and_sound_settings_preserve_existing_preferences(workspace):
     d = workspace
     d.window.resize(1112, 850)
     QTest.qWait(40)
@@ -395,13 +432,16 @@ def test_marker_modes_preserve_existing_preferences_and_settings_links(workspace
     click_control(d, "tabSafety")
     click_control(d, "confirmWhistle")
     assert not d.state["whistleConfirm"]
-    click_control(d, "tabSpeech")
+    click_control(d, "tabSound")
+    click_control(d, "audioCues")
     before = d.state["options"]["cues"]
     click_control(d, "soundCues")
     assert d.state["options"]["cues"] != before
     click_control(d, "navCalibration")
     click_control(d, "calibrateKeyboard")
-    click_control(d, "keySettings")
+    item(d.window, "detectedKey")
+    click_control(d, "navCommands")
+    click_control(d, "tabKeyboard")
     assert d.window.property("page") == "Commands"
     item(d.window, "keyModifiers")
     assert not d.devices.active and not d.session.enabled
@@ -463,7 +503,7 @@ def test_audio_recognizes_confirm_after_release_only(mode, pattern, key):
         assert events[0][1] >= len(sound) // SIZE * 32
 
 
-def test_whistle_and_hands_cannot_confirm_close(workspace, monkeypatch):
+def test_whistle_and_hands_cannot_confirm_close_by_default(workspace, monkeypatch):
     d = workspace
     clock = SimpleNamespace(now=1000)
     monkeypatch.setattr(bridge, "now_ms", lambda: clock.now)

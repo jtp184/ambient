@@ -8,25 +8,16 @@ PageScroll {
     readonly property var prefs: shell.prefs
     readonly property var step: shell.cameraStep
     readonly property bool ready: prefs.canRequest
-    property bool tour: prefs.welcome
     onVisibleChanged: if (visible) contentY = 0
 
-    Welcome {
-        id: welcome
-        visible: root.tour
-        onDone: {
-            root.tour = false
-            desk.finishTour()
-            root.contentY = 0
-        }
-    }
     Section {
-        edge: root.ready ? S.divider : "#49655b"
+        edge: root.shell.guided ? S.accent : root.ready ? S.divider : "#49655b"
         OptionRow {
-            title: root.step.title
+            title: root.step.action === "camera" ? "Camera ready" : root.step.title
             detail: root.step.detail
-            glyph: root.ready ? "check" : "camera"
+            glyph: root.ready || root.step.action === "camera" ? "check" : "camera"
             ActionButton {
+                visible: root.step.action !== "camera" && !root.shell.busy
                 objectName: "setupCamera"
                 text: root.step.button
                 primary: !root.ready && !root.shell.busy && root.step.action !== "cancel-download"
@@ -112,14 +103,10 @@ PageScroll {
         Layout.fillWidth: true
         Copy { Layout.fillWidth: true; color: S.dim; size: 13; text: "Ambient " + root.prefs.version }
         ActionButton {
-            visible: !root.tour
+            visible: !root.shell.touring
             objectName: "restartTour"
             text: "Replay tour"; glyph: "refresh"; small: true; quiet: true
-            onClicked: { welcome.step = 0; root.tour = true; root.contentY = 0 }
-        }
-        ActionButton {
-            objectName: "setupDevices"; text: "Devices and models"; glyph: "Settings"; small: true; quiet: true
-            onClicked: root.shell.settings(0)
+            onClicked: { root.contentY = 0; root.shell.startTour() }
         }
     }
 }

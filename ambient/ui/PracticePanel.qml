@@ -25,8 +25,8 @@ Section {
     description: !screen ? "" : !point ? prefs.disabled.includes("point") ? "Pointing is disabled in this profile." :
                  "This display needs a better calibration before you can practice." :
                  round ? "" :
-                 (direct ? "Try six targets directly and again with the lens." : "Try six targets with the lens. Direct pointing is unavailable on this display.") +
-                 " Follow the mint square. Press the indicated key when the ring turns bold mint. Your pointer stays put."
+                 (direct ? "Try six targets with and without the lens." : "Try six targets with the lens.") +
+                 " Look at the square and press the indicated key when the ring closes."
 
     RowLayout {
         Layout.fillWidth: true
@@ -84,7 +84,17 @@ Section {
             }
         }
 
-        ScoreRow { header: true; cells: ["Method", "Hits", "24 px", "44 px", "Pairs", "Error", "Time"] }
+        ScoreRow {
+            header: true
+            cells: ["Method", "Hits", "24 px", "44 px", "Pairs", "Error", "Time"]
+            hints: ({
+                "24 px": "Hits on the smaller squares.",
+                "44 px": "Hits on the larger squares.",
+                "Pairs": "Pairs where you hit both neighboring squares.",
+                "Error": "Typical distance from the center of the target.",
+                "Time": "Typical time to place a point."
+            })
+        }
         Repeater {
             model: root.round ? root.round.rows : []
             ColumnLayout {
@@ -110,10 +120,6 @@ Section {
                           .filter(entry => entry[1] > 0).map(entry => entry.join(" ")).join("    ·    ")
                 }
             }
-        }
-        Copy {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.dim; size: 13; lineHeight: 1.2
-            text: "A pair requires both hits. Error and time are medians for points placed here, including misses. The last two rounds stay in memory."
         }
     }
 }

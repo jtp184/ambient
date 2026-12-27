@@ -9,6 +9,36 @@ from .session import Result
 from .whistles import TEST_MS, demonstrate, example, example_wav
 from .workers import now_ms
 
+OUTCOMES = {
+    "confirm": "Confirmation requested",
+    "done": "Completed",
+    "cancel": "Cancelled",
+    "preview": "Preview only",
+    "error": "Couldn’t run",
+}
+
+
+def command_detail(settings, command):
+    """Describe what an assignment will do when live control is enabled."""
+    if command == "arm":
+        return "Needs voice mode"
+    if command == "confirm":
+        return "When asked to confirm"
+    if command == "cancel":
+        return "During a request"
+    if command in ("lens", "preview", "toggle", "mic_off", "stop"):
+        return "Immediate"
+    action = "focus" if command == "display" else command.partition("_")[0]
+    if action in settings.controls.disabled_actions:
+        return "Disabled in this profile"
+    if (
+        settings.desktop.confirm_whistle
+        or "whistle" in settings.controls.confirm_sources
+        or action in settings.controls.confirm_actions
+    ):
+        return "Asks first in Control"
+    return "Immediate in Control"
+
 
 class WhistleControls(QObject):
     changed = Signal()
@@ -21,6 +51,7 @@ class WhistleControls(QObject):
         self.hint_until = 0
         self._trace = {}
         self._draft = {}
+        self._latest = {}
 
     def settings(self):
         settings = self.desk.prefs.router.settings
@@ -29,7 +60,10 @@ class WhistleControls(QObject):
             "rising": settings.controls.rising,
             "falling": settings.controls.falling,
             "bends": list(BEND_ACTIONS),
-            "commands": [{"id": k, "name": v} for k, v in COMMANDS.items()],
+            "commands": [
+                {"id": k, "name": v, "use": command_detail(settings, k)}
+                for k, v in COMMANDS.items()
+            ],
             "starters": STARTERS,
             "sixNotes": SIX_NOTES,
             "player": bool(self.desk.playback.player),
@@ -44,6 +78,32 @@ class WhistleControls(QObject):
     def draft(self):
         return self._draft
 
+    @Property("QVariantMap", notify=changed)
+    def latest(self):
+        return self._latest
+
+    def heard(self, pattern, command, outcome="", *, kind="info"):
+        # Keep only the pattern and a short outcome. Command descriptions
+        # can contain private dictated text or a target's window title.
+        self._latest = {
+            "pattern": pattern,
+            "name": COMMANDS.get(command, "Unassigned"),
+            "kind": kind,
+            "outcome": outcome or OUTCOMES.get(kind, "No action"),
+        }
+        self.changed.emit()
+
+    def settle(self, kind):
+        """Follow a whistled proposal through a key, gesture or timeout."""
+        if self._latest.get("kind") == "confirm":
+            self._latest.update(kind=kind, outcome=OUTCOMES.get(kind, "No action"))
+            self.changed.emit()
+
+    def clear_match(self):
+        self.hint = {}
+        self._latest = {}
+        self.changed.emit()
+
     def update(self, value):
         if value != self._trace:
             self._trace = value
@@ -56,6 +116,8 @@ class WhistleControls(QObject):
     @Slot()
     def clear(self):
         self._draft = {}
+        self._latest = {}
+        self.hint = {}
         self.clearTest()
 
     @Slot()
@@ -81,7 +143,6 @@ class WhistleControls(QObject):
 
     def reset(self):
         self.deadline = 0
-        self.hint = {}
         self.clear()
 
     def progress(self, stamp, progress):
@@ -241,6 +302,7 @@ class WhistleControls(QObject):
             d.prefs.edit(edits)
             d.cancel()
             d.devices.stop("mic")
+            self.clear_match()
             d.session = d.new_session()
             d.use_map()
             d.refresh_live()

@@ -4,15 +4,17 @@ These are captures of the desktop app running on a private virtual X11 display o
 
 ## Workspace
 
-The [welcome tour](welcome.png) introduces Preview and explains what to try first. Replay it in Setup.
+The [welcome tour](welcome.png) visits Workspace, gaze calibration, practice, voice commands and permissions. Replay it in Setup. Explore another tab at any time, then choose Resume.
 
-![First of four setup steps](welcome.png)
+![The first of six stops in Setup](welcome.png)
 
-[Workspace](workspace.png) starts with both inputs off. The display map mirrors the position and orientation of the monitors.
+[Workspace](workspace.png) starts with both inputs off. Use **Start camera** beside **Hide panel** in any pane. Hover over a monitor while the camera is off to see the [saved checks](saved-map.png). The outlines are targets and the filled points are estimates.
+
+![Saved checks on two portrait displays and an ultrawide display](saved-map.png)
 
 ![Workspace before camera start](workspace.png)
 
-[Preview](tracking.png) shows where Ambient thinks you’re looking. The center display is highlighted and the marker shows the settled target. Compare the [narrow view](tracking-small.png) and [ultrawide view](ultrawide.png). The Calibration button opens gaze setup and practice.
+[Preview](tracking.png) shows where Ambient thinks you’re looking. The same amber brackets, closing mint ring and red cross appear here and during calibration. Here the ring has closed on the center display. Compare the [narrow view](tracking-small.png) and [ultrawide view](ultrawide.png). The Calibration button opens gaze setup and practice.
 
 ![Workspace tracking the center monitor in Preview](tracking.png)
 
@@ -40,13 +42,13 @@ The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.
 
 [Voice calibration](test-voice.png) compares your example with the transcript, matched action and reply. [Keyboard calibration](test-keys.png) checks a shortcut without running it.
 
-[Whistle calibration](../whistles.md#calibrate-your-whistles) starts with your low and high notes. Then whistle two groups of three to measure your natural pause. Match each [highlighted shape](whistle-check.png) before you [review the changes](whistle-review.png).
+[Whistle calibration](../whistles.md#calibrate-your-whistles) starts with your low and high notes. Then whistle two groups of three at any comfortable pitch. Watch the volume strip for dark gaps between notes. Match each [highlighted shape](whistle-check.png) before you [review the changes](whistle-review.png).
 
 | An exact voice match | A pause between groups |
 | --- | --- |
 | ![Voice test for Take five](test-voice.png) | ![Three notes detected, waiting for the second group](test-whistle.png) |
 
-[Hand calibration](hand-idle.png) shows the five fingertips of each hand before you turn on the camera. **Preview hands** shows the measured joints. The example below uses a test image and its reflection. “Double lift” is a custom two-hand pose. You can assign it an action in [Commands → Hands](gestures.png).
+[Hand calibration](hand-idle.png) shows the five fingertips of each hand before you turn on the camera. **Preview hands** shows the measured joints. The example below uses a test image and its reflection. “Double lift” is a custom two-hand pose. Reassign, re-record or switch off either preset just as you would a recorded pose in [Commands → Hands](gestures.png).
 
 ![Left and right hand landmarks with a custom gesture detected](hands.png)
 
@@ -54,32 +56,34 @@ The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.
 
 [Commands → Voice](voice.png) keeps the phrase list next to the editor. Filter by action, source or status and switch all matches on or off together. [Nicknames](nicknames.png) lists the names Ambient found on your displays and i3 workspaces.
 
-![The phrase library and the grouped action menu for Pause](voice.png)
+![The phrase library and the editor for Pause](voice.png)
 
 The [phrase editor](shortcuts.png) pairs “Save draft” with **Ctrl+Shift+S**. Other options include launching an application or running a saved shell or Python snippet. The [Firefox example](apps.png) disables “Take five” only in that application.
 
 ![Recording a keyboard shortcut for a personal phrase](shortcuts.png)
 
-[Tracking settings](settings.png) control the gaze marker, hold time, smoothing and attention level. [Safety](safety.png) collects confirmation settings, timeouts and permissions.
+[Tracking settings](settings.png) control the gaze marker, hold time, smoothing and attention level. [Safety](safety.png) collects confirmations and permissions. Adjust timeouts in [Calibration → Voice](test-voice.png).
 
 ![Marker, hold time, smoothing and attention settings](settings.png)
 
 ## Whistle shortcuts
 
-[Whistles](../whistles.md) lets you practice without desktop actions. The six-note collection pairs a contour and a text description with each action. The example below shows the editor before assignment.
+[Commands → Whistles](../whistles.md) shows what the last whistle did. Each row pairs the shape with its action. Choose **Try** on a preset to open the [editor](whistles.png), then practice or assign it.
 
-![The six-note precision lens melody and suggested shortcuts](whistles.png)
+![A down-up whistle matched Move pointer in Preview](whistle-commands.png)
 
 ## Away from the panel
 
-[Quiet background](appearance.png) hides the idle ring and routine notices outside Ambient. The [floating dock](../configuration.md#background-controls) stays reachable when the i3 tile is hidden. The passive melody guide shows the closing pause for a six-note lens shortcut.
+[Quiet background](appearance.png) hides the idle ring and routine notices outside Ambient. The [floating dock](../configuration.md#background-controls) stays reachable when the panel is hidden. The passive melody guide shows the closing pause for a six-note lens shortcut.
 
 | Expanded dock | Waiting for the last pause |
 | --- | --- |
 | ![Camera and mic on, with separate controls for mic off, Preview and Stop all](dock.png) | ![Detected contour, precision lens and pause indicator](melody-guide.png) |
 
-## Spoken replies
+## Sound
 
-[Speech settings](../configuration.md#spoken-replies) offer system and neural voices, a sample, speaker selection, speed, volume and optional replies.
+[Sound → Speech](../configuration.md#spoken-replies) offers system and neural voices, a sample, speaker selection, speed, volume and optional replies. In [Sound → Cues](cues.png), choose a tone or a short WAV for each event. The play buttons work with cues switched off.
+
+![Sound cues with individual switches, sound choices and preview buttons](cues.png)
 
 ![Neural speaker 21 with spoken replies off](speech.png)

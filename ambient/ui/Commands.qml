@@ -9,7 +9,12 @@ ColumnLayout {
     readonly property int tab: shell.commandIndex
     function loadTune(tune) { whistlePage.loadTune(tune) }
     spacing: 16
-    Tabs { names: ["Keyboard", "Voice", "Whistles", "Hands"]; index: root.tab; onChoose: i => root.shell.commandIndex = i }
+    Tabs {
+        guided: root.shell.guided
+        names: ["Keyboard", "Voice", "Whistles", "Hands"]
+        index: root.tab
+        onChoose: i => root.shell.commandIndex = i
+    }
     PageScroll {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -21,7 +26,6 @@ ColumnLayout {
             OptionRow {
                 title: "Desktop shortcuts"
                 detail: !root.prefs.keysAvailable ? "Global shortcuts require X11." : "Active while the camera is on."
-                ActionButton { text: "Test keys"; small: true; onClicked: root.shell.calibrate(4) }
                 Toggle {
                     Accessible.name: "Desktop shortcuts"
                     checked: root.prefs.options.shortcuts
@@ -71,7 +75,6 @@ ColumnLayout {
                 }
             }
         }
-        Copy { Layout.fillWidth: true; text: "The precision lens keeps a single screen crop in memory until it closes."; color: S.dim; size: 13; wrapMode: Text.Wrap }
     }
     Phrases {
         shell: root.shell

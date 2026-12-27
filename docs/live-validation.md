@@ -4,12 +4,14 @@ Allow about 75 seconds per display for calibration, plus time for pauses, blinks
 
 ## Align once
 
-1. Start the camera and open **Calibration → Gaze**. In the mirror, look for two green eye markers and **Both eyes in view**. Turn toward the furthest corners of your workspace. Check that your eyes remain in view.
+1. Choose **Start camera** at the top of the panel and open **Calibration → Gaze**. In the mirror, look for two green eye markers and **Both eyes in view**. Turn toward the furthest corners of your workspace. Check that your eyes remain in view.
 2. Use **Center** for a typical widescreen webcam. Choose **Close** if the face is distant or **Wide** for more room to turn. These change the crop before detection. They cannot restore detail that the camera missed. If your eyes look blurred, improve the light or try a higher capture size in Settings.
-3. Choose **Begin calibration**. Follow the filled dot and the arrows between displays. Amber brackets mean the target is settling or you need to adjust. A mint ring fills while Ambient measures a hold. A red cross means it lost the eye signal. Blink as needed. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** exits without replacing your saved calibration.
+3. Choose **Begin calibration**. Follow the filled dot and the arrows between displays. Amber brackets mean the target is settling or you need to adjust. A mint ring fills while Ambient measures a hold. It should close completely before the dot moves, even on a repeat calibration. A red cross means it lost the eye signal. Blink as needed. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** exits without replacing your saved calibration.
 4. Look at 17 positions on each display. Each hold takes at least 900 ms after settling. At the center, [follow the instructions](screenshots/head-turn.png) to turn, raise and lower your chin, tilt toward each shoulder and return to your usual position. Keep your eyes on the center. If the dot stays amber while you’re already in position, press **Enter** or click **Use this pose**. It accepts the head angle for this target and measures a fresh hold. **Space** skips the remaining head movements on this display.
 5. When [two dots appear](screenshots/close-pair.png), look at the filled one. When they swap, move just your eyes. The app repeats the pair if your head turns between holds. Each display has four training pairs, one in each direction.
 6. Finish **Checking accuracy** and **Checking close pairs**. These use five single targets and four new pairs per display. Inspect the [plot](screenshots/calibration.png). Longer lines mean larger errors. **Save calibration** applies the results to all displays. **Keep previous** leaves your stored map alone.
+
+With the camera off, hover over the simulated displays in Workspace to [see the saved calibration](screenshots/saved-map.png). An older map may show only hit counts. Use **Check again** and **Save checks** for individual points.
 
 The reticle reports whether Ambient can measure your pose and a steady gaze. The independent checks tell you how closely the finished map predicts the targets. Adjust everyday dwell time separately under **Settings → Tracking → Hold time**.
 
@@ -17,7 +19,7 @@ Use **Check again** to repeat just the checks with your existing fit. New maps i
 
 ## Interpret your result
 
-Errors are distances in logical display pixels. The median is the middle of five distances. The 90th percentile is a high-end estimate from that small sample. A check counts as a hit only when the estimate is on the intended display and the measured features are in range.
+Hover over a score heading for a short explanation. Errors are distances in logical display pixels. The median is the middle of five distances. The 90th percentile is a high-end estimate from that small sample. A check counts as a hit only when the estimate is on the intended display and the measured features are in range.
 
 | Result | Required checks for that display | Available in Control |
 | --- | --- | --- |
@@ -32,7 +34,7 @@ The grade uses only the five single targets. The separate **close pair** results
 
 Both scores check the full hold and each half separately, on the intended display and within the calibrated range. Four pairs give a quick check of nearby movement. Try the pointing exercise below for actual square hits. Use the lens for small controls if results vary.
 
-A passing result cannot guarantee accuracy at a particular pixel. The solid tracking ring is thin amber while you aim and bold mint once settled. Steady gaze near an outer edge can qualify for a pointer move. At a seam, Ambient waits if the estimated error reaches a second display. A gap between displays has no target. A window action also needs one unambiguous window. Look farther inside it if needed.
+A passing result cannot guarantee accuracy at a particular pixel. Amber brackets mean aim. The mint ring fills while you hold still and closes when the gaze has settled. A brief red cross marks tracking loss. Steady gaze near an outer edge can qualify for a pointer move. At a seam, Ambient waits if the estimated error reaches a second display. A gap between displays has no target. A window action also needs one unambiguous window. Look farther inside it if needed.
 
 For a repeatable edge check, hold your gaze at the center, then near each outer corner. Cross a seam slowly and then look quickly at the middle of the next display. A single jump should briefly return the ring to amber. A deliberate move should settle on the new display. Blink once and make sure the old point cannot be used. Repeat with hands off and on to check for changes in frame rate.
 
@@ -54,8 +56,8 @@ The fixation uses NumPy’s default random generator with seed 43 and independen
 
 With the camera on and a map saved, open **Calibration → Gaze → Practice pointing**. Choose a display and select **Start practice**. This returns to Preview, switches the microphone off and draws a practice grid. The lens enlarges the grid without taking a screenshot. Your calibration stays unchanged.
 
-1. Look at the dot in the filled square. Sometimes the grid stays put and the highlight moves one cell to the right or up. Follow the new square with your eyes. Wait for the ring to turn bold mint. Use the single keys shown on the board. You can also use your usual Point and Lens shortcuts.
-2. For **Direct**, press **G**. For **Lens**, press **Z**, find the same dot in the enlarged view, wait for bold mint and press **G**. You can press **Z** again to zoom further and once more to step back.
+1. Look at the dot in the filled square. Sometimes the grid stays put and the highlight moves one cell to the right or up. Follow the new square with your eyes. Wait for the mint ring to close. Use the single keys shown on the board. You can also use your usual Point and Lens shortcuts.
+2. For **Direct**, press **G**. For **Lens**, press **Z**, find the same dot in the enlarged view, wait for the ring to close and press **G**. You can press **Z** again to zoom further and once more to step back.
 3. Each attempt briefly shows the result on the original grid. **Space** skips a target. **Esc** leaves an unfinished round with the camera on. **Stop all** also stops capture. Neither saves partial results or turns Control on.
 
 Pointer displays have six targets, each tried once directly and once with the lens. Window displays have six lens trials. Preview-only displays need a better check before practice. The [results table](screenshots/practice.png) shows hits for 24 and 44 px squares in logical pixels. **Pairs** counts how often you hit both squares in sequence. Their centers are 32 px apart vertically or 52 px apart horizontally. An attempt counts even if the point is withheld.
@@ -82,7 +84,7 @@ In **Calibration → Actions**, select **Start practice**. This returns you to P
 
 ## Point precisely
 
-In **Preview**, look near a small target. Wait for the thin amber ring to turn bold mint. Press **Ctrl+Alt+Z**. Ambient freezes the surrounding area and enlarges it 4×, or 2× for wider uncertainty. Let your gaze settle again on the enlarged detail. Press **Z** once more for 16× or 8× total magnification. **G** proposes the pointer position. In Control it moves there without clicking. **F** focuses the underlying window. **Esc** drops the crop.
+In **Preview**, look near a small target. Wait for the mint ring to close. Press **Ctrl+Alt+Z**. Ambient freezes the surrounding area and enlarges it 4×, or 2× for wider uncertainty. Let your gaze settle again on the enlarged detail. Press **Z** once more for 16× or 8× total magnification. **G** proposes the pointer position. In Control it moves there without clicking. **F** focuses the underlying window. **Esc** drops the crop.
 
 The lens shows a frozen image. Leave it and start again if the content changes. If you are trying to reach the very edge of the screen, start a little further inside it and refine your aim in the lens. [Desktop controls](../README.md#everyday-controls) also work when the main window is in the background.
 
@@ -106,9 +108,9 @@ Try this in Preview after changing lighting, camera position or screens. Visit t
 
 ## Check background and audio controls
 
-1. Start with `ambient desktop --compact`. Check that the dock shows no active input. Restore the panel and try a second launch. With Preview tracking on, hide and restore the panel around a disposable editor. Confirm the editor fills the freed tile and the dock controls leave editor focus alone. Enable **Quiet background**, look between displays and check that the idle ring disappears, input indicators stay put and the next request is still visible.
+1. Start with `ambient desktop --compact`. Check that the dock shows no active input. Restore the panel and try a second launch. With Preview tracking on, hide and restore the panel around a disposable editor. Confirm that the floating panel leaves the editor’s layout intact and the dock controls leave editor focus alone. Enable **Quiet background**, look between displays and check that the idle ring disappears, input indicators stay put and the next request is still visible.
 2. Select **Bends + melodies** in **Commands → Whistles**. In **Calibration → Whistles**, rehearse an Arch and a Dip, then a short melody and one with a shared opening. Try the live guide in Preview. Pause on the last note and leave silence afterward. Check where the guide appears and whether it distracts from the target. Record counts for correct, missed and unwanted calls separately.
 3. With the camera off, test “close” in **Calibration → Voice**. Expect a transcript and a description of the command if recognized. The test should never ask for confirmation or send input. Repeat with a disabled phrase and a custom reply. Try Esc and navigating away mid-phrase. Verify that the mic is off afterward and status omits the transcript.
-4. Try **Settings → Speech → Listen** at low volume and compare voices. During a command session, interrupt a reply with the arm shortcut. Wait for **Speak now**. Verify that speaker output alone never completes a command or whistle. Check the confirmation deadline with the first neural reply and later replies separately.
+4. Try **Settings → Sound → Speech → Listen** at low volume and compare voices. During a command session, interrupt a reply with the arm shortcut. Wait for **Speak now**. Verify that speaker output alone never completes a command or whistle. Check the confirmation deadline with the first neural reply and later replies separately.
 5. Test the live whistle and hand workflows in [confirmation practice](alpha-testing.md#try-the-attention-steps). Count missed, repeated and wrong commands separately. Check that resting your hands and speaking normally leave the desktop unchanged.
 6. Use **Stop all**, check both indicators, then quit. Test without sensitive data or real work in the target editor.

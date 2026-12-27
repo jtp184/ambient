@@ -20,6 +20,8 @@ def test_neutral_and_stable_thumb_after_request():
     router.feed(Event(router.now + 300, "hand", up))
     assert not any(sequence([up] * 5))
     assert router.ui.pending
+    sequence([neutral, neutral, "Open_Palm", "Open_Palm"])
+    assert router.ui.pending
     sequence(["Open_Palm"])
     assert not router.ui.pending
 

@@ -126,10 +126,11 @@ Item {
             color: "transparent"; border.width: 3; border.color: S.amber
         }
         GazeRing {
-            x: root.live.x - lens.x - width/2
-            y: root.live.y - lens.y - height/2
-            visible: root.live.valid
-            settled: root.live.ready
+            objectName: "lensReticle"
+            marker: root.live.marker
+            x: (marker.x || 0) - lens.x - width/2
+            y: (marker.y || 0) - lens.y - height/2
+            visible: !!marker.status
         }
         Rectangle {
             id: lensBar
@@ -195,13 +196,14 @@ Item {
         objectName: "marker"
         flags: root.passive
         transientParent: null
-        visible: root.shell.camera && !root.shell.handTesting && !root.overlay && root.live.valid && root.prefs.options.show_marker
+        readonly property string markerStatus: root.live.marker.status || ""
+        visible: root.shell.camera && !root.shell.handTesting && !root.overlay && !!markerStatus && root.prefs.options.show_marker
                  && (root.requesting || (!root.prefs.appearance.marker_on_demand && !root.shell.quietBackground))
         color: "transparent"
         width: 38; height: 38
-        x: root.live.x - 19; y: root.live.y - 19
-        Component.onCompleted: desk.mask(marker)
-        GazeRing { settled: root.live.ready }
+        x: (root.live.marker.x || 0) - width/2; y: (root.live.marker.y || 0) - height/2
+        onMarkerStatusChanged: if (markerStatus) desk.mask(marker)
+        GazeRing { objectName: "desktopReticle"; marker: root.live.marker }
     }
     FeedbackBar {
         id: status

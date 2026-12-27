@@ -20,9 +20,9 @@ PageScroll {
         OptionRow {
             title: root.running ? "Practicing in Preview" : "Practice confirming"
             detail: !root.prefs.canRequest ? root.shell.cameraStep.action === "profiles" ? root.shell.cameraStep.detail :
-                "Start the camera and save a Pointer or Window calibration to practice." :
-                root.running ? "Desktop actions are off. Leaving this tab ends practice." :
-                "Start practice to switch to Preview. Ambient checks your target and timing without sending desktop actions."
+                "Start the camera and save a gaze calibration to practice." :
+                root.running ? "Leaving this tab ends practice." :
+                "Practice in Preview to check your aim and timing."
             ActionButton {
                 objectName: "rehearse"
                 text: root.running ? "End practice" : root.prefs.canRequest ? "Start practice" :
@@ -63,7 +63,7 @@ PageScroll {
         OptionRow {
             glyph: "check"
             title: "Confirm or cancel"
-            detail: "Look back at the marked target. Press Enter again to confirm or Esc to cancel. Try looking away or letting time run out."
+            detail: "Look back at the marked target. Press Enter to confirm or Esc to cancel."
         }
         OptionRow {
             glyph: "voice"

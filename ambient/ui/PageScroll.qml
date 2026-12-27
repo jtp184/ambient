@@ -8,6 +8,7 @@ Flickable {
     // Give layouts a nonzero size hint even when opening a hidden tab first.
     implicitWidth: 1; implicitHeight: 1
     default property alias body: stack.data
+    property int gap: 16
     clip: true
     contentHeight: stack.implicitHeight + 5
     contentWidth: width
@@ -51,6 +52,6 @@ Flickable {
         // Reserve the gutter even when the scrollbar hides. A camera preview
         // sizes its height from this width, so toggling the gutter can oscillate.
         width: Math.max(0, root.width - 13)
-        spacing: 16
+        spacing: root.gap
     }
 }

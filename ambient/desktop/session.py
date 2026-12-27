@@ -223,8 +223,12 @@ class Session:
             "confirm" in self.bindings.values()
             and self.router.level >= 3
             and self.controls.gestures
-            and bool(self.pending)
-            and self.pending[1]["action"] not in SENSITIVE
+            and self.can_confirm("gesture")
+        )
+
+    def can_confirm(self, source):
+        return bool(self.pending) and self.options.can_confirm(
+            self.pending[1]["action"], source
         )
 
     def hand_command(self, now, stamp, label, side=""):
@@ -234,7 +238,7 @@ class Session:
             return
         if (
             self.pending
-            and stamp < self.pending[0] - self.router.settings.timing.confirm_ms
+            and stamp <= self.pending[0] - self.router.settings.timing.confirm_ms
         ):
             return
         edge = self.hand.observe(stamp, label, side)

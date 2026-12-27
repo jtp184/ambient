@@ -10,30 +10,40 @@ from ambient.desktop.app import UI
 from tests.qt_helpers import click_control, fake_mic, item, mock_calibration, overlay
 
 
-def test_gaze_ring_distinguishes_readiness_by_weight_and_leaves_center_clear(desktop):
+def test_gaze_ring_uses_calibration_brackets_progress_and_loss(desktop):
+    from PySide6.QtCore import QPoint
+
+    from ambient.desktop.displays import reticle_mask
+
     view = QQuickView()
     view.setColor("black")
     view.setSource(QUrl.fromLocalFile(str(UI / "GazeRing.qml")))
     view.show()
     try:
         ring = view.rootObject()
-        for settled in (False, True, False):
-            ring.setProperty("settled", settled)
+        for status, progress, color in (
+            ("aim", 0, "#f1c383"),
+            ("hold", 0.4, "#9bf1cf"),
+            ("hold", 1, "#9bf1cf"),
+            ("lost", 0, "#ffac9f"),
+        ):
+            ring.setProperty("marker", {"status": status, "progress": progress})
             QTest.qWait(70)
             image = view.grabWindow()
             assert image.width() == image.height() == 38
+            assert ring.property("tint").name() == color
+            mask = reticle_mask(38, status)
+            assert mask.contains(QPoint(19, 19))
+            assert not mask.contains(QPoint(19, 11))
 
             def bright(x, y, image=image):
                 return image.pixelColor(x, y).lightness() > 100
 
-            assert bright(29, 29)
-            assert bright(19, 4)
-            assert bright(33, 19)
-            assert bright(19, 5) is settled
-            assert image.pixelColor(19, 4).name() == (
-                "#9bf1cf" if settled else "#f1c383"
-            )
-            assert image.pixelColor(19, 19).name() == "#000000"
+            assert bright(19, 4) == (status != "lost")
+            assert bright(29, 29) == (status != "aim")
+            assert bright(4, 19) == (status == "aim" or progress == 1)
+            assert mask.contains(QPoint(29, 29)) == (status != "aim")
+            assert mask.contains(QPoint(19, 4)) == (status != "lost")
     finally:
         view.close()
 
@@ -380,8 +390,11 @@ def test_tab_and_backtab_reveal_controls_and_edit_a_melody_at_minimum_size(works
     click_control(desk, "navCommands")
     click_control(desk, "tabWhistles")
     page = item(window, "whistlePage")
-    item(window, "practiceWhistles").forceActiveFocus(Qt.TabFocusReason)
-    for key, last in ((Qt.Key_Tab, "stepUp"), (Qt.Key_Backtab, "practiceWhistles")):
+    item(window, "liveWhistles").forceActiveFocus(Qt.TabFocusReason)
+    for key, last in (
+        (Qt.Key_Tab, "loadMelody-point"),
+        (Qt.Key_Backtab, "liveWhistles"),
+    ):
         for _ in range(40):
             QTest.keyClick(window, key)
             QTest.qWait(20)
@@ -392,10 +405,11 @@ def test_tab_and_backtab_reveal_controls_and_edit_a_melody_at_minimum_size(works
                 break
         else:
             pytest.fail(f"Did not reach {last}")
-    click_control(desk, "toMelodies")
+    click_control(desk, "newMelody")
     for step in ("stepUp", "stepSame", "stepDown", "undoStep", "stepUp"):
         click_control(desk, step)
     assert item(window, "melodyDraft").property("text") == "Up · Same · Up"
+    assert "Glides only" in item(window, "melodyUse").property("text")
     picker = item(window, "melodyCommand")
     picker.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Down)
@@ -519,7 +533,6 @@ def test_six_note_collection_is_opt_in_and_preserves_custom_assignments(workspac
     window = desk.window
     click_control(desk, "navCommands")
     click_control(desk, "tabWhistles")
-    click_control(desk, "toMelodies")
     selector = item(window, "melodySet")
     selector.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Down)
@@ -530,7 +543,7 @@ def test_six_note_collection_is_opt_in_and_preserves_custom_assignments(workspac
     QTest.qWait(40)
     assert desk.prefs.router.settings.whistle.patterns == SIX_NOTES
     assert not desk.prefs.router.settings.desktop.whistle
-    assert selector.property("currentText") == "Assigned (8)"
+    assert selector.property("displayText") == "Assigned (8)"
     item(window, "loadMelody-lens").click()
     QTest.qWait(50)
     assert (
@@ -538,9 +551,31 @@ def test_six_note_collection_is_opt_in_and_preserves_custom_assignments(workspac
     )
     desk.whistles.starters(False)
     assert desk.prefs.router.settings.whistle.patterns == SIX_NOTES
+    click_control(desk, "cancelMelody")
     item(window, "removeMelody-lens").click()
     assert not desk.prefs.router.settings.whistle.patterns.get("lens")
     assert desk.prefs.router.settings.whistle.patterns["arm"] == SIX_NOTES["arm"]
+
+
+def test_whistle_browser_keeps_preset_and_selector_in_sync(workspace):
+    from PySide6.QtCore import Qt
+
+    d = workspace
+    click_control(d, "navCommands")
+    click_control(d, "tabWhistles")
+    selector = item(d.window, "melodySet")
+    selector.forceActiveFocus(Qt.TabFocusReason)
+    QTest.keyClick(d.window, Qt.Key_End)
+    assert selector.property("displayText") == "Six notes"
+    # An assignment can change while we are viewing a different collection.
+    d.whistles.starters(False)
+    QTest.qWait(40)
+    assert selector.property("displayText") == "Six notes"
+    assert item(d.window, "loadMelody-lens").property("text") == "Try"
+    QTest.keyClick(d.window, Qt.Key_Home)
+    QTest.qWait(40)
+    assert selector.property("displayText") == "Assigned (6)"
+    assert item(d.window, "loadMelody-lens").property("text") == "Edit"
 
 
 def test_dock_keeps_capture_and_control_but_invalidates_targets(workspace, monkeypatch):
@@ -796,7 +831,7 @@ def test_speech_panel_switches_engine_and_selects_voices_without_starting_device
     d.window.resize(1090, 820)
     QTest.qWait(40)
     click_control(d, "navSettings")
-    click_control(d, "tabSpeech")
+    click_control(d, "tabSound")
     click_control(d, "speechEngine")
     QTest.keyClick(d.window, Qt.Key_Down)
     QTest.keyClick(d.window, Qt.Key_Return)

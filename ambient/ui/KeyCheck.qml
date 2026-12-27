@@ -12,7 +12,7 @@ PageScroll {
     onAvailableChanged: last = ""
     Section {
         description: root.available ?
-            "Hold " + root.prefs.options.modifiers + " and press a key below. The matching action lights up without running." :
+            "Hold " + root.prefs.options.modifiers + " and press a key below to highlight its action." :
             root.prefs.review ? "Review your gaze results before testing keys." :
             "Stop the camera and microphone to test shortcuts locally."
         RowLayout {
@@ -27,11 +27,6 @@ PageScroll {
             ActionButton {
                 visible: root.shell.activeCapture && !root.prefs.review
                 text: "Stop inputs to test"; small: true; onClicked: desk.action("stop")
-            }
-            ActionButton {
-                objectName: "keySettings"
-                text: "Change modifiers"; glyph: "Commands"; small: true
-                onClicked: root.shell.commandsPage(0)
             }
         }
     }

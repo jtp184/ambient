@@ -147,24 +147,7 @@ class Guide:
         return "Look at the dot"
 
     def report(self):
-        """Review the individual check offsets without retaining any images or features."""
-        result = {s.name: [] for s in self.screens}
-        for p in self.samples[self.split :]:
-            if p.pair:
-                continue
-            x, y = self.result.estimate(p.features)
-            s = p.screen
-            result[s.name].append(
-                {
-                    "u": p.u,
-                    "v": p.v,
-                    "x": float((x - s.x) / s.width),
-                    "y": float((y - s.y) / s.height),
-                    "hit": bool(s.contains(x, y) and self.result.in_range(p.features)),
-                    "error": round(float(np.linalg.norm((x, y) - np.array(p.point)))),
-                }
-            )
-        return result
+        return self.result.targets
 
     def start(self, ms):
         self.frames.clear()

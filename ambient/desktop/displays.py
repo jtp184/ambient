@@ -2,8 +2,15 @@
 
 import re
 
-from PySide6.QtCore import QPoint
-from PySide6.QtGui import QGuiApplication, QImage, QPainterPath, QRegion
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import (
+    QCursor,
+    QGuiApplication,
+    QImage,
+    QPainterPath,
+    QPainterPathStroker,
+    QRegion,
+)
 from PySide6.QtQuick import QQuickImageProvider
 
 from .actuation import i3
@@ -32,6 +39,31 @@ def screens():
     if not result or len({s.name for s in result}) != len(result):
         raise ValueError("Ambient needs uniquely named displays.")
     return sorted(result, key=lambda screen: (screen.x, screen.y))
+
+
+def panel_geometry(displays, use_i3):
+    """Center a quarter-area floating panel on the focused output."""
+    focused = ""
+    if use_i3:
+        try:
+            focused = next(
+                (w["output"] for w in i3("get_workspaces") if w.get("focused")), ""
+            )
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            pass
+    cursor = QCursor.pos()
+    host = next((s for s in displays if s.name == focused), None)
+    if not host:
+        host = next(
+            (s for s in displays if s.contains(cursor.x(), cursor.y())), displays[0]
+        )
+    width, height = host.width // 2, host.height // 2
+    return {
+        "width": width,
+        "height": height,
+        "x": host.x + (host.width - width) // 2,
+        "y": host.y + (host.height - height) // 2,
+    }
 
 
 class Images(QQuickImageProvider):
@@ -85,6 +117,33 @@ class Images(QQuickImageProvider):
         self.lens = self.original = None
 
 
+def reticle_mask(size, status):
+    """Keep the center dot and the live strokes on an uncomposited X11 desk."""
+    c, r = size / 2, size * 0.4
+    ellipse = QRegion.RegionType.Ellipse
+    dot = QRegion(round(c) - 4, round(c) - 4, 8, 8, ellipse)
+    if status == "hold":
+        outer = QRegion(1, 1, size - 2, size - 2, ellipse)
+        inner = QRegion(7, 7, size - 14, size - 14, ellipse)
+        return outer.subtracted(inner).united(dot)
+    path = QPainterPath()
+    for i in range(4):
+        if status == "lost":
+            dx = (1 if i % 2 else -1) * r / 2**0.5
+            dy = (1 if i < 2 else -1) * r / 2**0.5
+            path.moveTo(c + dx * 0.55, c + dy * 0.55)
+            path.lineTo(c + dx, c + dy)
+        else:
+            path.arcMoveTo(c - r, c - r, 2 * r, 2 * r, 90 * i - 19)
+            path.arcTo(c - r, c - r, 2 * r, 2 * r, 90 * i - 19, 38)
+    outline = QPainterPathStroker()
+    outline.setCapStyle(Qt.RoundCap)
+    outline.setWidth(6)
+    for polygon in outline.createStroke(path).toFillPolygons():
+        dot = dot.united(QRegion(polygon.toPolygon()))
+    return dot
+
+
 def overlay_mask(window):
     # X11 without a compositor displays transparent window backgrounds as
     # opaque rectangles. Shape the outside of controls and leave targets clear.
@@ -95,11 +154,9 @@ def overlay_mask(window):
         window.setMask(QRegion(path.toFillPolygon().toPolygon()))
         return
     if window.objectName() == "marker":
-        ellipse = QRegion.RegionType.Ellipse
-        outer = QRegion(1, 1, 36, 36, ellipse)
-        inner = QRegion(7, 7, 24, 24, ellipse)
-    else:
-        w, h = window.width(), window.height()
-        outer = QRegion(0, 0, w, h)
-        inner = QRegion(3, 3, w - 6, h - 6)
+        window.setMask(reticle_mask(window.width(), window.property("markerStatus")))
+        return
+    w, h = window.width(), window.height()
+    outer = QRegion(0, 0, w, h)
+    inner = QRegion(3, 3, w - 6, h - 6)
     window.setMask(outer.subtracted(inner))

@@ -1,6 +1,6 @@
 """Personalized gaze coordinates on the virtual desktop, in Qt logical pixels."""
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 
@@ -119,6 +119,27 @@ def array(values, shape):
     return x
 
 
+def valid_targets(rows, check):
+    """Only expose well-formed optional plot data to the display map."""
+    if not isinstance(rows, list) or len(rows) != check.total:
+        return False
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or row.keys() != {"u", "v", "x", "y", "hit", "error"}
+            or type(row["hit"]) is not bool
+            or type(row["error"]) is not int
+            or not 0 <= row["error"] < 2**31
+        ):
+            return False
+        for key in ("u", "v", "x", "y"):
+            value = row[key]
+            low, high = (0, 1) if key in ("u", "v") else (-100, 100)
+            if type(value) not in (int, float) or not low <= value <= high:
+                return False
+    return sum(row["hit"] for row in rows) == check.hits
+
+
 def pair_indices(samples):
     groups = {}
     for index, p in enumerate(samples):
@@ -159,6 +180,7 @@ class GazeMap:
     upper: np.ndarray
     fit_error: dict
     checks: dict
+    targets: dict = field(default_factory=dict)
 
     @classmethod
     def fit(cls, samples):
@@ -277,7 +299,7 @@ class GazeMap:
             raise ValueError(
                 "That shift is large. Run a full calibration from your new position."
             )
-        return replace(self, intercept=self.intercept + delta, checks={})
+        return replace(self, intercept=self.intercept + delta, checks={}, targets={})
 
     def check_pairs(self, samples):
         """Test relative motion and absolute accuracy on fresh pairs independently.
@@ -310,6 +332,7 @@ class GazeMap:
 
     def validate(self, samples):
         checks = {}
+        targets = {}
         for s in {p.screen for p in samples}:
             display = [p for p in samples if p.screen == s]
             points = [p for p in display if not p.pair]
@@ -325,6 +348,19 @@ class GazeMap:
                 ]
             )
             distances = np.linalg.norm(errors, axis=1)
+            # Keep only the five normalized check locations for the review
+            # and idle display map. No camera features or frames are saved.
+            targets[s.name] = [
+                {
+                    "u": p.u,
+                    "v": p.v,
+                    "x": float((x - s.x) / s.width),
+                    "y": float((y - s.y) / s.height),
+                    "hit": bool(s.contains(x, y) and self.in_range(p.features)),
+                    "error": round(float(error)),
+                }
+                for p, (x, y), error in zip(points, predicted, distances, strict=True)
+            ]
             # A check uses a median over a hold. A live frame is noisier.
             # Measure that difference here and retain only its magnitude.
             noise = [
@@ -335,11 +371,7 @@ class GazeMap:
             checks[s.name] = Accuracy(
                 float(np.median(distances)),
                 float(np.quantile(distances, 0.9)),
-                sum(
-                    1
-                    for p, xy in zip(points, predicted)
-                    if s.contains(*xy) and self.in_range(p.features)
-                ),
+                sum(t["hit"] for t in targets[s.name]),
                 len(points),
                 *map(float, radii),
                 float(np.quantile(noise, 0.8)) if noise else 0.0,
@@ -347,7 +379,7 @@ class GazeMap:
             )
         if self.fit_error.keys() != checks.keys():
             raise ValueError("The display layout changed. Run calibration again.")
-        return replace(self, checks=checks)
+        return replace(self, checks=checks, targets=targets)
 
     def dump(self):
         return {
@@ -367,7 +399,7 @@ class GazeMap:
         }
         if np.any(args["scale"] < FLOOR) or np.any(args["lower"] > args["upper"]):
             raise ValueError("Invalid calibration range")
-        checks, errors = {}, {}
+        checks, errors, targets = {}, {}, {}
         for screen in screens:
             name = screen.name
             errors[name] = array(data["fit_error"][name], (2,)).tolist()
@@ -386,6 +418,11 @@ class GazeMap:
             ):
                 raise ValueError("Invalid calibration accuracy")
             checks[name] = check
+            # Older maps have only aggregate accuracy. Ignore a malformed
+            # optional illustration without invalidating a usable map.
+            rows = data.get("targets")
+            if isinstance(rows, dict) and valid_targets(rows.get(name), check):
+                targets[name] = rows[name]
         return cls(
             basis=basis,
             **args,
@@ -393,4 +430,5 @@ class GazeMap:
             intercept=array(data["intercept"], (2,)),
             fit_error=errors,
             checks=checks,
+            targets=targets,
         )

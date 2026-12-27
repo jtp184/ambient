@@ -8,12 +8,14 @@ ColumnLayout {
     readonly property var prefs: shell.prefs
     readonly property var opts: prefs.options
     readonly property int tab: shell.settingsIndex
+    readonly property bool choosingSound: sound.choosingFile
     readonly property var camIds: ["auto"].concat(prefs.cameras.map(d => d.id))
     readonly property var micNames: ["default"].concat(prefs.microphones.filter(n => n !== "default"))
     spacing: 16
 
     function jump(section) {
-        if (section === "attention")
+        if (tab === 5) sound.tab = 0
+        else if (section === "attention")
             trackingPage.contentY = Math.max(0, Math.min(attention.y, trackingPage.contentHeight - trackingPage.height))
         else if (tab === 0) {
             const position = section === "models" ? localModels.y : section === "displays" ? displays.y : 0
@@ -22,11 +24,13 @@ ColumnLayout {
     }
 
     Tabs {
-        names: ["Devices", "Tracking", "Safety", "Profiles", "Appearance", "Speech"]
+        guided: root.shell.guided
+        names: ["Devices", "Tracking", "Safety", "Profiles", "Appearance", "Sound"]
         index: root.tab
         onChoose: i => root.shell.settingsIndex = i
     }
-    SpeechSettings {
+    SoundSettings {
+        id: sound
         visible: root.tab === 5
         shell: root.shell
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
@@ -43,7 +47,7 @@ ColumnLayout {
 
         Section {
             heading: "Inputs"
-            description: "Changing devices stops the affected input."
+            description: root.shell.activeCapture ? "Changing devices stops the affected input." : ""
             gap: 18
             OptionRow {
                 title: "Camera"
@@ -67,7 +71,7 @@ ColumnLayout {
             }
             OptionRow {
                 title: "Capture size"
-                detail: root.shell.camera ? "Receiving " + root.prefs.resolution + " at " + root.shell.live.fps + " fps" : "The camera chooses the closest supported size."
+                detail: root.shell.camera ? "Receiving " + root.prefs.resolution + " at " + root.shell.live.fps + " fps" : ""
                 Picker {
                     objectName: "resolution"
                     Accessible.name: "Capture size"
@@ -78,7 +82,6 @@ ColumnLayout {
             }
             ScaleRow {
                 title: "Tracking rate"
-                detail: "Lower the rate to use less CPU."
                 key: "desktop.frame_rate"; low: 10; high: 30; step: 1
                 current: root.opts.frame_rate; suffix: " fps"
             }
@@ -106,7 +109,6 @@ ColumnLayout {
         Section {
             id: localModels
             heading: "Local models"
-            description: "Downloads go to " + root.prefs.directory + ". Each file is verified before use."
             gap: 16
             Repeater {
                 model: [
@@ -186,7 +188,7 @@ ColumnLayout {
             gap: 16
             OptionRow {
                 title: "Gaze marker"
-                detail: "Amber while aiming, mint when settled. The lens always shows a ring."
+                detail: "The ring closes when your gaze settles."
                 Picker {
                     objectName: "markerMode"; Accessible.name: "Gaze marker"
                     model: ["While tracking", "During commands", "Off"]
@@ -211,16 +213,12 @@ ColumnLayout {
                 key: "desktop.smoothing_ms"; low: 0; high: 400; step: 10
                 current: root.opts.smoothing_ms
             }
-            ActionButton {
-                text: "Review calibration"; quiet: true; glyph: "Calibration"; small: true; tint: S.accent
-                onClicked: root.shell.calibrate(0)
-            }
         }
         Section {
             id: attention
             OptionRow {
                 title: "Camera mode"
-                detail: "Watching tracks gaze. Attentive supports hands. Changes return to Preview. Off stops both inputs."
+                detail: "Watching tracks gaze. Attentive adds hands. Off stops both inputs."
                 Picker {
                     objectName: "level"
                     Accessible.name: "Attention level"
@@ -236,21 +234,21 @@ ColumnLayout {
         visible: root.tab === 2
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
-            heading: "Confirmation and timing"
-            gap: 18
+            heading: "Confirmation"
+            gap: 14
             OptionRow {
                 title: "Confirm spoken commands"
-                detail: "Ask before acting on voice commands started by a shortcut. Sensitive actions always ask."
+                detail: "Applies to voice commands started by a hotkey."
                 Toggle {
                     objectName: "speechConfirm"; Accessible.name: "Confirm spoken commands"
-                    checked: root.opts.confirm_speech
+                    checked: root.prefs.voiceConfirm
+                    enabled: !root.prefs.voiceConfirm || root.opts.confirm_speech
                     onToggled: desk.edit("desktop.confirm_speech", checked)
                 }
             }
             OptionRow {
                 visible: root.prefs.triggers.includes("whistle")
                 title: "Confirm whistled actions"
-                detail: "Ask before acting on a direct whistle. Assign Confirm in Commands → Whistles."
                 Toggle {
                     objectName: "confirmWhistle"; Accessible.name: "Confirm whistled actions"
                     checked: root.prefs.whistleConfirm
@@ -258,23 +256,11 @@ ColumnLayout {
                     onToggled: desk.edit("desktop.confirm_whistle", checked)
                 }
             }
-            ScaleRow {
-                title: "Time to start speaking"
-                key: "timing.arm_ms"; low: 500; high: Math.max(6000, current); step: 250
-                current: root.prefs.timing.arm_ms
-            }
-            ScaleRow {
-                title: "Time to confirm"
-                key: "timing.confirm_ms"; low: 1000; high: Math.max(10000, current); step: 500
-                current: root.prefs.timing.confirm_ms
-            }
-        }
-        Section {
-            heading: "Sensitive actions"
-            description: "Typing and closing windows start off. Both require a fresh look at the original window and explicit confirmation."
+            Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
+            Copy { text: "Permissions"; size: 17; strong: true }
             OptionRow {
                 title: "Allow closing windows"
-                detail: "A confirmed close can discard unsaved work."
+                detail: "Closing can discard unsaved work."
                 Toggle {
                     objectName: "allowClose"; Accessible.name: "Allow closing windows"
                     checked: root.opts.allow_close
@@ -283,17 +269,32 @@ ColumnLayout {
             }
             OptionRow {
                 title: "Allow typing"
-                detail: "Review the words before sending them to the focused editor. Some apps ignore synthetic input."
+                detail: "Review the words before sending them to the focused editor."
                 Toggle {
                     objectName: "allowTyping"; Accessible.name: "Allow typing"
                     checked: root.opts.allow_typing
                     onToggled: desk.edit("desktop.allow_typing", checked)
                 }
             }
+            Copy {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub; size: 13
+                text: "Typing, closing windows, sending hotkeys, launching apps and running scripts always require approval."
+            }
             OptionRow {
-                title: "Custom voice actions"
-                detail: "Hotkeys, app launches and saved scripts always ask for confirmation. Whistles and gestures can’t approve them. Scripts run as your user."
-                ActionButton { small: true; text: "Manage"; onClicked: root.shell.commandsPage(1) }
+                title: "Allow whistles to approve these actions"
+                Toggle {
+                    objectName: "allowWhistleConfirmation"; Accessible.name: "Allow whistle confirmation for sensitive actions"
+                    checked: root.opts.allow_whistle_confirmation
+                    onToggled: desk.edit("desktop.allow_whistle_confirmation", checked)
+                }
+            }
+            OptionRow {
+                title: "Allow hand poses to approve these actions"
+                Toggle {
+                    objectName: "allowGestureConfirmation"; Accessible.name: "Allow gesture confirmation for sensitive actions"
+                    checked: root.opts.allow_gesture_confirmation
+                    onToggled: desk.edit("desktop.allow_gesture_confirmation", checked)
+                }
             }
         }
     }
@@ -301,7 +302,7 @@ ColumnLayout {
         visible: root.tab === 3
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         Section {
-            description: "Changes save automatically to the selected profile. New profiles inherit Base. Switching profiles stops both inputs."
+            description: "New profiles inherit Base. Switching profiles stops both inputs."
             Repeater {
                 model: root.prefs.profiles
                 OptionRow {
@@ -357,11 +358,6 @@ ColumnLayout {
                     text: "Create file"; small: true; onClicked: desk.action("init")
                 }
                 ActionButton { text: "Copy path"; small: true; glyph: "copy"; onClicked: desk.action("copy-path") }
-            }
-            Copy {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.dim; size: 13
-                text: root.prefs.saved ? "Reload after editing the file elsewhere. Reloading stops both inputs."
-                                       : "Your first edit creates this file automatically."
             }
         }
     }

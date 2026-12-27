@@ -53,6 +53,20 @@ class Preferences:
         self.router, self.outputs = self.config.select(profile)
         self.profile = profile
 
+    @property
+    def explicit(self):
+        if self.profile == "base":
+            return self.config.base
+        return self.config.profiles[self.profile]
+
+    def cue_edits(self):
+        cues = self.explicit.get("cues", {})
+        return (["cues.volume"] if "volume" in cues else []) + [
+            f"cues.{table}.{event}"
+            for table in ("sounds", "enabled")
+            for event in cues.get(table, {})
+        ]
+
     def matches(self, screens):
         return set(self.outputs.values()) == {s.name for s in screens}
 
@@ -114,8 +128,57 @@ def calibration_path(config, screens, camera):
     return data_path() / "calibration" / f"{key}.json"
 
 
+def preview_path(prefs, screens):
+    # The delivered resolution (and automatic camera) is unknown until
+    # capture. This hint is for display only, never for choosing a live map.
+    options = prefs.router.settings.desktop
+    request = (options.camera, options.resolution, options.framing)
+    return calibration_path(prefs.path, screens, request).with_suffix(".last")
+
+
+def remember_map(prefs, screens, path):
+    hint = preview_path(prefs, screens)
+    try:
+        if not hint.is_file() or hint.read_text() != path.stem:
+            write_private(hint, path.stem)
+    except (OSError, UnicodeError):
+        pass  # A read-only data directory needn't prevent live tracking.
+
+
+def preview_map(prefs, screens, cameras):
+    """Read the last matching calibration without opening a camera."""
+    hint = preview_path(prefs, screens)
+    options = prefs.router.settings.desktop
+    candidates = []
+    if hint.is_file():
+        try:
+            key = hint.read_text()
+            if re.fullmatch("[0-9a-f]{24}", key):
+                candidates.append(hint.with_name(key + ".json"))
+        except (OSError, UnicodeError):
+            pass
+    # Maps predating the hint can be identified when the requested camera
+    # and capture size match the delivered stream.
+    width, height = map(int, options.resolution.split("x"))
+    for camera in cameras:
+        if options.camera in ("auto", camera["id"], camera["path"]):
+            device = (camera["id"], width, height, options.framing)
+            candidates.append(calibration_path(prefs.path, screens, device))
+    for path in candidates:
+        try:
+            if model := load_map(path, screens):
+                return model
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def store_map(path, model):
     data = json.dumps({"version": 2, "map": model.dump()}, allow_nan=False)
+    write_private(path, data)
+
+
+def write_private(path, data):
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent)
     try:

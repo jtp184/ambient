@@ -40,9 +40,7 @@ PageScroll {
         visible: root.results
         heading: root.comparing ? "Compare with your saved calibration" : root.prefs.review ? "Check your accuracy" : "Saved gaze accuracy"
         description: root.comparing ?
-            "Fresh results appear above the saved values. " + (root.recheck ?
-            "Saving updates the checks without refitting your gaze map." : "Save to replace the map for all displays.") :
-            "Smaller errors are better. A hit places your gaze on the correct display."
+            "New results appear above the saved ones." : ""
         gap: root.comparing ? 10 : 15
         edge: root.prefs.review ? "#49655b" : S.divider
         AccuracyReview {
@@ -51,6 +49,14 @@ PageScroll {
         }
         ScoreRow {
             header: true
+            hints: ({
+                "Hits": "Estimates that landed on the intended display.",
+                "Median": "Typical distance from the target. Lower is better.",
+                "90th pct.": "Estimated distance covering nine out of ten attempts.",
+                "Shifts": "How often gaze followed the " + root.pairSpacing + " px shift between dots.",
+                "Both dots": "Pairs where both estimates landed within " + root.pairSpacing / 2 + " px of their targets.",
+                "Grade": "Which actions are available on this display."
+            })
             cells: root.hasPairs ? ["Display", "Hits", "Median", "90th pct.", "Shifts", "Both dots", "Grade"] :
                                    ["Display", "Hits", "Median", "90th pct.", "Grade"]
         }
@@ -72,13 +78,6 @@ PageScroll {
                     cells: root.comparing ? root.scoreCells("Saved", result.modelData.saved) : []
                 }
             }
-        }
-        Copy {
-            objectName: "pairGuide"
-            visible: root.hasPairs
-            Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub
-            text: "For dots " + root.pairSpacing + " px apart, compare the movement (Shifts) and the two landings (Both dots). " +
-                  "Each error must be under " + root.pairSpacing / 2 + " px. Only single targets set the grade."
         }
         Copy {
             visible: !root.prefs.review && !root.checked
@@ -182,6 +181,7 @@ PageScroll {
                     text: root.downloading ? root.prefs.progress : root.prefs.mirror ? root.shell.live.alignment : root.prefs.resolution + "   ·   " + root.shell.live.fps + " fps"
                 }
                 ActionButton {
+                    visible: root.on || (!root.shell.busy && root.shell.cameraStep.action !== "camera")
                     objectName: "align"
                     text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" : root.shell.cameraStep.button
                     glyph: root.on ? "eye" : root.shell.cameraStep.glyph
@@ -197,7 +197,7 @@ PageScroll {
         }
         OptionRow {
             title: "Camera framing"
-            detail: "Choose Close for a distant face or Wide for more room to move. Each framing has its own calibration."
+            detail: "Choose Close for a distant face or Wide for more room to move."
             Picker {
                 objectName: "framing"
                 Accessible.name: "Camera framing"
@@ -214,12 +214,13 @@ PageScroll {
     Section {
         visible: !root.prefs.review
         heading: (root.results ? "New calibration" : "Follow the dots") + "   ·   About " + root.duration()
-        description: "Look at the filled dot until the mint ring closes. Follow the head movements, then switch between nearby dots with just your eyes. The microphone turns off."
+        description: "Watch the filled dot until the ring closes. Follow the head prompts, then switch dots with just your eyes." +
+            (root.shell.micOn ? " Starting calibration turns off the mic." : "")
         gap: 12
         ReticleKey {}
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub
-            text: "If a head movement stays amber, keep looking at the dot and press Enter to use that pose. Space skips the remaining movements on this display."
+            text: "If the ring stays amber, press Enter to use your current pose or Space to skip head movements."
         }
         RowLayout {
             Layout.fillWidth: true

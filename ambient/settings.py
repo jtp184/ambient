@@ -3,9 +3,19 @@
 import dataclasses
 from dataclasses import dataclass, fields
 from difflib import get_close_matches
+from pathlib import Path
 
-from .effects import EFFECTS
-from .gestures import HAND_ACTIONS, LEGACY_POSES, MATCH, POSES, SIZE, difference
+from .effects import EFFECTS, SENSITIVE
+from .feedback import EVENTS, SOUNDS
+from .gestures import (
+    DEFAULT_BINDINGS,
+    HAND_ACTIONS,
+    LEGACY_POSES,
+    MATCH,
+    POSES,
+    SIZE,
+    difference,
+)
 from .melody import BEND_ACTIONS, COMMANDS, check_patterns
 
 
@@ -66,6 +76,36 @@ class Feedback:
 
 
 @dataclass(frozen=True)
+class Cues:
+    volume: int = 100
+    sounds: dict = dataclasses.field(default_factory=dict)
+    enabled: dict = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self):
+        check_keys(self.sounds, EVENTS, "cues.sounds.")
+        check_keys(self.enabled, EVENTS, "cues.enabled.")
+        for sound in self.sounds.values():
+            if not isinstance(sound, str) or not (
+                sound in SOUNDS
+                or (
+                    len(sound) <= 4096
+                    and sound.isprintable()
+                    and Path(sound).is_absolute()
+                    and Path(sound).suffix.lower() == ".wav"
+                )
+            ):
+                raise ValueError("Choose a built-in sound or a local WAV file.")
+        if any(type(value) is not bool for value in self.enabled.values()):
+            raise ValueError("cues.enabled expects true or false for each event.")
+
+    def sound(self, event):
+        return self.sounds.get(event, EVENTS[event][1])
+
+    def active(self, event):
+        return self.enabled.get(event, EVENTS[event][2])
+
+
+@dataclass(frozen=True)
 class Desktop:
     camera: str = "auto"
     microphone: str = "default"
@@ -82,8 +122,19 @@ class Desktop:
     confirm_gesture: bool = False  # Read old profiles without reassigning thumbs up.
     allow_typing: bool = False
     allow_close: bool = False
+    allow_whistle_confirmation: bool = False
+    allow_gesture_confirmation: bool = False
     shortcuts: bool = True
     modifiers: str = "Ctrl+Alt"
+
+    def can_confirm(self, action, source):
+        if action not in SENSITIVE:
+            return True
+        if source == "whistle":
+            return self.allow_whistle_confirmation
+        if source == "gesture":
+            return self.allow_gesture_confirmation
+        return False
 
 
 @dataclass(frozen=True)
@@ -105,6 +156,7 @@ class Hands:
     bindings: dict = dataclasses.field(default_factory=dict)
     poses: dict = dataclasses.field(default_factory=dict)
     sides: dict = dataclasses.field(default_factory=dict)
+    enabled: dict = dataclasses.field(default_factory=dict)
 
     def side(self, name):
         if len(self.poses.get(name, [])) == 2 * SIZE:
@@ -112,16 +164,20 @@ class Hands:
         return self.sides.get(name, "either")
 
     def __post_init__(self):
-        check_keys(self.sides, self.poses, "hands.sides.")
+        names = (*POSES, *self.poses)
+        check_keys(self.sides, names, "hands.sides.")
+        check_keys(self.enabled, names, "hands.enabled.")
+        if any(type(value) is not bool for value in self.enabled.values()):
+            raise ValueError("hands.enabled expects true or false for each pose.")
         seen = []
-        reserved = {s.casefold() for s in (*POSES, *POSES.values(), "Unknown", "None")}
+        used = {s.casefold() for s in (*POSES, *POSES.values(), "Unknown", "None")}
         for name, shape in self.poses.items():
             if (
                 not name
                 or not name.isprintable()
                 or len(name) > 40
                 or name != name.strip()
-                or name.casefold() in reserved
+                or (name not in POSES and name.casefold() in used)
                 or not isinstance(shape, list)
                 or len(shape) not in (SIZE, 2 * SIZE)
                 or any(type(x) not in (float, int) or not 0 <= x <= 5 for x in shape)
@@ -129,10 +185,6 @@ class Hands:
                 raise ValueError(
                     "Choose a distinct gesture name and capture a complete hand pose."
                 )
-            if name in self.sides and self.sides[name] not in (
-                ("both",) if len(shape) == 2 * SIZE else ("left", "right", "either")
-            ):
-                raise ValueError("Choose the hand or hands used to capture this pose.")
             side = self.side(name)
             if any(
                 (side == other or "either" in (side, other))
@@ -142,24 +194,28 @@ class Hands:
                 raise ValueError(
                     "This pose is too similar to another gesture. Try a different shape."
                 )
-            reserved.add(name.casefold())
+            used.add(name.casefold())
             seen.append((side, shape))
+        for name, side in self.sides.items():
+            if side not in (
+                ("both",)
+                if len(self.poses.get(name, [])) == 2 * SIZE
+                else ("left", "right", "either")
+            ):
+                raise ValueError("Choose the hand or hands used to capture this pose.")
         check_keys(
             self.bindings, (*POSES, *LEGACY_POSES, *self.poses), "hands.bindings."
         )
-        for name, action in self.bindings.items():
-            if name == "Open_Palm" or action not in HAND_ACTIONS:
-                raise ValueError(
-                    "Choose an available gesture action. Open palm always cancels."
-                )
+        if any(action not in HAND_ACTIONS for action in self.bindings.values()):
+            raise ValueError("Choose an available gesture action.")
+
+    def binding(self, name):
+        return self.bindings.get(name, DEFAULT_BINDINGS.get(name, "ignore"))
 
     def actions(self):
         return {
-            **{
-                name: self.bindings.get(name, "ignore")
-                for name in (*POSES, *self.poses)
-            },
-            "Open_Palm": "cancel",
+            name: self.binding(name) if self.enabled.get(name, True) else "ignore"
+            for name in (*POSES, *self.poses)
         }
 
 
@@ -315,6 +371,7 @@ class Settings:
     timing: Timing = Timing()
     controls: Controls = Controls()
     feedback: Feedback = Feedback()
+    cues: Cues = Cues()
     desktop: Desktop = Desktop()
     appearance: Appearance = Appearance()
     hands: Hands = Hands()
@@ -354,9 +411,18 @@ def reference():
                 lo, hi = LIMITS.get(field.name, (1, 60000))
                 allowed = f"{lo}..{hi}"
             elif field.type is dict:
+                if group.name == "cues":
+                    yield f"\n[cues.{field.name}]"
+                    if field.name == "sounds":
+                        yield "# " + ", ".join(SOUNDS) + " or an absolute PCM WAV path"
+                    for key, (_, sound, enabled) in EVENTS.items():
+                        default = sound if field.name == "sounds" else enabled
+                        yield f"# {key} = {json.dumps(default)}"
+                    continue
                 if group.name == "hands":
                     yield f"\n[hands.{field.name}]"
                     if field.name == "bindings":
+                        yield '# Open_Palm = "cancel"'
                         yield '# Closed_Fist = "point"'
                     continue
                 yield "\n[whistle.patterns]"

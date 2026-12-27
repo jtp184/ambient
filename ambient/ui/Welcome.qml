@@ -2,54 +2,95 @@ import QtQuick
 import QtQuick.Layouts
 import "Style.js" as S
 
+// The tour shares the real navigation and controls. It never starts a source.
 Section {
     id: root
-    property int step: 0
-    signal done()
-    readonly property var stages: [
-        ["Welcome to Ambient", "camera",
-         "Look to aim, then choose when to act. Start in Preview. Your camera and microphone stay off until you turn them on.",
-         "To set up gaze, get the face model and start the camera below. Sit in your usual spot and check for two eye markers in the mirror."],
-        ["Follow the filled dot", "Calibration",
-         "Allow about 75 seconds per display. Keep looking at the dot as you gently turn or tilt your head. When two dots appear, move just your eyes.",
-         "If a head movement stays amber, press Enter to use your pose and hold still. Space skips the remaining movements on this display. P pauses."],
-        ["Check your aim in Preview", "point",
-         "Review the five accuracy checks and nearby pairs on each display. Save the map, then try Practice pointing. Use the lens for displays graded Window.",
-         "In Calibration → Actions, start practice. Choose Point, look at a target and press Enter when the ring turns mint. Look back and confirm with Enter."],
-        ["Choose how to act", "Commands",
-         "In Calibration, test a phrase, learn your whistle range and pauses, or record a pose with one or both hands. Assign actions in Commands.",
-         "Choose Control when you’re ready for desktop actions. Esc cancels a request in Ambient. Stop all releases both inputs and returns to Preview."]
+    required property var shell
+    property int step: -1
+    readonly property bool active: step >= 0
+    readonly property var stops: [
+        { page: "Setup", title: "Welcome to Ambient",
+          text: "Start here to set up gaze. You can add voice, whistles or hand poses whenever you like." },
+        { page: "Workspace", title: "See where you’re looking",
+          text: "Start the camera to see your aim on each display. Stay in Preview while you get comfortable." },
+        { page: "Calibration", tab: 0, title: "Calibrate your gaze",
+          text: "Check both eyes in the mirror. When you begin, follow the filled dot until the ring closes." },
+        { page: "Calibration", tab: shell.actionsTab, title: "Practice a command",
+          text: "Once calibrated, practice in Preview. Aim, press Enter when the ring closes, then confirm or press Esc." },
+        { page: "Commands", tab: 1, title: "Choose your commands",
+          text: "Select a phrase to change its action. You can also assign actions to whistles and hand poses." },
+        { page: "Settings", tab: 2, title: "Set your limits",
+          text: "Choose what needs confirmation. Switch to Control when you’re ready to act on your desktop." }
     ]
-    edge: "#396353"; gap: 12
-    RowLayout {
-        Layout.fillWidth: true; spacing: 12
-        Glyph { name: root.stages[root.step][1]; width: 26; color: S.accent }
-        Copy { Layout.fillWidth: true; text: root.stages[root.step][0]; strong: true; size: 21 }
-        Copy { text: (root.step + 1) + " of " + root.stages.length; color: S.sub }
+    readonly property var stop: stops[Math.max(0, step)]
+    readonly property bool here: active && shell.page === stop.page &&
+        (stop.tab === undefined || stop.tab === (shell.page === "Calibration" ? shell.calibrationIndex :
+         shell.page === "Commands" ? shell.commandIndex : shell.settingsIndex))
+    readonly property bool last: step === stops.length - 1
+    visible: active && !shell.calibrating && !shell.testing && !shell.handTesting && !shell.requesting
+    readonly property bool compact: shell.height < 560
+    inset: compact ? 10 : 13; gap: 7; color: "#172923"; edge: "#396353"
+    function visit(index) {
+        step = index
+        if (stop.page === "Calibration") shell.calibrate(stop.tab)
+        else if (stop.page === "Commands") shell.commandsPage(stop.tab)
+        else if (stop.page === "Settings") shell.settings(stop.tab)
+        else shell.go(stop.page)
+    }
+    function finish(completed) {
+        step = -1
+        desk.finishTour()
+        if (completed) shell.go("Setup")
     }
     RowLayout {
-        Layout.fillWidth: true; spacing: 6
-        Repeater {
-            model: root.stages.length
-            Rectangle { required property int index; Layout.fillWidth: true; height: 3; radius: 2; color: index <= root.step ? S.accent : S.line }
+        Layout.fillWidth: true; spacing: 8
+        ColumnLayout {
+            spacing: 4
+            Copy { text: "TOUR  " + (root.step + 1) + " / " + root.stops.length; size: 11; strong: true; color: S.accent }
+            Row {
+                spacing: 2
+                Repeater {
+                    model: root.stops.length
+                    Rectangle {
+                        required property int index
+                        width: 8; height: 3; radius: 1
+                        color: index <= root.step ? S.accent : "#476159"
+                    }
+                }
+            }
         }
-    }
-    Copy { Layout.fillWidth: true; text: root.stages[root.step][2]; size: 16; lineHeight: 1.28; wrapMode: Text.Wrap }
-    ReticleKey { visible: root.step === 1 }
-    Copy { Layout.fillWidth: true; text: root.stages[root.step][3]; color: S.sub; lineHeight: 1.24; wrapMode: Text.Wrap }
-    RowLayout {
-        Layout.fillWidth: true
+        Copy {
+            objectName: "tourTitle"
+            Layout.leftMargin: 6; Layout.fillWidth: true
+            text: root.compact && root.here ? root.stop.text : root.stop.title
+            strong: !root.compact; size: root.compact ? 13 : 16; wrapMode: Text.Wrap
+        }
         ActionButton {
-            visible: root.step < root.stages.length - 1
-            objectName: "skipTour"; text: "Skip tour"; quiet: true; small: true
-            onClicked: root.done()
+            objectName: "skipTour"
+            visible: !root.last || !root.here
+            text: "Skip tour"; small: true; quiet: true; tint: S.sub
+            onClicked: root.finish(false)
         }
-        Item { Layout.fillWidth: true }
-        ActionButton { visible: root.step > 0; text: "Back"; small: true; onClicked: --root.step }
+        ActionButton {
+            objectName: "backTour"
+            visible: root.step > 0 && root.here
+            text: "Back"; small: true
+            onClicked: root.visit(root.step - 1)
+        }
         ActionButton {
             objectName: "nextTour"
-            text: root.step === root.stages.length - 1 ? "Choose inputs" : "Next"; primary: true; small: true; glyph: "right"
-            onClicked: if (root.step === root.stages.length - 1) root.done(); else ++root.step
+            text: !root.here ? "Resume" : root.last ? "Finish" : "Next"
+            primary: true; small: true; glyph: root.here && root.last ? "check" : "right"
+            onClicked: {
+                if (!root.here) root.visit(root.step)
+                else if (root.last) root.finish(true)
+                else root.visit(root.step + 1)
+            }
         }
+    }
+    Copy {
+        visible: root.here && !root.compact
+        Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
+        text: root.stop.text
     }
 }

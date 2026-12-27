@@ -200,9 +200,10 @@ PageScroll {
         RowLayout {
             Layout.fillWidth: true
             ActionButton {
+                visible: root.action === "reply" && root.prefs.feedback.voice !== "verbal"
                 objectName: "phraseReplies"
-                text: root.compact ? "Replies" : "Spoken replies"; glyph: "speaker"; small: true; quiet: true
-                help: "Adjust replies in Settings → Speech"
+                text: root.compact ? "Replies" : "Set up replies"; glyph: "speaker"; small: true; quiet: true
+                help: "Adjust replies in Settings → Sound"
                 onClicked: root.shell.settings(5)
             }
             Item { Layout.fillWidth: true }

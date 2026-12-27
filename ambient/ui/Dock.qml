@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic
 import "Style.js" as S
 
-// A real, unmanaged window. It can release an i3 tile and still be used
+// Keep the dock available when the main panel is hidden, even
 // with no system tray. Only its visible shape takes pointer input.
 Window {
     id: dock

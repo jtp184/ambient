@@ -12,12 +12,11 @@ PageScroll {
     readonly property var examples: prefs.phrases.filter(p => p.enabled && p.action !== "type" && p.action !== "close")
     onVisibleChanged: if (!visible) desk.clearVoiceTest()
     Section {
-        description: root.shell.voiceReady ? "Choose Test phrase, wait for “Speak now” and say the phrase once. No desktop action runs." :
+        description: root.shell.voiceReady ? "Wait for “Speak now”, then say the phrase once." :
             "Get the English model to test recognition."
         OptionRow {
             glyph: "mic"
             title: root.prefs.micName || (root.prefs.options.microphone === "default" ? "System microphone" : root.prefs.options.microphone)
-            ActionButton { text: "Change input"; small: true; enabled: !root.testing; onClicked: root.shell.settings(0, "devices") }
         }
         PhraseScope { prefs: root.prefs; testing: root.testing; prefix: "test" }
         RowLayout {
@@ -45,7 +44,7 @@ PageScroll {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
             visible: root.shell.voiceReady && (!root.result.heard || root.result.phrase !== sample.currentText || (root.shell.activeCapture && !root.testing))
             text: (root.shell.activeCapture && !root.testing ? "Testing stops your other inputs. " : "") +
-                (root.examples[sample.currentIndex] ? "Expected action   ·   " + S.voiceAction(root.examples[sample.currentIndex].target, root.prefs.workspaces) : "")
+                (root.examples[sample.currentIndex] ? "Action   ·   " + S.voiceAction(root.examples[sample.currentIndex].target, root.prefs.workspaces) : "")
         }
         Rectangle {
             visible: root.testing
@@ -69,12 +68,24 @@ PageScroll {
         }
     }
     Section {
+        heading: "Timing"
+        enabled: !root.testing
+        ScaleRow {
+            title: "Time to start speaking"
+            key: "timing.arm_ms"; low: 500; high: Math.max(6000, current); step: 250
+            current: root.prefs.timing.arm_ms
+        }
         ScaleRow {
             title: "Pause after speaking"
             detail: "Increase this if Ambient cuts you off between words."
-            enabled: !root.testing; key: "timing.command_pause_ms"
+            key: "timing.command_pause_ms"
             low: 160; high: 960; step: 32; current: root.prefs.timing.command_pause_ms
         }
-        ActionButton { text: "Edit phrases"; small: true; onClicked: root.shell.commandsPage(1) }
+        ScaleRow {
+            title: "Time to confirm"
+            detail: "Applies to all commands."
+            key: "timing.confirm_ms"; low: 1000; high: Math.max(10000, current); step: 500
+            current: root.prefs.timing.confirm_ms
+        }
     }
 }

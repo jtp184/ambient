@@ -97,3 +97,20 @@ const hotkeys = [
         ["preview", "Return to Preview", "Cancel any request and turn off desktop actions. Keep your inputs on.", "eye"],
         ["stop", "Stop all", "Turn off the camera and microphone. Return to Preview.", "stop"]
     ]
+
+function whistleLabel(pattern) {
+    return pattern === "rise" ? "Rising glide" : pattern === "fall" ? "Falling glide" : tune(pattern)
+}
+
+function whistleBinding(settings, pattern) {
+    const melody = pattern.includes("-")
+    const bend = pattern === "arch" || pattern === "dip"
+    const key = melody ? Object.keys(settings.patterns).find(k => settings.patterns[k] === pattern) :
+                bend ? settings[pattern] : pattern === "rise" ? settings.rising : settings.falling
+    const command = settings.commands.find(c => c.id === key)
+    const enabled = melody ? settings.mode !== "glides" :
+                    bend ? settings.mode === "bends" : ["glides", "both"].includes(settings.mode)
+    return { assigned: !!command,
+             name: command ? command.name : key === "ignore" ? "Ignored" : "Unassigned",
+             use: !enabled ? "Off in this mode" : command ? command.use : "No action", enabled }
+}

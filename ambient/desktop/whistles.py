@@ -128,14 +128,19 @@ class Coach:
         self.held = deque(maxlen=2)
         self.last_tune = ""
         self.trace = deque(maxlen=640)
+        self.levels = deque(maxlen=self.trace.maxlen)
         self.pattern = ""
         self.pattern_count = 0
         self.last_update = -100
         self.hint = ""
 
+    def clear_trace(self):
+        self.trace.clear()
+        self.levels.clear()
+
     def cancel(self, *, gap=False):
         self.whistles.reset()
-        self.trace.clear()
+        self.clear_trace()
         self.pattern = ""
         self.pattern_count = 0
         self.hint = TIPS["interrupted"] if gap else ""
@@ -145,14 +150,21 @@ class Coach:
         previous = melody.finished
         pattern = self.whistles.push(frame)
         if previous and not melody.finished:
-            self.trace.clear()
+            self.clear_trace()
             self.pattern = ""
             self.pattern_count = 0
             self.hint = ""
-        if not melody.finished:
-            for hz in self.whistles.pitches:
+        if not previous or not melody.finished:
+            # Measure actual input, including noise between detected pitches.
+            # One level per pitch time slot (16 or 32 ms), no audio retained.
+            pitches = self.whistles.pitches
+            blocks = np.asarray(frame).reshape(len(pitches), -1)
+            power = np.mean(blocks**2, axis=1)
+            levels = np.clip((10 * np.log10(np.maximum(power, 1e-6)) + 60) / 44, 0, 1)
+            for hz, level in zip(pitches, levels, strict=True):
                 if hz or self.trace:
                     self.trace.append(round(hz or 0))
+                    self.levels.append(round(float(level), 3))
         if pattern:
             self.pattern = pattern
             self.pattern_count += 1
@@ -176,8 +188,9 @@ class Coach:
         melody = self.whistles.melody
         glide = self.whistles.glides
         trace = list(self.trace)
-        while trace and not trace[-1]:
-            trace.pop()
+        end = len(trace)
+        while end and not trace[end - 1]:
+            end -= 1
         tone = [f for f in trace if f]
         hz = tone[-1] if tone else 0
         reason = melody.reason
@@ -208,10 +221,11 @@ class Coach:
             tip = "Keep going…"
         return {
             "trace": trace,
+            "levels": list(self.levels),
             "hz": hz,
             "low": min(tone, default=0),
             "high": max(tone, default=0),
-            "duration": len(trace) * melody.frame_ms,
+            "duration": end * melody.frame_ms,
             "notes": [round(f) for f in melody.notes],
             "steps": intervals(melody.notes) or "",
             "pattern": self.pattern,

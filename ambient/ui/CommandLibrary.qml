@@ -138,15 +138,15 @@ Rectangle {
                         onClicked: root.restore(row.key)
                     }
                     Toggle {
-                        objectName: "enable-" + row.key
-                        visible: !root.gestures
-                        Accessible.name: "Enable " + row.key
+                        objectName: (root.gestures ? "enablePose-" : "enable-") + row.key
+                        visible: !root.gestures || row.modelData.action !== "ignore"
+                        Accessible.name: "Enable " + row.modelData.name
                         checked: row.modelData.enabled
                         onToggled: root.toggleEntry(row.key, checked)
                     }
                     Glyph {
-                        visible: root.gestures; width: 16
-                        name: row.modelData.locked ? "lock" : "right"
+                        visible: root.gestures && row.modelData.action === "ignore"; width: 16
+                        name: "right"
                         color: row.selected ? S.accent : S.dim
                     }
                 }

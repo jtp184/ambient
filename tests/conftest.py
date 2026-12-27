@@ -32,7 +32,7 @@ def qt_app():
 
 
 @pytest.fixture
-def workspace(desktop, tmp_path, monkeypatch):
+def workspace(desktop, tmp_path, monkeypatch, request):
     from PySide6.QtCore import QCoreApplication, QEvent, QUrl
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtTest import QTest
@@ -48,11 +48,15 @@ def workspace(desktop, tmp_path, monkeypatch):
     engine.addImageProvider("session", images)
     bridge = Bridge(tmp_path / "prefs.toml", None, images)
     # Most journeys start after onboarding. Exercise first launch separately.
-    bridge.welcome = False
+    if getattr(request, "param", None) != "first-visit":
+        bridge.welcome = False
     bridge.timer.stop()
     engine.rootContext().setContextProperty("desk", bridge)
     engine.load(QUrl.fromLocalFile(str(UI / "Main.qml")))
     (bridge.window,) = engine.rootObjects()
+    # The offscreen plugin's virtual desktop is an 800 px square. Use a
+    # typical expanded panel for journeys that don't specify their own size.
+    bridge.window.resize(800, 748)
     try:
         QTest.qWait(40)
         yield bridge

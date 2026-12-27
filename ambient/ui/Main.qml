@@ -9,15 +9,22 @@ ApplicationWindow {
     objectName: "main"
     visible: !prefs.compact
     title: "Ambient"
+    // A non-modal dialog lets i3 float this panel without bypassing the WM.
+    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
+    readonly property var initial: desk.panelGeometry
+    x: initial.x; y: initial.y
+    width: initial.width; height: initial.height
     color: width > 1360 || height > 1060 ? "#0c0f12" : S.base
-    minimumWidth: 700
-    minimumHeight: 530
-    width: Math.min(1112, Screen.desktopAvailableWidth - 52)
-    height: Math.min(776, Screen.desktopAvailableHeight - 52)
+    minimumWidth: Math.min(700, initial.width)
+    minimumHeight: Math.min(530, initial.height)
+    readonly property real panelScale: Math.min(1, width/700, height/500)
     property string page: "Workspace"
-    Component.onCompleted: if (prefs.welcome) page = "Setup"
+    readonly property bool touring: welcome.active
+    readonly property bool guided: welcome.visible && welcome.here
+    function startTour() { welcome.visit(0) }
+    Component.onCompleted: if (prefs.welcome) startTour()
     readonly property var pages: ["Workspace", "Setup", "Calibration", "Commands", "Settings"]
-    readonly property bool narrow: width < 910
+    readonly property bool narrow: width < 960
     readonly property var prefs: desk.state
     readonly property var live: desk.live
     readonly property var audio: desk.playback.state
@@ -49,7 +56,7 @@ ApplicationWindow {
     readonly property var cameraStep: Guide.camera(prefs)
     readonly property bool canTakeStep: cameraStep.action !== "get-gaze" || !prefs.download
     readonly property string whistleHint: {
-        if (!live.confirm || live.sensitive || !micOn || !whistlesEnabled || audio.blocked) return ""
+        if (!live.canWhistle || !micOn || !whistlesEnabled || audio.blocked) return ""
         const w = prefs.whistle
         if (["glides", "both"].includes(w.mode)) {
             if (w.rising === "confirm") return " or whistle a rising glide"
@@ -64,7 +71,7 @@ ApplicationWindow {
     readonly property string handHint: !live.canGesture ? "" :
         !live.handReady ? "   ·   Lower your hands first" :
         live.handProgress ? "   ·   Hold " + Math.round(live.handProgress * 100) + "%" :
-        " or hold " + prefs.hand.poses.filter(p => p.action === "confirm").map(p => p.name).join(" / ")
+        " or hold " + prefs.hand.poses.filter(p => p.enabled && p.action === "confirm").map(p => p.name).join(" / ")
     readonly property string micLabel: prefs.mic === "starting" ? "Starting mic…" :
         testing ? "Mic test · " + live.testSeconds + "s" :
         micOn && audio.blocked ? "Mic paused" :
@@ -155,7 +162,7 @@ ApplicationWindow {
         function onNavigate(section) { if (section === "Calibration" && !root.handTesting) root.calibrationIndex = 0; root.go(section) }
     }
     readonly property bool canHide: !handTesting && !testing && !calibrating && !prefs.settingsError
-        && !consent.visible && !download.visible
+        && !consent.visible && !download.visible && !settingsPage.choosingSound
     onClosing: event => {
         if (prefs.appearance.close_to_dock && activeCapture && canHide && !prefs.compact) {
             event.accepted = false
@@ -191,10 +198,12 @@ ApplicationWindow {
     Shortcut {
         sequence: "Escape"
         enabled: !consent.visible && !download.visible && !recovery.visible && !micModes.visible
+                 && !settingsPage.choosingSound
         onActivated: {
             if (root.handTesting || root.testing || root.calibrating || root.requesting || live.lens) desk.action("cancel")
             else if (root.audio.busy) desk.playback.stop()
             else if (root.practicingActions) desk.action("preview")
+            else if (root.touring) welcome.finish(false)
             else desk.action("dismiss")
         }
     }
@@ -205,13 +214,14 @@ ApplicationWindow {
         onTriggered: desk.detectCameras()
     }
 
-    // Keep navigation, inputs and work area together on wide tiled desktops.
+    // Keep navigation and inputs together on wide and portrait displays.
     Rectangle {
         id: panel
         objectName: "panel"
         anchors.centerIn: parent
-        width: Math.min(root.width, 1360)
-        height: Math.min(root.height, 1060)
+        scale: root.panelScale
+        width: Math.min(root.width / scale, 1360)
+        height: Math.min(root.height / scale, 1060)
         color: S.base
         Rectangle {
             id: rail
@@ -227,7 +237,7 @@ ApplicationWindow {
                 spacing: 6
                 RowLayout {
                     Layout.leftMargin: root.narrow ? 8 : 9
-                    Layout.bottomMargin: 34
+                    Layout.bottomMargin: root.height < 550 ? 16 : 34
                     spacing: 10
                     Image { source: "ambient.svg"; sourceSize: Qt.size(72, 72); Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
                     Copy { visible: !root.narrow; text: "Ambient"; strong: true; size: 22; font.letterSpacing: -0.5 }
@@ -296,9 +306,9 @@ ApplicationWindow {
             anchors.bottom: footer.top
             anchors.leftMargin: root.narrow ? 22 : 34
             anchors.rightMargin: anchors.leftMargin
-            anchors.topMargin: root.height < 650 ? 16 : 26
-            anchors.bottomMargin: 18
-            spacing: root.height < 650 ? 14 : 22
+            anchors.topMargin: root.height < 550 ? 11 : root.height < 650 ? 16 : 26
+            anchors.bottomMargin: root.height < 550 ? 10 : 18
+            spacing: root.height < 550 ? 10 : root.height < 650 ? 14 : 22
 
             RowLayout {
                 Layout.fillWidth: true
@@ -306,6 +316,17 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     text: root.page
                     size: 27; strong: true; font.letterSpacing: -0.6
+                }
+                ActionButton {
+                    objectName: "cameraDock"
+                    small: true
+                    glyph: root.busy ? "close" : "camera"
+                    text: root.camera ? "Stop camera" : root.busy ? "Cancel" : "Start camera"
+                    primary: !root.camera && !root.busy && !root.testing
+                    enabled: !root.testing && root.canTakeStep && root.prefs.download !== "gaze"
+                    help: root.camera || root.busy ? "Stop camera and microphone" :
+                        root.cameraStep.action === "camera" ? "" : root.cameraStep.detail
+                    onClicked: root.cameraAction()
                 }
                 ActionButton {
                     objectName: "hidePanel"
@@ -318,7 +339,7 @@ ApplicationWindow {
                 Rectangle {
                     implicitWidth: modes.implicitWidth + 8
                     implicitHeight: 42; color: S.rail; radius: 12
-                    border.color: S.divider
+                    border.color: root.guided && root.page === "Workspace" ? S.accent : S.divider
                     RowLayout {
                         id: modes
                         anchors.centerIn: parent
@@ -343,6 +364,7 @@ ApplicationWindow {
                     }
                 }
             }
+            Welcome { id: welcome; shell: root }
             StackLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumHeight: 0
@@ -358,7 +380,7 @@ ApplicationWindow {
         Rectangle {
             id: footer
             color: S.rail
-            height: 66
+            height: root.height < 550 ? 54 : 66
             anchors.bottom: parent.bottom; anchors.left: rail.right; anchors.right: parent.right
             Rectangle { color: S.divider; width: parent.width; height: 1 }
             RowLayout {
@@ -366,14 +388,15 @@ ApplicationWindow {
                 anchors.leftMargin: root.narrow ? 16 : 27
                 anchors.rightMargin: root.narrow ? 20 : 32
                 spacing: 12
-                ActionButton {
-                    objectName: "cameraDock"
-                    glyph: "camera"; small: true; quiet: true
-                    enabled: !root.testing
-                    tint: root.camera ? S.accent : S.sub
-                    text: root.camera ? (root.prefs.hands ? "Camera + hands" : "Camera on") : root.busy ? "Starting…" : "Camera off"
-                    help: root.camera || root.busy ? "Stop camera and microphone" : "Set up or start the camera"
-                    onClicked: root.cameraAction()
+                RowLayout {
+                    spacing: 8
+                    Glyph { name: "camera"; width: 16; color: cameraStatus.color }
+                    Copy {
+                        id: cameraStatus
+                        size: 13; strong: true
+                        color: root.camera ? S.accent : S.sub
+                        text: root.camera ? (root.prefs.hands ? "Camera + hands" : "Camera on") : root.busy ? "Starting…" : "Camera off"
+                    }
                 }
                 Rectangle { width: 1; height: 18; color: S.line }
                 RowLayout {
@@ -586,32 +609,38 @@ ApplicationWindow {
         readonly property bool available: root.prefs.canEnable && !root.prefs.compact
         onAvailableChanged: if (!available) close()
         onAboutToShow: root.dropAim()
+        width: Math.min(520, root.width - 50)
         heading: "Enable desktop control?"
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-            text: "Looking alone never takes an action. " +
-                (root.prefs.confirmActions.includes("point") && root.prefs.confirmActions.includes("focus") ?
-                    "Point and Focus will ask for confirmation. " : "Shortcuts can move your pointer or change focus immediately. ") +
-                (root.prefs.voiceConfirm ? "Spoken actions need confirmation. " : "Voice commands armed by key can run immediately. ") +
-                (root.whistlesEnabled ? (root.prefs.whistleConfirm ? "Whistled actions ask first." : "Whistled actions can run immediately.") : "")
+            text: (root.prefs.confirmActions.includes("point") && root.prefs.confirmActions.includes("focus") ?
+                    "Point and Focus ask first. " : "Shortcuts can move your pointer or change focus immediately. ") +
+                (root.whistlesEnabled && root.prefs.whistleConfirm && root.prefs.voiceConfirm ?
+                "Voice and whistle commands ask first." :
+                (root.prefs.voiceConfirm ? "Voice commands ask first. " : "Voice commands started by hotkey can run immediately. ") +
+                (root.whistlesEnabled ? (root.prefs.whistleConfirm ? "Whistled actions ask first." : "Whistled actions can run immediately.") : ""))
         }
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.amber
-            visible: root.prefs.customEffects
-            text: "This profile has custom voice actions. Sending a hotkey, launching an app or running code always needs explicit confirmation."
-        }
-        Copy {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.amber
-            visible: root.prefs.options.allow_typing || root.prefs.options.allow_close
-            text: (root.prefs.options.allow_typing && root.prefs.options.allow_close ? "Typing and closing are" :
-                root.prefs.options.allow_typing ? "Typing is" : "Closing windows is") +
-                " allowed with key or button confirmation."
+            objectName: "controlPermissions"
+            readonly property var actions: [
+                root.prefs.options.allow_typing ? "typing" : "",
+                root.prefs.options.allow_close ? "closing windows" : "",
+                root.prefs.customEffects ? "sending hotkeys, launching apps or running scripts" : ""
+            ].filter(Boolean)
+            readonly property var sources: [
+                root.prefs.options.allow_whistle_confirmation ? "whistle" : "",
+                root.prefs.options.allow_gesture_confirmation ? "gesture" : ""
+            ].filter(Boolean)
+            visible: !!actions.length
+            text: "Ambient always asks before " + actions.join(actions.length === 2 ? " or " : ", ") + "." +
+                  (sources.length ? " A mapped " + sources.join(" or ") + " can approve." : "")
         }
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap
             color: S.accent
-            text: "Use " + root.shortKey("preview") + " to return to Preview. Choose Stop all or use " +
-                  root.shortKey("stop") + " to release both inputs."
+            text: "Return to Preview with " + root.shortKey("preview") + ". Stop both inputs with " +
+                  root.shortKey("stop") + "."
         }
         RowLayout {
             Layout.topMargin: 10

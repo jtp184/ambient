@@ -71,7 +71,7 @@ class ControlSocket:
         if self.path.exists():
             try:
                 # A repeated background launch must not interrupt another app
-                # or cancel a request by bringing a tiled panel to the front.
+                # or cancel a request by bringing the panel to the front.
                 request("status" if compact else "show")
             except RuntimeError:
                 self.path.unlink(missing_ok=True)

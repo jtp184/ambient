@@ -20,14 +20,13 @@ ColumnLayout {
         Picker {
             objectName: "testReference"
             Accessible.name: "Compare detected attempts with this pattern"
-            model: root.choices.map(S.tune)
+            model: root.choices.map(S.whistleLabel)
             currentIndex: root.choices.indexOf(root.reference)
             onActivated: i => root.selectPattern(root.choices[i])
         }
         TuneLine {
             Layout.preferredWidth: 91
-            pattern: root.reference === "rise" ? "up" : root.reference === "fall" ? "down" :
-                     root.reference === "arch" ? "up-down" : root.reference === "dip" ? "down-up" : root.reference
+            pattern: root.reference
         }
         Copy {
             objectName: "repeatResult"
@@ -40,8 +39,7 @@ ColumnLayout {
     }
     Copy {
         Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13
-        text: "Up to five detected attempts, newest first. Leave " + root.pause.toFixed(2) +
-              " s or more between tries. Unheard notes don’t count."
+        text: "Pause for at least " + root.pause.toFixed(2) + " s between tries."
         color: S.sub
     }
     ColumnLayout {
@@ -54,7 +52,7 @@ ColumnLayout {
                 readonly property bool correct: modelData === root.reference
                 Layout.fillWidth: true; spacing: 9
                 Glyph { name: correct ? "check" : "close"; color: correct ? S.accent : S.amber; width: 15 }
-                Copy { Layout.fillWidth: true; wrapMode: Text.Wrap; text: S.tune(modelData) || "No clear pattern"; color: S.sub }
+                Copy { Layout.fillWidth: true; wrapMode: Text.Wrap; text: S.whistleLabel(modelData) || "No clear pattern"; color: S.sub }
                 Copy { size: 12; color: correct ? S.accent : S.amber; text: correct ? "Match" : "Miss" }
             }
         }

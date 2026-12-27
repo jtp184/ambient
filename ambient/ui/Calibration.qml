@@ -8,6 +8,7 @@ ColumnLayout {
     function choosePhrase(phrase) { if (phrase) voice.selected = phrase }
     function tryWhistle(pattern, range) { whistles.choose(pattern, range) }
     Tabs {
+        guided: root.shell.guided
         prefix: "calibrate"
         names: ["Gaze", "Voice", "Whistles", "Hands", "Keyboard", "Actions"]
         index: root.shell.calibrationIndex

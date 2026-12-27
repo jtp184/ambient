@@ -212,9 +212,8 @@ class Router:
                 return
             meaning = self.settings.whistle.meaning(e.value, self.settings.controls)
             if meaning == "confirm":
-                if (
-                    not self.pending_action
-                    or self.pending_action[1]["action"] in SENSITIVE
+                if not self.pending_action or not self.settings.desktop.can_confirm(
+                    self.pending_action[1]["action"], "whistle"
                 ):
                     return
                 e = Event(e.ms, "confirm")
@@ -245,7 +244,7 @@ class Router:
             e = Event(e.ms, "gesture", edge)
         if e.kind == "code" and not controls.codes:
             return
-        if e.kind == "gesture" and not controls.gestures and e.value != "Open_Palm":
+        if e.kind == "gesture" and not controls.gestures:
             return
         if e.kind == "code":
             if self.last_code == e.value:
@@ -255,9 +254,21 @@ class Router:
             if e.value in ("", "None"):
                 self.held_gesture = ""
                 return
-            if self.held_gesture and e.value != "Open_Palm":
+            if self.held_gesture:
                 return
             self.held_gesture = e.value
+            if self.level >= 3 and not self.speaking:
+                meaning = self.settings.hands.actions().get(e.value)
+                if meaning == "cancel":
+                    self.cancel()
+                    self.ui.pending = None
+                    return
+                if meaning == "confirm" and self.pending_action:
+                    if not self.settings.desktop.can_confirm(
+                        self.pending_action[1]["action"], "gesture"
+                    ):
+                        return
+                    e = Event(e.ms, "confirm")
         preview = self.ui.handle(e, self)
         if preview or self.speaking:
             return preview
@@ -340,6 +351,7 @@ class Router:
         return action
 
     def request_confirmation(self, action):
+        self.hands.reset()
         self.pending_action = (
             self.now + self.settings.timing.confirm_ms,
             action.copy(),

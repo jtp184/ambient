@@ -32,7 +32,7 @@ PageScroll {
                 }
                 Copy {
                     size: 13; color: S.sub
-                    text: root.neural ? "Piper   ·   LibriTTS-R" : "eSpeak NG   ·   No download"
+                    text: root.neural ? "Piper   ·   LibriTTS-R" : "eSpeak NG"
                 }
             }
             AudioStrip {
@@ -55,9 +55,19 @@ PageScroll {
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
         OptionRow {
+            title: "Spoken replies"
+            glyph: "speaker"
+            detail: "Hear previews, confirmations and results."
+            Toggle {
+                objectName: "spokenReplies"; Accessible.name: "Spoken replies"
+                checked: root.voice.voice === "verbal"
+                enabled: checked || root.ready
+                onToggled: desk.edit("feedback.voice", checked ? "verbal" : "silent")
+            }
+        }
+        OptionRow {
             title: "Voice engine"
-            detail: root.issue || (root.neural ? "Choose a preset or any speaker from 0 to 903." :
-                "For more voices, try the neural model.")
+            detail: root.issue || (root.neural ? "Choose a preset or enter 0–903." : "")
             Picker {
                 objectName: "speechEngine"; Accessible.name: "Voice engine"
                 model: ["System", "Neural"]
@@ -68,7 +78,7 @@ PageScroll {
         OptionRow {
             visible: root.neural && !root.loaded
             title: "Neural reading"
-            detail: root.downloading ? root.prefs.progress : "23 MB download   ·   Verified locally"
+            detail: root.downloading ? root.prefs.progress : "23 MB download"
             ActionButton {
                 objectName: "getSpeech"
                 text: root.downloading ? "Cancel" : S.needsReview(root.prefs.models.speech) ? "Review" : "Get model"
@@ -117,34 +127,6 @@ PageScroll {
             title: "Volume"
             current: root.voice.volume; key: "feedback.volume"
             low: 1; high: 100; step: 1; suffix: "%"
-        }
-    }
-    Section {
-        OptionRow {
-            title: "Spoken replies"
-            glyph: "speaker"
-            detail: "Hear short previews, confirmation requests and outcomes. Ambient keeps dictated text and window names out of replies."
-            Toggle {
-                objectName: "spokenReplies"; Accessible.name: "Spoken replies"
-                checked: root.voice.voice === "verbal"
-                enabled: checked || root.ready
-                onToggled: desk.edit("feedback.voice", checked ? "verbal" : "silent")
-            }
-        }
-        OptionRow {
-            title: "Sound cues"
-            detail: root.voice.voice === "verbal" ? "Spoken replies take priority." :
-                "Play a tone for confirmations, cancellations and completed actions."
-            Toggle {
-                objectName: "soundCues"; Accessible.name: "Sound cues"
-                checked: root.prefs.options.cues
-                onToggled: desk.edit("desktop.cues", checked)
-            }
-        }
-        Copy {
-            visible: root.voice.voice === "verbal"
-            Layout.fillWidth: true; size: 13; color: S.sub; wrapMode: Text.Wrap
-            text: "The mic stays on during playback. Speech and whistle detection pause. To interrupt a reply and speak, " + root.shell.commandHint("arm") + "."
         }
     }
 }

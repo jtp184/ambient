@@ -114,6 +114,7 @@ class Config:
                         "require_window",
                         "gaze",
                         "feedback",
+                        "cues",
                         "notes",
                         "vocabulary",
                         "timing",

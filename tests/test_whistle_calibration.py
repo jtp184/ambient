@@ -8,7 +8,7 @@ import pytest
 from ambient.audio import FRAME_MS, SIZE
 from ambient.desktop import workers
 from ambient.desktop.whistle_calibration import CalibrationCoach, closing_pause
-from ambient.desktop.whistles import example
+from ambient.desktop.whistles import Coach, example
 from ambient.settings import Settings, Whistle
 from tests.test_speech import Microphone
 
@@ -77,6 +77,39 @@ def test_pauses_reject_ambiguous_or_impossible_spacing_and_reset_partial_attempt
     assert not coach.timing.count and "longer" in coach.feedback
     play(coach, tone(4000, 6), gap())
     assert not coach.timing.count and "range" in coach.feedback
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_pause_trial_measures_gaps_even_with_gliding_and_different_pitches(quick):
+    options = Whistle(mode="melodies", quick_notes=quick)
+    coach = CalibrationCoach(options, {"band": [900, 2800]})
+    bends = []
+    for hz, rest in zip((1350, 1420, 2230, 1010, 1750, 1370), (4, 4, 17, 5, 4, 30)):
+        wave = np.sin(
+            np.cumsum(np.linspace(hz, hz + 440, SIZE * 6)) * 2 * np.pi / 16000
+        )
+        bends.extend((0.06 * wave, gap(rest)))
+    play(coach, *bends)
+    assert coach.stage == "patterns"
+    assert coach.pause == closing_pause([128, 128, 544, 160, 128])
+    # Pattern matching still rejects the same drifting notes.
+    play(coach, *bends)
+    assert coach.stage == "patterns" and not coach.matched
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_plot_levels_keep_time_with_pitch_and_show_sound_in_unpitched_gaps(quick):
+    coach = Coach(Whistle(quick_notes=quick))
+    noise = np.random.default_rng(6).normal(0, 0.008, 2 * SIZE)
+    result = play(coach, tone(1200, 6), noise, gap(2), tone(1500, 6) / 3, gap())
+    levels = result["levels"]
+    assert len(levels) == len(result["trace"]) <= 640
+    scale = 2 if quick else 1
+    assert levels[0] > levels[11 * scale] > levels[6 * scale] > levels[8 * scale] == 0
+    assert result["trace"][6 * scale] == 0
+    assert all(0 <= level <= 1 for level in levels)
+    coach.cancel()
+    assert not coach.summary()["levels"]
 
 
 def test_practice_worker_stops_at_review_without_starting_command_audio(monkeypatch):

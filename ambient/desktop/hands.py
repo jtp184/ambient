@@ -43,13 +43,7 @@ class HandControls(QObject):
         self.changed.emit()
 
     def explicit(self):
-        prefs = self.desk.prefs
-        profile = (
-            prefs.config.base
-            if prefs.profile == "base"
-            else prefs.config.profiles[prefs.profile]
-        )
-        return profile.get("hands", {})
+        return self.desk.prefs.explicit.get("hands", {})
 
     def settings(self):
         session = self.desk.session
@@ -66,13 +60,16 @@ class HandControls(QObject):
                 {
                     "id": k,
                     "name": POSES.get(k, k),
-                    "action": v,
+                    "action": session.hands.binding(k),
+                    "side": session.hands.side(k),
                     "group": SIDES[session.hands.side(k)],
                     "custom": k in session.hands.poses,
-                    "locked": k == "Open_Palm",
                     "enabled": v != "ignore",
-                    "changed": k in explicit.get("bindings", {}),
-                    "removable": k in explicit.get("poses", {}),
+                    "changed": any(
+                        k in explicit.get(table, {})
+                        for table in ("bindings", "sides", "poses", "enabled")
+                    ),
+                    "removable": k not in POSES and k in explicit.get("poses", {}),
                     "detail": COMMANDS.get(v, "Off")
                     + "  ·  "
                     + SIDES[session.hands.side(k)],
@@ -91,7 +88,9 @@ class HandControls(QObject):
             panels[panel] = {
                 "wire": hand.wire,
                 "side": hand.side,
-                "label": POSES.get(hand.label, "Tracking"),
+                "label": POSES.get(self.label, self.label)
+                if len(self.hands) == 1 and self.label in self.desk.session.bindings
+                else "Tracking",
             }
         return {
             "panels": panels,
@@ -136,7 +135,7 @@ class HandControls(QObject):
             self.scope = scope
             self.changed.emit()
 
-    def collect(self, stamp, side, label, shape):
+    def collect(self, stamp, side, shape):
         controls = self.desk.session.controls
         if (
             stamp - self.last > controls.hand_gap_ms
@@ -146,9 +145,7 @@ class HandControls(QObject):
         ):
             self.frames.clear()
         self.hint = ""
-        if label == "Open_Palm":
-            self.hint = "Open palm always cancels. Try a different shape."
-        elif self.scope == "both" and side != "both":
+        if self.scope == "both" and side != "both":
             self.hint = "Bring both hands into view together."
         elif self.scope in ("left", "right") and side != self.scope:
             self.hint = f"Show only your {self.scope} hand."
@@ -173,17 +170,26 @@ class HandControls(QObject):
                 self.scope = "both" if side == "both" else "either"
 
     @Slot(str, str, result=bool)
-    def save(self, name, command):
+    @Slot(str, str, bool, result=bool)
+    def save(self, name, command, replace=False):
         name = name.strip()
         if not self.testing or not self.captured:
             return False
-        if name.lower() in {k.lower() for k in self.desk.session.bindings}:
-            self.desk.show(Result("That gesture name is already in use.", "error"))
-            return False
+        for key in self.desk.session.bindings:
+            if name.casefold() in (key.casefold(), POSES.get(key, key).casefold()):
+                if not replace:
+                    self.desk.show(
+                        Result("That gesture name is already in use.", "error")
+                    )
+                    return False
+                name = key
+                break
         key = json.dumps(name, ensure_ascii=False)
         edits = {f"hands.poses.{key}": self.captured, f"hands.bindings.{key}": command}
-        if self.scope in ("left", "right"):
+        if self.scope in ("left", "right") or name in self.desk.session.hands.sides:
             edits[f"hands.sides.{key}"] = self.scope
+        if not self.desk.session.hands.enabled.get(name, True):
+            edits[f"hands.enabled.{key}"] = True
         if self.desk.save_commands(edits):
             self.last_saved = name
             self.reset()
@@ -193,20 +199,35 @@ class HandControls(QObject):
 
     @Slot(str, str)
     def bind(self, name, command):
-        if name not in self.desk.session.bindings or name == "Open_Palm":
+        if name not in self.desk.session.bindings:
             return
         key = json.dumps(name, ensure_ascii=False)
         if command:
-            self.desk.save_commands({f"hands.bindings.{key}": command})
+            edits = {f"hands.bindings.{key}": command}
+            if not self.desk.session.hands.enabled.get(name, True):
+                edits[f"hands.enabled.{key}"] = True
+            self.desk.save_commands(edits)
         else:
             explicit = self.explicit()
             keys = [
                 f"hands.{section}.{key}"
-                for section in ("bindings", "sides", "poses")
+                for section in ("bindings", "sides", "poses", "enabled")
                 if name in explicit.get(section, {})
             ]
             if keys:
                 self.desk.save_commands({}, keys)
+
+    @Slot(str, bool)
+    def enable(self, name, enabled):
+        if name in self.desk.session.bindings:
+            key = json.dumps(name, ensure_ascii=False)
+            self.desk.save_commands({f"hands.enabled.{key}": enabled})
+
+    @Slot(str, str)
+    def setSide(self, name, side):
+        if name in self.desk.session.bindings:
+            key = json.dumps(name, ensure_ascii=False)
+            self.desk.save_commands({f"hands.sides.{key}": side})
 
     def expire(self, now):
         if self.hands and not self.captured and now - self.last > 350:
@@ -231,7 +252,7 @@ class HandControls(QObject):
             self.label = matched
             self.hands = hands
             if self.recording:
-                self.collect(stamp, side, label, shape)
+                self.collect(stamp, side, shape)
             self.last = stamp
             self.side = side
             self.changed.emit()

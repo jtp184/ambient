@@ -233,6 +233,13 @@ def test_detailed_pairs_and_independent_results_across_displays(tmp_path):
     assert "frames" not in path.read_text() and "features" not in path.read_text()
     restored = load_map(path, screens)
     assert restored.checks == model.checks
+    assert restored.targets == model.targets
+    for change in ({"hit": False}, {"u": 1.01}, {"x": float("nan")}, {"other": 5}):
+        damaged = model.dump()
+        damaged["targets"]["left"][0].update(change)
+        loaded = GazeMap.load(damaged, screens)
+        assert loaded.checks == model.checks
+        assert loaded.targets.keys() == model.targets.keys() - {"left"}
     for just_checks in (True, False):
         repeated = Guide(screens, 0, previous=restored, check_only=just_checks)
         assert len(repeated.steps) - repeated.split == 26
@@ -383,6 +390,11 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
         for clock in range(guide.ready, guide.ready + 1000, 100):
             desk.frame(clock, f, "", None)
         assert len(guide.samples) == before + 1
+        assert desk.guideState["number"] == before + 1
+        assert desk.guideState["progress"] == 1.0
+        assert desk.guideState["status"] == "hold"
+        clock += bridge.CAPTURE_MS
+        desk.pump()
 
     key(Qt.Key_P)
     assert desk.guide.paused and item(board, "pauseGuide").property("text") == "Resume"
@@ -407,6 +419,8 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
         clock += 100
         desk.frame(clock, below, "", None)
     assert desk.guide.step.pose == 6 and not desk.guide.manual
+    clock += bridge.CAPTURE_MS
+    desk.pump()
     item(board, "skipPoses")
     key(Qt.Key_Space)
     assert desk.guide.step.pair
@@ -432,8 +446,8 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
     assert desk.state["reviewMode"] == "detailed"
     scores = item(desk.window, "gazeScores").property("cells").toVariant()
     assert scores[4:] == ["4/4", "4/4", "Pointer"]
-    guide = item(desk.window, "pairGuide").property("text")
-    assert "52 px" in guide and "26 px" in guide
+    assert "52 px" in item(desk.window, "score-Shifts").property("hint")
+    assert "26 px" in item(desk.window, "score-Both dots").property("hint")
     item(desk.window, "saveMap").click()
     assert desk.can_request and not desk.session.enabled
     assert load_map(desk.map_path, [s]).checks[s.name].landed == 4
@@ -536,3 +550,56 @@ def test_moving_feedback_precedes_a_rejected_hold(axis, offset, part):
     for i in range(10):
         guide.push(guide.ready + 700 + 100 * i, f)
     assert len(guide.samples) == 1
+
+
+def test_queued_frames_cannot_skip_a_completed_hold_or_leak_into_retry(
+    workspace, monkeypatch
+):
+    from PySide6.QtTest import QTest
+
+    from ambient.desktop import bridge
+    from tests.qt_helpers import item, mock_calibration, overlay
+
+    d = workspace
+    screen = mock_calibration(d)
+    original = d.map_path.read_bytes()
+    now = 1000
+    monkeypatch.setattr(bridge, "now_ms", lambda: now)
+    d.action("check")
+    board = overlay("guide-" + screen.name)
+
+    def capture():
+        nonlocal now
+        guide = d.guide
+        first = d.guideState
+        f = sample(guide)
+        for now in range(guide.ready, guide.ready + 600, 100):
+            d.frame(now, f, "", None)
+        assert d.guideState["progress"] == 1
+        assert d.guideState["number"] == first["number"]
+        return first
+
+    first = capture()
+    now += bridge.CAPTURE_MS - 1
+    d.frame(now, None, "Blink", None)
+    d.pump()
+    QTest.qWait(45)
+    dot = item(board, "calibrationDot")
+    assert dot.property("progress") == 1 and dot.property("status") == "hold"
+    assert d.guideState["x"] == first["x"] and d.guideState["y"] == first["y"]
+    assert not d.guide.frames and len(d.guide.samples) == 1
+    d.action("back")
+    assert not d.captured_dot and d.guideState["number"] == 1
+    assert d.guideState["progress"] == 0
+    capture()
+    now += 3000
+    d.pump()
+    assert d.guideState["number"] == 2 and d.guide.ready > now
+    d.frame(now, sample(d.guide), "", None)
+    assert not d.guide.frames
+    capture()
+    d.action("cancel")
+    assert d.tracker and not d.captured_dot and not d.guide
+    d.action("check")
+    assert d.guideState["number"] == 1 and d.guideState["progress"] == 0
+    assert d.map_path.read_bytes() == original

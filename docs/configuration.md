@@ -6,19 +6,34 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 
 - **Devices** selects the camera, capture size, rate and microphone. Automatic looks for the first camera that returns a color frame. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
-- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. A thin amber ring means wait. A bolder mint ring means the gaze has settled.
+- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
 - **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Command speech always needs arming. Changing attention level or hand tracking returns to Preview. Switching between Watching and Attentive reuses the camera and keeps a continuous mic session. The Workspace indicator shows the active level, so a missing or unavailable hand model leaves it at Watching. Off stops both inputs.
-- **Safety** controls speech and whistle confirmation, timeouts and permissions. Set up hand gestures and live whistles in **Commands**. Set tones and replies in **Settings → Speech**. Typing and closing require permission. These actions, hotkeys, app launches and snippets require explicit confirmation. A whistle or pose cannot approve them.
+- **Safety** controls confirmation and permissions. **Calibration → Voice → Timing** adjusts time to start speaking, pause after speaking and time to confirm. The last setting applies to every input.
+- **Sound** has separate controls for [spoken replies](#spoken-replies) and [sound cues](#sound-cues).
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
 ## Combining inputs
 
-After saving a usable calibration, choose **Calibration → Actions → Start practice**. The app checks the same target and deadline as Control, with the desktop unchanged. Try a keyboard proposal, a spoken command and a direct whistle shortcut. Assign **Confirm** to a whistle or pose in Commands. Wait for the prompt, look back, then whistle or lower both hands and hold your confirmation pose. An open palm cancels with hand tracking on. **End practice** or leaving this tab returns to Preview, cancels pending requests and closes a mic started here.
+After saving a usable calibration, choose **Calibration → Actions → Start practice**. The app checks the same target and deadline as Control, with the desktop unchanged. Try a keyboard proposal, a spoken command and a direct whistle shortcut. Assign **Confirm** to a whistle or pose in Commands. Wait for the prompt, look back, then whistle or lower both hands and hold your confirmation pose. The default Cancel pose is a held open palm. **End practice** or leaving this tab returns to Preview, cancels pending requests and closes a mic started here.
 
 **One command** in Workspace during Control or in Actions practice opens the mic for one request. It arms when the model and device are ready and releases the mic on completion, cancellation or timeout. For continuous input, select the microphone in the bottom bar. When both modes are available, choose **Whistles only** or **Voice + whistles**. The arrow switches modes. Click the active microphone to stop it and leave the camera on.
 
 **Ctrl+Alt+R** cancels the current request, closes the lens and returns to Preview. A continuous mic started outside rehearsal stays on. **Ctrl+Alt+P** stops both inputs. Changing profiles stops both inputs too. See the [alpha walkthrough](alpha-testing.md#try-the-attention-steps) for combinations to test.
+
+## Approving sensitive actions
+
+In **Settings → Safety**, allow typing or closing windows separately. Both start locked. Typing, closing windows, sending hotkeys, launching applications and running scripts always need a separate confirmation. By default, approve them with the on-screen confirmation button or global shortcut.
+
+You can also allow whistles, hand poses or both to approve these actions. Assign **Confirm** in **Commands** and enable the corresponding approval switch in **Safety**. These permissions apply to the entire profile. A false match could send text or run a saved script. Test with a disposable window and a harmless action first. Keep **Voice + whistles** on to whistle a reply to a voice request. Wait for playback to finish. For a pose, lower both hands after the request before making the gesture. Target and timeout checks still apply.
+
+```toml
+[desktop]
+allow_typing = false
+allow_close = false
+allow_whistle_confirmation = false
+allow_gesture_confirmation = false
+```
 
 ## Background controls
 
@@ -26,7 +41,7 @@ Drag the dotted grip on the dock to place it anywhere, including on another moni
 
 **Quiet background** hides the idle ring and routine notices when another app is active. Input state remains visible in a small stationary indicator or the dock. Requests, Preview results, cancellations and errors still appear. Audio feedback has separate settings. **Settings → Tracking → Gaze marker → During commands** also hides it between requests in Workspace. **Icons only** shortens the dock. Amber on the camera indicates startup or Control.
 
-Hiding or showing a tiled panel can move other windows. Switching between the dock and the panel clears the old gaze target and cancels the current request. Camera, continuous mic and permission stay as they were. A one-command mic session ends. The alignment mirror closes when you hide the panel. Finish practice or calibration first.
+On i3 the panel requests a floating window on the focused display. The initial width and height are half the display’s. Switching between the dock and the panel clears the old gaze target and cancels the current request. Camera, continuous mic and permission stay as they were. A one-command mic session ends. The alignment mirror closes when you hide the panel. Finish practice or calibration first.
 
 ```toml
 [appearance]
@@ -62,7 +77,7 @@ Get the hand model in **Setup**. **Calibration → Hands → Preview hands** ena
 
 1. Compare your fingers with the [numbered fingertips](screenshots/hands.png). Choose **Auto** to capture one hand for use on either side or both hands together. Choose **Left hand** or **Right hand** for a side-specific pose. Choose **Both hands** to wait until both appear.
 2. Choose **Capture pose**. Hold the finger positions for seven consecutive frames. Keep your hands apart if the side is unclear. **Retake** if necessary, then name the pose, choose an action and save. The profile stores 55 distances per hand normalized to palm size. Moving the same shape to another location or rotating it usually gives the same match.
-3. In **Commands → Hands**, filter by hand, origin or status. Use **Ctrl+F** to search by name or action. Select a pose to change the action or turn it off. **Open palm** always cancels from either side. **Closed fist** starts off. Previous bindings for other built-in poses and `desktop.confirm_gesture` are ignored. You can record your own finger shapes.
+3. In **Commands → Hands**, filter by hand, origin or status. Use **Ctrl+F** to search by name or action. Select any pose to change its action or hand. Use its switch to pause an assignment. **Open palm** starts with Cancel and **Closed fist** starts off. To change a shape, capture it under the same name and choose **Replace**. **Reset pose** restores a preset. A matching recorded shape takes precedence over a preset.
 4. In **Calibration → Actions**, start practice. Lower both hands, then show a gesture for the hold time, 600 ms by default. For a pair, both hands must match together. If only one should trigger an action, keep the other out of view. After a prompt, lower both hands again, look back at the target and hold your confirmation pose.
 
 ```toml
@@ -70,16 +85,23 @@ Get the hand model in **Setup**. **Calibration → Hands → Preview hands** ena
 hold_ms = 600
 
 [hands.bindings]
+Open_Palm = "cancel"
 Closed_Fist = "confirm"
+
+[hands.sides]
+Closed_Fist = "right"
+
+[hands.enabled]
+Open_Palm = false  # keep the binding but disable this pose
 ```
 
 The capture editor writes `[hands.poses]` and `[hands.bindings]`. For a left-only or right-only pose it also writes `[hands.sides]`. A two-hand pose stores the left measurements followed by the right ones. Existing single-hand templates work on either side.
 
 ## Spoken replies
 
-**Settings → Speech** works with the camera and microphone off. Install `espeak-ng` and either `paplay` or `aplay`. Use **Listen** to audition the system voice. For more voices choose **Neural** and **Get model** or run `ambient models get speech`. Try one of the five presets or enter any speaker ID from 0 to 903. Both engines use English pronunciation.
+**Settings → Sound → Speech** works with the camera and microphone off. Install `espeak-ng` and either `paplay` or `aplay`. Use **Listen** to audition the system voice. For more voices choose **Neural** and **Get model** or run `ambient models get speech`. Try one of the five presets or enter any speaker ID from 0 to 903. Both engines use English pronunciation.
 
-Spoken replies take priority over tones. By default they announce action types and outcomes without reading transcripts or window titles. A phrase can have its own reply. A confirmation prompt still describes the proposed action. Ambient uses your reply after success or in a labeled preview. Failed and cancelled actions skip it. **Reply only** speaks the configured response directly. With replies off, messages still appear on screen. The mic stays open during playback and discards input until 240 ms after the player finishes. Press the speaker icon to silence it, or use the arm shortcut to interrupt a reply and listen with the command mic. A pending confirmation keeps its original deadline. Increase **Time to confirm** under **Settings → Safety** if you need longer.
+Spoken replies take priority over tones. By default they announce action types and outcomes without reading transcripts or window titles. A phrase can have its own reply. A confirmation prompt still describes the proposed action. Ambient uses your reply after success or in a labeled preview. Failed and cancelled actions skip it. **Reply only** speaks the configured response directly. With replies off, messages still appear on screen. The mic stays open during playback and discards input until 240 ms after the player finishes. Press the speaker icon to silence it, or use the arm shortcut to interrupt a reply and listen with the command mic. A pending confirmation keeps its original deadline. Increase **Time to confirm** under **Calibration → Voice** if you need longer.
 
 ```toml
 [feedback]
@@ -91,6 +113,37 @@ volume = 65        # 1 to 100 percent
 ```
 
 New configurations set Quiet to silent. Existing profiles inherit shared settings unless overridden. To silence an older Quiet profile, switch to Quiet and turn off spoken replies.
+
+## Sound cues
+
+Open **Settings → Sound → Cues**. Use the play button to hear an event even with automatic cues off. Pick a sound for each event, toggle individual events and adjust cue volume separately from speech. The main switch mutes every automatic cue without changing the assignments. Spoken replies take priority when both apply. Cues use `paplay` or `aplay` and work without a speech engine.
+
+If you approve commands by whistle, choose a short confirmation cue. The mic ignores input during playback. For more time, increase **Calibration → Voice → Time to confirm**.
+
+Each picker offers six built-in sounds and **Choose WAV…**. Choose a local uncompressed PCM WAV file up to three seconds long, mono or stereo, at 8–96 kHz. The profile stores the absolute path. Keep the file there or choose it again if it moves. Missing files silence that event and display a message in Cues. **Restore default cues** resets Base. **Use Base cues** removes the current profile’s overrides. Both preserve the main switch.
+
+```toml
+[desktop]
+cues = true
+
+[cues]
+volume = 75
+
+[cues.sounds]
+confirm = "confirm"    # Double tap
+done = "armed"         # Rise
+cancel = "cancel"      # Fall
+preview = "tap"
+error = "low"          # Low pulse
+# Use "approval" for Chime or an absolute path such as "/home/me/alert.wav".
+
+[cues.enabled]
+confirm = true
+done = true
+cancel = true
+preview = false
+error = false
+```
 
 ## Profiles
 
@@ -194,7 +247,7 @@ Under **System**, choose **Send hotkey** and select **Record**. Press the keys t
 
 For **Run shell snippet** or **Run Python snippet**, enter up to 16,384 characters of trusted code. These run with your user permissions through `/bin/sh` or Ambient’s Python interpreter. Code and arguments are saved in plain text in your configuration. Avoid secrets and review any imported profile. The program runs independently after launch. Ambient reports dispatch and discards its output. Stopping the mic or leaving Control does not stop a launched process.
 
-**Calibration → Voice**, Preview and confirmation practice never run these actions. In Control, look back at your target and use the confirmation shortcut or button. This still applies if you turn off **Confirm spoken commands**. Only the saved effect runs. Speech selects a phrase and never supplies program arguments or code.
+**Calibration → Voice**, Preview and confirmation practice never run these actions. In Control, look back at your target and use the confirmation shortcut, button or an [allowed confirmation input](#approving-sensitive-actions). This still applies if you turn off **Confirm spoken commands**. Only the saved effect runs. Speech selects a phrase and never supplies program arguments or code.
 
 ### Example configuration
 
@@ -260,13 +313,13 @@ bindsym $mod+p exec --no-startup-id ambient control stop
 
 | What | Usual location |
 | --- | --- |
-| Preferences, app classes, phrases, code, replies and pose measurements | `~/.config/ambient/config.toml` |
+| Preferences, app classes, phrases, code, replies, sound paths and pose measurements | `~/.config/ambient/config.toml` |
 | First-use tour completion | `~/.local/share/ambient/tour-complete` |
-| Fitted gaze maps and numeric accuracy | `~/.local/share/ambient/calibration/` |
+| Fitted gaze maps, numeric checks and the last map used for each camera setup | `~/.local/share/ambient/calibration/` |
 | Downloaded models | `~/.cache/ambient/models/` |
 | Application menu entry | `~/.local/share/applications/ambient.desktop` |
 | Local command socket | `$XDG_RUNTIME_DIR/ambient-<uid>/desktop.sock` |
 
-XDG configuration, data and cache locations are respected. `AMBIENT_MODELS` overrides the model directory. The socket uses a private user directory in the temporary directory if the runtime variable is absent. Files for separate camera identifiers, delivered resolutions, framing choices, display geometries and config paths coexist. **Remove map** deletes the selected calibration. Changing the desk position does not automatically invalidate it.
+XDG configuration, data and cache locations are respected. `AMBIENT_MODELS` overrides the model directory. The socket uses a private user directory in the temporary directory if the runtime variable is absent. Files for separate camera identifiers, delivered resolutions, framing choices, display geometries and config paths coexist. With the camera off, hover or focus a display in **Workspace** to see the saved checks. Ambient looks up the last matching map for this preview. Live tracking checks the actual camera and delivered resolution again. Older maps show hit counts until you save fresh checks. **Remove map** deletes the selected calibration. Changing the desk position does not automatically invalidate it.
 
 `ambient config defaults` prints the shared schema and ranges. Some entries are for the [offline lab](../bench/README.md) alone. The desktop uses fitted coordinates regardless of `centers`, `radius_deg` or `margin_deg`. It always verifies window identity for window-specific actions. Open listening, wake words, QR context changes and agent approvals remain lab features. Leave `feedback.target` at `"os"` for desktop commands.

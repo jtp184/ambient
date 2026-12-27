@@ -19,7 +19,16 @@ from .hands import HandControls
 from .mapping import PAIR_SPACING
 from .playback import Playback
 from .practice import Practice
-from .preferences import Preferences, calibration_path, data_path, load_map, store_map
+from .preferences import (
+    Preferences,
+    calibration_path,
+    data_path,
+    load_map,
+    preview_map,
+    preview_path,
+    remember_map,
+    store_map,
+)
 from .session import Lens, Result, Session
 from .tracking import Guide, Tracker
 from .whistle_controls import WhistleControls
@@ -28,6 +37,7 @@ from .x11 import OverlayFocus
 
 ERRORS = (OSError, ValueError, TypeError, RuntimeError, KeyError)
 WHISTLE_AGAIN = "Try again with a quiet pause. Wait for “Speak now”."
+CAPTURE_MS = 150
 
 
 class Bridge(QObject):
@@ -61,10 +71,14 @@ class Bridge(QObject):
         self._hands = HandControls(self)
         self.window = self.keys = None
         self.compact = False
+        self.panel_origin = None
         self.welcome = not (data_path() / "tour-complete").exists()
         self.overlay_focus = OverlayFocus()
         self.map_path = self.model = self.tracker = None
+        self.load_preview()
         self.guide = self.proposal = self.lens = None
+        self.captured_dot = None
+        self.capture_until = 0
         self.calibration_mode = ""
         self.practice = self.practice_path = None
         self.rounds = {}
@@ -77,10 +91,11 @@ class Bridge(QObject):
         self.workspaces = self.read_workspaces()
         self.voice_test = {}
         self.voice_until = 0
-        self.report = {}
         self.lens_until = self.ignore_until = 0
         self.mirror = self.capturing = False
         self._live = {}
+        self.marker = {}
+        self.marker_until = 0
         self._message = {"kind": "", "text": ""}
         self.message_until = 0
         self.frame_times = deque(maxlen=30)
@@ -109,6 +124,10 @@ class Bridge(QObject):
     @Property(QObject, constant=True)
     def playback(self):
         return self._playback
+
+    @Property("QVariantMap", constant=True)
+    def panelGeometry(self):
+        return displays.panel_geometry(self.screens, self.i3)
 
     def new_session(self):
         session = Session(self.prefs, QCursor.setPos, self.own_windows)
@@ -219,7 +238,11 @@ class Bridge(QObject):
         cameras = workers.cameras()
         if self.devices.cameras != cameras:
             self.devices.cameras = cameras
+            self.load_preview()
             self.stateChanged.emit()
+
+    def load_preview(self):
+        self.idle_map = preview_map(self.prefs, self.screens, self.devices.cameras)
 
     @Slot()
     def discover(self):
@@ -236,6 +259,7 @@ class Bridge(QObject):
                     )
                 )
             self.devices.scan()
+            self.load_preview()
             self.workspaces = self.read_workspaces()
             self.install_destinations(self.session)
             self.stateChanged.emit()
@@ -257,7 +281,7 @@ class Bridge(QObject):
                     "name": s.name,
                     "width": s.width,
                     "height": s.height,
-                    "targets": self.report.get(s.name, []),
+                    "targets": model.targets.get(s.name, []),
                     "saved": self.metrics(previous, s) if previous else {},
                     "regression": bool(
                         previous
@@ -272,6 +296,19 @@ class Bridge(QObject):
                 }
             )
         return results
+
+    def idle_accuracy(self):
+        model = self.model or self.idle_map
+        if not model or self.devices.camera or "camera" in self.devices.active:
+            return []
+        return [
+            {
+                "name": s.name,
+                "targets": model.targets.get(s.name, []),
+                **self.metrics(model.checks[s.name], s),
+            }
+            for s in self.screens
+        ]
 
     @staticmethod
     def metrics(check, screen):
@@ -301,11 +338,8 @@ class Bridge(QObject):
             action: options.modifiers + "+" + key.capitalize()
             for key, action in KEYS.items()
         }
-        explicit = (
-            prefs.config.base if profile == "base" else prefs.config.profiles[profile]
-        )
         vocab = self.session.router.vocabulary
-        editable = explicit.get("vocabulary", {})
+        editable = prefs.explicit.get("vocabulary", {})
         if self.phrase_app:
             editable = editable.get("applications", {}).get(self.phrase_app, {})
         apps = set(self.found_apps) | set(vocab.applications)
@@ -327,6 +361,8 @@ class Bridge(QObject):
             "level": prefs.router.level,
             "options": asdict(options),
             "feedback": asdict(settings.feedback),
+            "cues": asdict(settings.cues),
+            "customCues": bool(prefs.cue_edits()),
             "appearance": asdict(settings.appearance),
             "compact": self.compact,
             "whistle": self.whistles.settings(),
@@ -366,6 +402,7 @@ class Bridge(QObject):
             "review": self.proposal is not None,
             "reviewMode": self.calibration_mode if self.proposal else "",
             "accuracy": accuracy,
+            "idleAccuracy": self.idle_accuracy(),
             "rounds": self.rounds if self.map_path == self.practice_path else {},
             "basis": model.basis if model else "",
             "attention": self.attention,
@@ -401,6 +438,8 @@ class Bridge(QObject):
 
     @Property("QVariantMap", notify=guideChanged)
     def guideState(self):
+        if self.captured_dot:
+            return self.captured_dot
         if self.practice:
             return {
                 "active": True,
@@ -452,7 +491,27 @@ class Bridge(QObject):
             at = session.target.point.screen
         if self.lens:
             at = self.lens.screen
+        # A short red cross can explain a blink. It is purely visual and
+        # never supplies a position to a command or extends target validity.
+        if point:
+            holding = point.trusted and point.progress > 0
+            self.marker = {
+                "status": "hold" if holding else "aim",
+                "progress": point.progress if holding else 0,
+                "screen": point.screen.name,
+                "x": round(point.x),
+                "y": round(point.y),
+            }
+        elif not self.tracker or self.capturing:
+            self.marker = {}
+        elif self.marker:
+            if self.marker["status"] != "lost":
+                self.marker = dict(self.marker, status="lost", progress=0)
+                self.marker_until = now_ms() + 350
+            elif now_ms() >= self.marker_until:
+                self.marker = {}
         summary = {
+            "marker": self.marker,
             "valid": bool(point),
             "ready": bool(point and point.ready),
             "precise": bool(point and point.precise),
@@ -491,6 +550,7 @@ class Bridge(QObject):
             "onTarget": session.on_target(now_ms()),
             "prompt": prompt,
             "canGesture": self.devices.hands and session.gesture_allowed,
+            "canWhistle": session.can_confirm("whistle"),
             "handReady": session.hand.neutral,
             "handProgress": session.hand.progress
             if session.bindings.get(session.hand.label) == "confirm"
@@ -552,6 +612,7 @@ class Bridge(QObject):
     def cancel(self):
         self.aim = ""
         self.playback.stop()
+        self.whistles.settle("cancel")
         self.session.cancel()
         self.stop_speech()
         self.close_lens()
@@ -626,7 +687,7 @@ class Bridge(QObject):
         self.close_lens()
         self.session.clear()
         self.tracker = self.guide = self.proposal = self.practice = None
-        self.report.clear()
+        self.captured_dot = None
         self.images.preview = None
         self.mirror = False
         self.reason = ""
@@ -643,6 +704,7 @@ class Bridge(QObject):
 
     def use_map(self):
         self.session.history.clear()
+        self.marker = {}
         self.tracker = None
         if self.model and self.devices.camera and not self.proposal and not self.guide:
             settings = self.prefs.router.settings
@@ -675,7 +737,6 @@ class Bridge(QObject):
         self.prepare_guide()
         self.calibration_mode = "detailed" if mode == "calibrate" else mode
         self.tracker = self.proposal = None
-        self.report.clear()
         self.guide = Guide(
             self.screens,
             now_ms(),
@@ -739,14 +800,25 @@ class Bridge(QObject):
 
     def finish_setup(self):
         self.overlay_focus.release()
-        if self.guide and self.guide.result:
-            self.report = self.guide.report()
+        self.captured_dot = None
         self.guide = None
         self.guideChanged.emit()
         if not self.proposal:
             self.use_map()
         self.navigate.emit("Calibration")
         self.stateChanged.emit()
+
+    def advance_guide(self, now):
+        if self.captured_dot and now >= self.capture_until:
+            self.captured_dot = None
+            if self.guide.result:
+                self.proposal = self.guide.result
+                self.finish_setup()
+            else:
+                # Give the next dot time to appear even after a slow fit or
+                # a queue of frames belonging to the previous target.
+                self.guide.ready = max(self.guide.ready, now + 425)
+                self.guideChanged.emit()
 
     def set_lens(self, lens):
         self.images.magnify(lens)
@@ -759,6 +831,7 @@ class Bridge(QObject):
         # Frames already in the camera pipeline belong to the previous view.
         self.ignore_until = now_ms() + 120
         self.session.history.clear()
+        self.marker = {}
         if self.tracker:
             self.tracker.clear()
 
@@ -852,51 +925,70 @@ class Bridge(QObject):
             serial is not None and serial != session.serial
         ):
             return
-        now = now_ms()
         self.whistles.hint = {}
         meaning = session.whistle_meaning(pattern)
+        if meaning == "ignore":
+            return
+        try:
+            outcome = self.run_whistle(stamp, pattern, meaning, retry)
+        except ERRORS:
+            self.whistles.heard(pattern, meaning, kind="error")
+            raise
+        if isinstance(outcome, Result):
+            self.whistles.heard(pattern, meaning, kind=outcome.kind)
+        elif outcome:
+            self.whistles.heard(pattern, meaning, outcome)
+
+    def run_whistle(self, stamp, pattern, meaning, retry):
+        session = self.session
         busy = self.aim or session.armed or session.pending or session.router.speech
         if retry:
             if not busy and meaning == "arm" and self.devices.mic_mode == "voice":
                 self.show(Result(WHISTLE_AGAIN))
-            return
+                return "Try a quieter pause"
+            return None
         if meaning == "mic_off":
             self.operate("mic-off")
-            return
+            return None
         if meaning in ("preview", "stop"):
             self.operate(meaning)
-            return
+            return "Switched to Preview" if meaning == "preview" else None
         if meaning == "cancel":
             if busy or self.lens:
                 self.cancel()
                 self.show(Result("Cancelled by whistle", "cancel"))
-            return
+                return "Request cancelled"
+            return "Nothing to cancel"
         if meaning == "confirm":
-            if session.pending and session.pending[1]["action"] not in SENSITIVE:
-                proposed = (
-                    session.pending[0] - session.router.settings.timing.confirm_ms
-                )
-                if stamp > proposed:
-                    self.operate("confirm")
-            return
-        if busy or meaning == "ignore":
-            return
+            if not session.pending:
+                return "Nothing to confirm"
+            if not session.can_confirm("whistle"):
+                return "Whistle approval is off for this action"
+            if stamp <= session.pending[0] - session.router.settings.timing.confirm_ms:
+                return "Wait for the confirmation request"
+            return self.operate("confirm")
+        if busy:
+            return "Another request is in progress"
         if meaning == "arm":
             if self.devices.mic_mode == "voice":
                 self.arm("whistle", after_melody=pattern not in ("rise", "fall"))
-            else:
-                self.show(Result("Voice is off. Start voice to speak a command."))
-        elif meaning == "lens":
+                return "Voice activated"
+            self.show(Result("Voice is off. Start voice to speak a command."))
+            return "Voice is off"
+        if meaning == "lens":
             self.zoom(at=stamp)
-        elif meaning == "toggle":
+            return "Lens requested"
+        if meaning == "toggle":
             if not self.lens and (self.compact or self.window.property("canHide")):
                 self.operate("toggle")
-        else:
-            result = session.melody(now, stamp, pattern, lens=bool(self.lens))
-            if result:
-                if result.kind != "confirm":
-                    self.close_lens()
-                self.show(result)
+                return "Panel hidden" if self.compact else "Panel shown"
+            return "Panel unavailable"
+        result = session.melody(now_ms(), stamp, pattern, lens=bool(self.lens))
+        if result:
+            if result.kind != "confirm":
+                self.close_lens()
+            self.show(result)
+        return result
 
     def frame(self, ms, features, reason, picture):
         if (
@@ -909,17 +1001,23 @@ class Bridge(QObject):
         if self.mirror and picture:
             self.images.mirror(*picture)
         if self.guide:
+            if self.captured_dot:
+                return
+            current = self.guideState
             try:
                 self.guide.push(ms, features, reason)
             except (ValueError, ArithmeticError) as exc:
                 self.finish_setup()
                 self.error(exc)
                 return
-            if self.guide.result:
-                self.proposal = self.guide.result
-                self.finish_setup()
-            else:
-                self.guideChanged.emit()
+            if len(self.guide.samples) == current["number"]:
+                # Guide advances on capture. Present the completed hold at
+                # its original location, including the very last check.
+                self.captured_dot = dict(
+                    current, progress=1.0, status="hold", hint="Captured"
+                )
+                self.capture_until = now_ms() + CAPTURE_MS
+            self.guideChanged.emit()
         elif self.tracker and ms >= self.ignore_until and not self.capturing:
             point = self.tracker.push(ms, features, reason)
             self.session.observe(ms, self.lens.project(point) if self.lens else point)
@@ -1027,6 +1125,9 @@ class Bridge(QObject):
             except (ValueError, OSError) as exc:
                 self.model = None
                 problem = str(exc)
+            self.idle_map = self.model
+            if self.model:
+                remember_map(self.prefs, self.screens, self.map_path)
             self.use_map()
             if not self.model and not self.hands.testing:
                 if self.compact:
@@ -1074,6 +1175,11 @@ class Bridge(QObject):
             return
         elif kind == "whistle_progress":
             self.whistles.progress(*data)
+            return
+        elif kind == "whistle_unassigned":
+            stamp, pattern = data
+            if self.accepts_whistles(stamp):
+                self.whistles.heard(pattern, "", "No matching command")
             return
         elif kind in ("whistle", "whistle_retry"):
             self.whistle(*data, retry=kind == "whistle_retry")
@@ -1127,6 +1233,7 @@ class Bridge(QObject):
                 self.test_event("timeout", ())
             if self.tracker:
                 self.tracker.expire(now)
+            self.advance_guide(now)
             if self.guide and self.guide.expire(now):
                 self.guideChanged.emit()
             if self.aim and now >= self.aim_until:
@@ -1167,18 +1274,26 @@ class Bridge(QObject):
             self.guide or self.practice or self.devices.testing or self.hands.testing
         ):
             raise ValueError("Finish practice or calibration before hiding Ambient.")
-        # Releasing or reclaiming an i3 tile can move every target. Never
-        # carry an aim, speech request or confirmation across that change.
+        # Hiding or restoring the panel can change which window is under gaze.
         self.cancel()
         self.clear_message()
         if self.mirror:
             self.set_mirror(False)
         self.reset_gaze()
+        if self.i3 and self.window:
+            # i3 treats the client position on map as the new frame origin.
+            # Read the title bar offset while the window is still decorated.
+            if compact:
+                self.panel_origin = self.window.framePosition()
+            elif self.panel_origin is not None:
+                self.window.setPosition(self.panel_origin)
+                self.panel_origin = None
         self.compact = compact
         self.refresh_live()
         self.stateChanged.emit()
 
     def operate(self, action):
+        result = None
         self.playback.arm_after = False
         if action == "mic-off":
             if self.devices.testing:
@@ -1186,6 +1301,7 @@ class Bridge(QObject):
             elif self.devices.mic or "mic" in self.devices.active:
                 self.cancel()
                 self.devices.stop("mic")
+                self.whistles.clear_match()
                 self.show(Result("Microphone off"))
                 self.stateChanged.emit()
                 self.refresh_live()
@@ -1277,9 +1393,17 @@ class Bridge(QObject):
                 self.refresh_live()
             return
         elif self.guide:
+            if (
+                self.captured_dot
+                and action != "back"
+                and (action != "pause-guide" or self.guide.result)
+            ):
+                return
             if action == "pause-guide":
+                self.captured_dot = None
                 self.guide.toggle_pause(now_ms())
             elif action == "back" and not self.guide.paused:
+                self.captured_dot = None
                 self.guide.back(now_ms())
             elif action == "skip" and not self.guide.paused:
                 self.guide.skip_poses(now_ms())
@@ -1316,14 +1440,14 @@ class Bridge(QObject):
             self.setup(action)
         elif action == "accept" and self.proposal:
             store_map(self.map_path, self.proposal)
+            remember_map(self.prefs, self.screens, self.map_path)
             self.model, self.proposal = self.proposal, None
-            self.report.clear()
+            self.idle_map = self.model
             self.use_map()
             self.show(Result("Calibration saved for this camera and layout."))
             self.navigate.emit("Workspace")
         elif action == "discard":
             self.proposal = None
-            self.report.clear()
             self.use_map()
         elif action == "forget" and self.map_path:
             self.cancel()
@@ -1331,7 +1455,11 @@ class Bridge(QObject):
             self.session.clear()
             self.map_path.unlink(missing_ok=True)
             self.rounds.clear()
-            self.model = self.proposal = self.tracker = None
+            self.idle_map = self.model = self.proposal = self.tracker = None
+            try:
+                preview_path(self.prefs, self.screens).unlink(missing_ok=True)
+            except OSError:
+                pass  # The hint alone cannot restore a deleted map.
             self.show(Result("Saved calibration removed."))
         elif action in ("rehearse", "control", "preview"):
             self.cancel()
@@ -1384,7 +1512,9 @@ class Bridge(QObject):
             pending = self.session.pending
             if pending:
                 self.playback.stop()
-            self.show(self.session.confirm(now_ms()))
+            result = self.session.confirm(now_ms())
+            self.whistles.settle(result.kind)
+            self.show(result)
             if pending:
                 self.close_lens()
         elif action in ("point", "focus", "display"):
@@ -1428,6 +1558,7 @@ class Bridge(QObject):
             self.prefs = fresh
             self.settings_error = ""
             self.model = self.map_path = None
+            self.load_preview()
             self.session = self.new_session()
             self.show(Result("Settings reloaded. Start the camera when ready."))
         elif action == "copy-path":
@@ -1437,6 +1568,7 @@ class Bridge(QObject):
             raise ValueError("That action is currently unavailable.")
         self.stateChanged.emit()
         self.refresh_live()
+        return result
 
     def command_mic(self, action):
         mode = {
@@ -1522,6 +1654,7 @@ class Bridge(QObject):
             self.phrase_app = ""
             self.stop()
             self.model = self.map_path = None
+            self.load_preview()
             self.session = self.new_session()
             self.show(
                 Result(f"Using {self.prefs.profile}. Start the camera when ready.")
@@ -1550,6 +1683,18 @@ class Bridge(QObject):
         except ERRORS as exc:
             self.show(Result(str(exc), "error"))
 
+    @Slot()
+    def resetCues(self):
+        if self.settings_error or self.practice or self.devices.testing or self.guide:
+            return
+        try:
+            if edits := self.prefs.cue_edits():
+                self.prefs.edit(removals=edits)
+                self.playback.cues_changed()
+                self.stateChanged.emit()
+        except ERRORS as exc:
+            self.show(Result(str(exc), "error"))
+
     @Slot(str, "QVariant")
     def edit(self, key, value):
         if self.settings_error or self.practice or self.devices.testing:
@@ -1560,9 +1705,14 @@ class Bridge(QObject):
                 value = int(value)
             was_on = "camera" in self.devices.active
             self.prefs.edit({key: value})
-            if key.startswith(("appearance.", "feedback.")):
+            if (
+                key.startswith(("appearance.", "feedback.", "cues."))
+                or key == "desktop.cues"
+            ):
                 if key.startswith("feedback."):
                     self.playback.stop()
+                elif key.startswith("cues.") or key == "desktop.cues":
+                    self.playback.cues_changed()
                 self.stateChanged.emit()
                 return
             self.cancel()
@@ -1576,10 +1726,10 @@ class Bridge(QObject):
                 self.stop()
             if key in ("desktop.camera", "desktop.resolution", "desktop.framing"):
                 self.model = self.map_path = None
+                self.load_preview()
             if key == "desktop.framing" and was_on:
                 self.devices.reframe(value)
                 self.proposal = self.images.preview = None
-                self.report.clear()
                 self.frame_times.clear()
                 self.reason = ""
                 self.enable_keys()
@@ -1600,7 +1750,6 @@ class Bridge(QObject):
                 "desktop.show_marker",
                 "desktop.smoothing_ms",
                 "desktop.dwell_ms",
-                "desktop.cues",
             ):
                 self.session.enabled = previous
             if key in ("desktop.shortcuts", "desktop.modifiers"):

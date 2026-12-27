@@ -496,3 +496,15 @@ def test_a_downshift_tune_interrupts_an_armed_voice_command(command):
     (event,) = run(audio, AudioFrames(16000).push(tune))
     assert event[0] == "whistle" and event[2:] == ("up-down", 123)
     assert audio.serial is None
+
+
+def test_unassigned_live_tune_only_reports_relative_steps():
+    from ambient.desktop.whistles import example
+
+    audio = SpeechInput(None, None, ACTIVE)
+    tune = example("up-up", ACTIVE.whistle).reshape(-1, SIZE)
+    events = run(audio, np.concatenate([tune, np.zeros((20, SIZE))]))
+    assert len(events) == 1
+    kind, _, pattern = events[0]
+    assert kind == "whistle_unassigned" and pattern == "up-up"
+    assert audio.serial is None

@@ -29,9 +29,6 @@ class HandFilter:
         )
 
     def observe(self, ms, label, side=""):
-        if label == "Open_Palm":
-            self.reset()
-            return label
         if ms <= self.last:
             return
         if ms - self.last > self.settings.hand_gap_ms:
@@ -62,6 +59,7 @@ class HandFilter:
 
 
 POSES = {"Open_Palm": "Open palm", "Closed_Fist": "Closed fist"}
+DEFAULT_BINDINGS = {"Open_Palm": "cancel", "Closed_Fist": "ignore"}
 # Keep historical replay traces and old configuration files readable.
 LEGACY_POSES = ("Thumb_Up", "Thumb_Down", "Victory", "Pointing_Up", "ILoveYou")
 SIDES = {
@@ -104,8 +102,6 @@ def observation(hands):
     """One label and one template per frame. Always order a pair left, right."""
     if not hands:
         return "", "None", []
-    if any(h.label == "Open_Palm" for h in hands):
-        return "", "Open_Palm", []
     if len(hands) == 1:
         hand = hands[0]
         return hand.side, hand.label, hand.shape
@@ -141,7 +137,7 @@ def difference(a, b):
 
 
 def identify(label, shape, poses, side="", sides=None):
-    if label in ("None", "Open_Palm") or not shape:
+    if label == "None":
         return label
     sides = sides or {}
     distances = sorted(
@@ -153,4 +149,7 @@ def identify(label, shape, poses, side="", sides=None):
         if len(distances) > 1 and distances[1][0] - distances[0][0] < 0.04:
             return "Unknown"
         return distances[0][1]
+    # A recorded shape supersedes the classifier's guess, even for a preset.
+    if label in poses or sides.get(label, "either") not in ("either", side):
+        return "Unknown"
     return label

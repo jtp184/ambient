@@ -30,9 +30,9 @@ Section {
         "Your whistle settings"
     ][stage]
     readonly property string instruction: {
-        if (review) return "All shapes matched. The mic is off. Review the changes before saving to " + S.label(shell.prefs.profile) + "."
+        if (review) return "All shapes matched. Save to " + S.label(shell.prefs.profile) + "?"
         if (stage === 0) return "Whistle one steady " + (tones ? "high" : "low") + " note for half a second, then pause for a second."
-        if (stage === 1) return "Make three short notes at one pitch. Leave small gaps, pause as you would between commands, then repeat."
+        if (stage === 1) return "Whistle three short notes at any pitch. Pause as you would between commands, then repeat. Look for dark gaps in the volume bar."
         const prompt = {
             rise: "Glide up smoothly", fall: "Glide down smoothly",
             arch: "Sweep up and back down", dip: "Sweep down and back up"
@@ -170,9 +170,9 @@ Section {
     }
     WhistlePlot {
         objectName: "guidePitch"
-        visible: !root.review && root.testing && (!root.small || root.stage === 0)
+        visible: !root.review && root.testing
         Layout.fillWidth: true
-        Layout.preferredHeight: root.small ? 72 : 108
+        Layout.preferredHeight: root.small ? 88 : 124
         result: root.trace
     }
     Copy {
@@ -184,7 +184,7 @@ Section {
               (root.draft.feedback || "Listening for a clear note…") + (root.trace.hz && !root.trace.finished ? "    ·    " + root.trace.hz + " Hz" : "") :
               (root.shell.activeCapture ? "This stops the camera, voice and Control. " : "") +
               (root.draft.stage ? "Listening stopped. Continue from this step." :
-              "Mic only for up to " + root.settings.seconds + " seconds. Esc stops listening. Save after all three checks.")
+              "Mic only  ·  " + root.settings.seconds + " seconds  ·  Esc to stop")
     }
     RowLayout {
         visible: root.review

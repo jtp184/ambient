@@ -36,14 +36,8 @@ PageScroll {
         if (!example) {
             if (!heard) return result.tip || (bends ? "Sweep up and back, or down and back. Pause briefly to finish." :
                                                     "Try a smooth glide or 3–7 short, separate notes.")
-            const key = settings.commands.find(c => settings.patterns[c.id] === heard)
-            const mapping = heard === "rise" ? settings.rising : heard === "fall" ? settings.falling :
-                            ["arch", "dip"].includes(heard) ? settings[heard] : (key ? key.id : "")
-            const action = settings.commands.find(c => c.id === mapping)
-            const description = mapping === "ignore" ? "Ignored" : (action ? action.name : "Unassigned")
-            const enabled = heard.includes("-") ? settings.mode !== "glides" :
-                            ["arch", "dip"].includes(heard) ? bends : ["glides","both"].includes(settings.mode)
-            return S.tune(heard) + "  →  " + description + (!enabled ? "  ·  Off in this mode" : "") +
+            const match = S.whistleBinding(settings, heard)
+            return S.whistleLabel(heard) + "  →  " + match.name + (!match.enabled ? "  ·  Off in this mode" : "") +
                    (testing && result.tip ? "    " + result.tip : "")
         }
         if (selected === "arch" || selected === "dip")
@@ -91,7 +85,6 @@ PageScroll {
             }
         }
         Item { Layout.fillWidth: true }
-        ActionButton { objectName: "practiceToLive"; text: "Whistle commands"; small: true; quiet: true; glyph: "right"; onClicked: root.shell.commandsPage(2) }
     }
     Section {
         visible: root.single
@@ -106,7 +99,7 @@ PageScroll {
                     Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap; color: S.sub
                     text: root.testing ? "Mic only. Esc stops the test." :
                         (root.shell.activeCapture ? "The test stops the camera, voice and Control. " : "") +
-                        "Match the example with your mic for up to " + root.settings.seconds + " seconds. The line rises with pitch. Gaps are pauses."
+                        "Follow the pitch line. Brighter means louder. Aim for dark gaps between notes."
                 }
             }
             ActionButton {
@@ -125,7 +118,7 @@ PageScroll {
                 objectName: "whistleExample"
                 visible: root.example
                 Accessible.name: "Whistle example"
-                model: root.examples.map(p => p === "rise" ? "Rising glide" : p === "fall" ? "Falling glide" : S.tune(p))
+                model: root.examples.map(S.whistleLabel)
                 currentIndex: root.examples.indexOf(root.selected)
                 onActivated: i => root.selected = root.examples[i]
                 implicitWidth: 180; implicitHeight: 36
@@ -218,7 +211,6 @@ PageScroll {
                 objectName: "findRange"; text: "Guided calibration"; small: true; glyph: "Calibration"
                 onClicked: { root.single = root.manual = false; root.contentY = 0 }
             }
-            ActionButton { text: "Microphone settings"; small: true; quiet: true; onClicked: root.shell.settings(0) }
         }
     }
 }

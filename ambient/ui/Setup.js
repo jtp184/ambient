@@ -32,5 +32,5 @@ function camera(p) {
         return step("devices", "Saved camera disconnected", "Reconnect it or choose another camera in Devices.", "Choose camera", "camera")
     if (!p.cameras.length)
         return step("refresh", "Connect your camera", "Plug in a webcam and refresh devices.", "Refresh devices", "refresh")
-    return step("camera", "Gaze tracking", "The camera starts in Preview with desktop actions off.", "Start camera", "camera")
+    return step("camera", "Gaze tracking", "", "Start camera", "camera")
 }

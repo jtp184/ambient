@@ -2,10 +2,11 @@
 
 import shutil
 from collections import deque
+from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QProcess, QTimer, QUrl, Signal, Slot
 
-from ..feedback import tone
+from ..feedback import EVENTS, SOUNDS, cue
 from . import workers
 from .session import Result
 from .synthesis import phrases, synthesize
@@ -54,6 +55,7 @@ class Playback(QObject):
         self.espeak = bool(shutil.which("espeak-ng"))
         self.reader = self.process = None
         self.engine = self.kind = self.problem = ""
+        self.cue_problem = ""
         self.queue = deque()
         self.total = self.index = 0
         self.peaks = []
@@ -75,12 +77,33 @@ class Playback(QObject):
         return bool(self.kind)
 
     @property
+    def playing_cue(self):
+        return self.kind == "cue" or self.kind.startswith("sample-")
+
+    def cues_changed(self):
+        self.cue_problem = ""
+        if self.playing_cue:
+            self.stop()
+        self.changed.emit()
+
+    @property
     def blocked(self):
         return self.busy or self.release.isActive()
 
     @property
     def settings(self):
         return self.desk.prefs.router.settings.feedback
+
+    @Property("QVariantList", constant=True)
+    def sounds(self):
+        return [{"key": key, "name": label} for key, label in SOUNDS.items()]
+
+    @Property("QVariantList", constant=True)
+    def events(self):
+        return [
+            {"key": key, "name": name, "sound": sound, "enabled": enabled}
+            for key, (name, sound, enabled) in EVENTS.items()
+        ]
 
     def unavailable(self):
         if not self.player:
@@ -104,6 +127,7 @@ class Playback(QObject):
             "peaks": self.peaks,
             "duration": self.duration,
             "problem": self.problem,
+            "cueProblem": self.cue_problem,
             "espeak": self.espeak,
             "player": bool(self.player),
         }
@@ -139,27 +163,56 @@ class Playback(QObject):
     def feedback(self, result):
         if self.desk.devices.testing or self.kind == "reading":
             return
+        settings = self.desk.prefs.router.settings
         if self.settings.voice == "verbal" and (line := reply(result)):
             self.speak(line, "reply")
-        elif self.desk.session.options.cues and result.kind in (
-            "confirm",
-            "done",
-            "cancel",
+        elif (
+            settings.desktop.cues
+            and result.kind in EVENTS
+            and settings.cues.active(result.kind)
+            and self.player
         ):
-            if self.player:
-                self.play(
-                    tone("armed" if result.kind == "done" else result.kind), "cue"
-                )
+            self.play_cue(result.kind, "cue")
+
+    def play_cue(self, event, kind):
+        settings = self.desk.prefs.router.settings.cues
+        try:
+            if not self.player:
+                raise ValueError("Install paplay or aplay to play audio.")
+            data = cue(settings.sound(event), settings.volume)
+            self.cue_problem = ""
+            self.play(data, kind)
+        except ValueError as exc:
+            self.cue_problem = str(exc)
+            self.changed.emit()
+
+    @Slot(str, QUrl)
+    def chooseCue(self, event, url):
+        if event not in EVENTS or self.desk.settings_error:
+            return
+        try:
+            path = Path(url.toLocalFile())
+            if url.host() or not path.is_absolute() or path.suffix.lower() != ".wav":
+                raise ValueError("Choose a local WAV file.")
+            cue(str(path), 100)
+            self.desk.edit(f"cues.sounds.{event}", str(path))
+        except ValueError as exc:
+            self.cue_problem = str(exc)
+            self.changed.emit()
+
+    @Slot(str)
+    def previewCue(self, event):
+        if event in EVENTS and self.can_preview():
+            self.play_cue(event, "sample-" + event)
 
     def play(self, data, kind):
         self.begin(kind)
         self.output(data)
 
-    @Slot(str)
-    def read(self, text):
+    def can_preview(self):
         d = self.desk
         if d.settings_error or d.guide or d.practice or d.devices.testing:
-            return
+            return False
         if (
             d.devices.mic_once
             or d.session.pending
@@ -168,8 +221,13 @@ class Playback(QObject):
             or d.aim
         ):
             d.show(Result("Finish or cancel your command first."))
-            return
-        self.speak(text, "reading")
+            return False
+        return True
+
+    @Slot(str)
+    def read(self, text):
+        if self.can_preview():
+            self.speak(text, "reading")
 
     def speak(self, text, kind):
         try:
@@ -253,7 +311,10 @@ class Playback(QObject):
     def fail(self, message, alert=None):
         if alert is None:
             alert = self.kind in ("reading", "example")
-        self.problem = message
+        if self.playing_cue:
+            self.cue_problem = message
+        else:
+            self.problem = message
         self.stop()
         self.unload()
         self.changed.emit()
@@ -295,6 +356,7 @@ class Playback(QObject):
         self.stop()
         self.release.stop()
         self.unload()
+        self.cue_problem = ""
         self.changed.emit()
 
 

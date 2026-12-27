@@ -288,9 +288,7 @@ def hand_sample(result, aspect):
         label = "Unknown"
         if gestures:
             top = gestures[0]
-            if top.category_name == "Open_Palm" or (
-                wire and top.category_name in POSES and top.score >= 0.70
-            ):
+            if wire and top.category_name in POSES and top.score >= 0.70:
                 label = top.category_name
         shape = signature([(p.x, p.y, p.z) for p in world]) if wire else []
         hands.append(Hand(side, label, wire, shape))

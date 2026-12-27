@@ -13,6 +13,15 @@ PageScroll {
     readonly property bool tracking: running && prefs.hands
     readonly property bool compact: shell.height < 650 || width < 650
     readonly property bool captured: sample.captured
+    readonly property string entered: name.text.trim().toLowerCase()
+    readonly property var existing: prefs.hand.poses.find(p =>
+        p.id.toLowerCase() === entered || p.name.toLowerCase() === entered)
+    function save(replace) {
+        if (desk.hands.save(name.text, prefs.hand.actions[command.currentIndex].id, replace)) {
+            name.clear()
+            command.currentIndex = 0
+        }
+    }
     onCapturedChanged: if (captured) Qt.callLater(() => {
         contentY = Math.max(0, contentHeight - height)
         name.forceActiveFocus()
@@ -29,9 +38,8 @@ PageScroll {
         OptionRow {
             title: root.running ? "Hand preview  ·  Commands off" : "Hand preview"
             detail: !root.ready ? "Get the hand model to see your own movements." :
-                root.needsCamera ? root.shell.cameraStep.title + ". " + root.shell.cameraStep.detail : root.running ?
-                root.compact ? "" : "Keep each hand in view. Open either palm to cancel a live command." :
-                "Preview turns on Attentive mode and stops the microphone and desktop control."
+                root.needsCamera ? root.shell.cameraStep.detail : root.running ?
+                "" : "Preview enables hand tracking and stops the mic and Control."
             ActionButton {
                 objectName: "previewHands"
                 text: root.running ? "End preview" : !root.ready ? "Get hand model" :
@@ -85,7 +93,7 @@ PageScroll {
         }
         OptionRow {
             title: root.sample.captured ? "Captured  ·  " + root.sample.group :
-                root.sample.recording ? "Hold still for seven frames" :
+                root.sample.recording ? "Hold your pose" :
                 !root.running ? "Create a gesture" :
                 !root.tracking ? "Starting hand tracking…" :
                 !root.sample.count ? "Show one or both hands" :
@@ -94,9 +102,8 @@ PageScroll {
             detail: root.sample.captured ? root.compact ? "" : "Name your pose and choose what it does." :
                 root.sample.recording ? root.sample.hint || "Hold your finger positions until the bar fills." :
                 root.sample.action ? "Assigned to " + root.sample.action :
-                root.sample.count && root.sample.label !== "Unknown" ? "No action assigned. Choose one in Gesture commands." :
-                root.compact ? "Use a distinct shape. Open palm always cancels." :
-                "Try lifting one finger or combining two hand shapes. Open palm is reserved for Cancel."
+                root.sample.count && root.sample.label !== "Unknown" ? "Off" :
+                root.compact ? "" : "Try lifting one finger or combining two hand shapes."
             ActionButton {
                 objectName: "capturePose"
                 text: root.sample.recording ? "Cancel capture" : root.sample.captured ? "Retake" : "Capture pose"
@@ -114,8 +121,6 @@ PageScroll {
                 model: ["Auto · 1 or 2 hands", ...root.prefs.hand.groups]
                 implicitHeight: 36
             }
-            Item { Layout.fillWidth: true }
-            ActionButton { text: "Gesture commands"; glyph: "right"; small: true; quiet: true; onClicked: root.shell.commandsPage(3) }
         }
         RowLayout {
             visible: root.sample.captured
@@ -129,10 +134,26 @@ PageScroll {
                 actions: root.prefs.hand.actions
             }
             ActionButton {
-                objectName: "savePose"; text: "Save"; primary: true; small: true; enabled: !!name.text.trim()
-                onClicked: if (desk.hands.save(name.text, root.prefs.hand.actions[command.currentIndex].id)) {
-                    name.clear()
-                    command.currentIndex = 0
+                objectName: "savePose"; text: root.existing ? "Replace…" : "Save"
+                primary: true; small: true; enabled: !!root.entered
+                onClicked: if (root.existing) replacePose.open(); else root.save(false)
+            }
+        }
+        Prompt {
+            id: replacePose
+            heading: "Replace this pose?"
+            Copy {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: root.existing ? "Update the hand shape and action for “" + root.existing.name + "”?" : ""
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "Cancel"; small: true; onClicked: replacePose.close() }
+                ActionButton {
+                    objectName: "confirmReplacePose"
+                    text: "Replace"; small: true; primary: true
+                    onClicked: { replacePose.close(); root.save(true) }
                 }
             }
         }

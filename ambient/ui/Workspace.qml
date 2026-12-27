@@ -28,7 +28,8 @@ Flickable {
         }
 
         RowLayout {
-            visible: !root.shell.requesting && !root.prefs.control
+            visible: !root.shell.requesting && !root.prefs.control &&
+                (root.step.action !== "camera" || !!root.shell.msg.text)
             Layout.fillWidth: true
             spacing: 20
             ColumnLayout {
@@ -51,6 +52,7 @@ Flickable {
             }
             ActionButton {
                 objectName: "next"
+                visible: root.step.action !== "camera"
                 text: root.step.button; glyph: root.step.glyph
                 small: root.height < 480
                 primary: !root.ready && root.step.action !== "cancel-download" && !root.shell.busy

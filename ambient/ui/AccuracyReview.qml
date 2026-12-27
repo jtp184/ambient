@@ -29,51 +29,12 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 360
             Layout.fillHeight: true
-            Rectangle {
-                id: map
+            CalibrationPlot {
                 anchors.centerIn: parent
                 readonly property real aspect: root.item ? root.item.width / root.item.height : 1
                 width: Math.min(parent.width, parent.height * aspect)
                 height: width / aspect
-                radius: 9; color: "#10171a"; border.color: "#35454a"
-                Repeater {
-                    model: 3
-                    Item {
-                        required property int index
-                        anchors.fill: parent
-                        Rectangle { x: parent.width * (index+1)/4; y: 6; width: 1; height: parent.height - 12; color: "#1e2a2e" }
-                        Rectangle { y: parent.height * (index+1)/4; x: 6; height: 1; width: parent.width - 12; color: "#1e2a2e" }
-                    }
-                }
-                Repeater {
-                    model: root.item ? root.item.targets : []
-                    delegate: Item {
-                        id: check
-                        required property var modelData
-                        readonly property real dx: Math.max(0,Math.min(1,modelData.x)) * map.width - x
-                        readonly property real dy: Math.max(0,Math.min(1,modelData.y)) * map.height - y
-                        readonly property color ink: modelData.hit ? S.accent : S.amber
-                        x: modelData.u * map.width
-                        y: modelData.v * map.height
-                        Rectangle {
-                            width: Math.hypot(check.dx, check.dy)
-                            height: 2; y: -1; color: check.ink; opacity: 0.65
-                            transformOrigin: Item.Left
-                            rotation: Math.atan2(check.dy,check.dx) * 180 / Math.PI
-                        }
-                        Rectangle {
-                            x: -9; y: -9; width: 18; height: 18; radius: 9
-                            color: "transparent"; border.color: S.sub; border.width: 1.5
-                        }
-                        Rectangle {
-                            x: check.dx-5; y: check.dy-5; width: 10; height: 10; radius: 5
-                            color: check.ink; border.color: S.ink; border.width: 1
-                            HoverHandler { id: hover }
-                            ToolTip.visible: hover.hovered
-                            ToolTip.text: check.modelData.error + " px error"
-                        }
-                    }
-                }
+                result: root.item
             }
         }
         ColumnLayout {

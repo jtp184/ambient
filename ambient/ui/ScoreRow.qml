@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "Style.js" as S
 
@@ -10,6 +11,7 @@ RowLayout {
     property bool saved: false
     property int emphasis: cells.length - 1
     property bool warning: false
+    property var hints: ({})
     Layout.fillWidth: true
     spacing: 5
     Repeater {
@@ -17,6 +19,13 @@ RowLayout {
         Copy {
             required property string modelData
             required property int index
+            readonly property string hint: row.header ? row.hints[modelData] || "" : ""
+            objectName: row.header ? "score-" + modelData : ""
+            Accessible.description: hint
+            HoverHandler { id: hover; enabled: !!parent.hint; cursorShape: Qt.WhatsThisCursor }
+            ToolTip.visible: hover.hovered && !!hint
+            ToolTip.delay: 350
+            ToolTip.text: hint
             Layout.fillWidth: true
             Layout.preferredWidth: index === 0 ? 110 : index === 1 ? 60 : 88
             text: modelData

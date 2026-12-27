@@ -51,10 +51,11 @@ Item {
         }
     }
     GazeRing {
-        visible: root.aiming && !root.trial.feedback
-        x: root.live.x - root.display.x - width / 2
-        y: root.live.y - root.display.y - height / 2
-        settled: root.ready
+        objectName: "practiceReticle"
+        marker: root.live.marker
+        visible: marker.screen === root.display.name && !root.trial.feedback
+        x: (marker.x || 0) - root.display.x - width / 2
+        y: (marker.y || 0) - root.display.y - height / 2
     }
     Rectangle {
         readonly property var landing: root.trial.landing || []
@@ -98,9 +99,9 @@ Item {
             }
             Copy {
                 Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                visible: !root.trial.feedback
                 color: root.ready ? S.accent : S.sub; size: 14
-                text: root.trial.feedback ? "Pointer unchanged" :
-                      (root.aiming || !root.live.valid ? root.live.status : "Look at this display") +
+                text: (root.aiming || !root.live.valid ? root.live.status : "Look at this display") +
                       (root.enlarged ? "    ·    " + root.live.practiceSeconds + "s" : "")
             }
         }

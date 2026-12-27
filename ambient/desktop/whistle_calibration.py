@@ -30,15 +30,17 @@ def closing_pause(gaps):
 
 
 class PauseTrial:
-    """Measure releases independently of the user's old melody timeout."""
+    """Measure six releases without grading the pitch or shape of a note."""
 
     def __init__(self, options):
         self.options = options
-        self.note = Melody(quick=options.quick_notes)
+        # Share the live detector's duration and release limits, but don't
+        # send these notes through its pitch-spread or interval checks.
+        self.limits = Melody(quick=options.quick_notes)
         self.reset()
 
     def reset(self):
-        self.note.reset()
+        self.voiced = self.in_band = 0
         self.count = 0
         self.gaps = []
         self.quiet = 0
@@ -50,15 +52,12 @@ class PauseTrial:
         return message + " Pause, then start both groups again."
 
     def observe(self, hz):
-        if hz is None:
-            self.quiet += self.note.frame_ms
-            if self.quiet >= 480:
-                self.retry = False
-        elif self.retry:
-            self.quiet = 0
-            return None
-        else:
-            if self.quiet >= self.note.RELEASE * self.note.frame_ms and self.count:
+        limits = self.limits
+        if hz is not None:
+            if self.retry:
+                self.quiet = 0
+                return None
+            if self.quiet >= limits.RELEASE * limits.frame_ms and self.count:
                 if self.quiet >= 800 and self.count != 3:
                     # The user restarted after an incomplete attempt. This
                     # fresh note can become the first beat of the next group.
@@ -66,15 +65,23 @@ class PauseTrial:
                 else:
                     self.gaps.append(self.quiet)
             self.quiet = 0
-            if not self.options.low_hz <= hz <= self.options.high_hz:
-                self.note.block("range")
-        self.note.observe(hz)
-        if self.note.quiet != self.note.RELEASE:
+            self.voiced += 1
+            self.in_band += self.options.low_hz <= hz <= self.options.high_hz
             return None
-        if self.note.reason:
-            return self.fail(TIPS[self.note.reason])
+        self.quiet += limits.frame_ms
+        if self.quiet >= 480:
+            self.retry = False
+        if not self.voiced or self.quiet != limits.RELEASE * limits.frame_ms:
+            return None
+        if self.voiced < limits.min_frames:
+            return self.fail(TIPS["short"])
+        if self.voiced > limits.max_frames:
+            return self.fail(TIPS["long"])
+        # Ignore brief excursions, but don't count unrelated out-of-band tones.
+        if self.in_band * 2 < self.voiced:
+            return self.fail("Whistle within your range.")
         self.count += 1
-        self.note.reset()
+        self.voiced = self.in_band = 0
         if self.count == 6:
             pause = closing_pause(self.gaps)
             if pause:
@@ -217,7 +224,7 @@ class CalibrationCoach(Coach):
             self.whistles = Whistles(
                 self.options, practice=self.options.mode == "glides"
             )
-            self.trace.clear()
+            self.clear_trace()
             self.pattern = ""
             self.pattern_count = 0
             self.hint = ""

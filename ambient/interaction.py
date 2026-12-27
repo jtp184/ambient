@@ -49,13 +49,15 @@ class Interaction:
                 action="speak" if self.verbal and not router.speaking else "hud",
                 text=e.value,
             )
-        elif high and e.kind == "gesture" and not router.speaking:
-            if e.value == "Open_Palm":
-                router.cancel()
-                self.pending = None
-            if e.value in ("Thumb_Up", "Thumb_Down") and self.pending:
-                router.cancel()
-                return self.answer(e.value == "Thumb_Up", e.ms)
+        elif (
+            high
+            and e.kind == "gesture"
+            and not router.speaking
+            and e.value in ("Thumb_Up", "Thumb_Down")
+            and self.pending
+        ):
+            router.cancel()
+            return self.answer(e.value == "Thumb_Up", e.ms)
 
     def answer(self, allow, now):
         request, expires = self.pending
