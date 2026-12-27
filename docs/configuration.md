@@ -58,7 +58,7 @@ marker_on_demand = false     # limit the tracking ring to active requests
 
 ## Try inputs before using them
 
-You can replay the welcome tour from **Setup**. Use the tabs under **Calibration** to isolate the step that needs work.
+You can replay the welcome tour from **Settings → Appearance**. Use the tabs under **Calibration** to isolate the step that needs work.
 
 | Tab | Try | Look for |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Voice and whistle tests stop other inputs and leave desktop control off. Voice w
 
 ## Hand gestures
 
-Get the hand model in **Setup**. **Calibration → Hands → Preview hands** enables Attentive tracking, pauses desktop commands and stops the mic. The camera stays on in Preview after the test. Use **Stop all** to release it. You can turn hand tracking off in **Commands → Hands**.
+Get the hand model in **Settings → Devices**. **Calibration → Hands → Preview hands** enables Attentive tracking, pauses desktop commands and stops the mic. The camera stays on in Preview after the test. Use **Stop all** to release it. You can turn hand tracking off in **Commands → Hands**.
 
 1. Compare your fingers with the [numbered fingertips](screenshots/hands.png). Choose **Auto** to capture one hand for use on either side or both hands together. Choose **Left hand** or **Right hand** for a side-specific pose. Choose **Both hands** to wait until both appear.
 2. Choose **Capture pose**. Hold the finger positions for seven consecutive frames. Keep your hands apart if the side is unclear. **Retake** if necessary, then name the pose, choose an action and save. The profile stores 55 distances per hand normalized to palm size. Moving the same shape to another location or rotating it usually gives the same match.

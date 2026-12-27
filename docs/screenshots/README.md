@@ -4,9 +4,9 @@ These are captures of the desktop app running on a private virtual X11 display o
 
 ## Workspace
 
-The [welcome tour](welcome.png) visits Workspace, gaze calibration, practice, voice commands and permissions. Replay it in Setup. Explore another tab at any time, then choose Resume.
+The [welcome tour](welcome.png) visits Devices, Workspace, gaze calibration, practice, voice commands and permissions. Replay it in **Settings → Appearance**. Explore another tab at any time, then choose Resume.
 
-![The first of six stops in Setup](welcome.png)
+![The first of six stops in Settings → Devices](welcome.png)
 
 [Workspace](workspace.png) starts with both inputs off. Use **Start camera** beside **Hide panel** in any pane. Hover over a monitor while the camera is off to see the [saved checks](saved-map.png). The outlines are targets and the filled points are estimates.
 
@@ -18,7 +18,7 @@ The [welcome tour](welcome.png) visits Workspace, gaze calibration, practice, vo
 
 ![Workspace tracking the center monitor in Preview](tracking.png)
 
-[Setup](setup.png) guides you through the next available step and optional inputs.
+[Settings → Devices](devices.png) shows camera readiness, input choices and local models.
 
 ## Calibration and control
 

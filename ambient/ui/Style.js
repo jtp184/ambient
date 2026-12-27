@@ -24,7 +24,6 @@ function tune(value) { return value ? value.split("-").map(label).join(" · ") :
 
 const icons = ({
         "hand": "M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 5-3 8-7 8-3 0-5-2-6-4l-2-4q-1-3 2-2l2 2",
-        "Setup": "M4 6l2 2 4-5M13 6h7M4 13l2 2 4-5M13 13h7M4 20h6M13 20h7",
         "speaker": "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
         "dock": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 8h6M6 12h3M14 15h4",
         "panel": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM9 4v16M13 9h5M13 13h3",

@@ -318,8 +318,10 @@ def test_custom_hand_record_hold_release_and_cancel(workspace, monkeypatch):
 
 def test_tour_is_replayable_and_keeps_inputs_closed(workspace):
     d = workspace
-    click_control(d, "navSetup")
+    click_control(d, "navSettings")
+    click_control(d, "tabAppearance")
     click_control(d, "restartTour")
+    item(d.window, "tour-tabDevices")
     for page, key, tab, highlight in (
         ("Workspace", "", 0, ""),
         ("Calibration", "calibrationIndex", 0, "calibrateGaze"),
@@ -334,8 +336,10 @@ def test_tour_is_replayable_and_keeps_inputs_closed(workspace):
             item(d.window, "tour-" + highlight)
         assert not d.devices.active and not d.session.enabled
     click_control(d, "nextTour")
-    assert d.window.property("page") == "Setup"
+    assert d.window.property("page") == "Settings"
     assert (bridge.data_path() / "tour-complete").is_file()
+    assert d.window.property("settingsIndex") == 0
+    click_control(d, "tabAppearance")
     click_control(d, "restartTour")
     click_control(d, "skipTour")
     assert not d.window.property("touring")
@@ -347,7 +351,7 @@ def test_first_launch_tour_back_resume_escape_in_a_small_panel(workspace):
     d = workspace
     d.window.resize(683, 384)
     QTest.qWait(40)
-    assert d.window.property("page") == "Setup" and d.window.property("touring")
+    assert d.window.property("page") == "Settings" and d.window.property("touring")
     click_control(d, "nextTour")
     click_control(d, "nextTour")
     click_control(d, "backTour")
@@ -381,16 +385,22 @@ def test_dock_free_position_persists_and_expansion_fits(workspace):
     assert (saved.dock_position, saved.dock_x, saved.dock_y) == ("free", 143, 390)
 
 
-@pytest.mark.parametrize("width,height", [(700, 530), (1280, 720), (3440, 1440)])
+@pytest.mark.parametrize(
+    "width,height",
+    [(480, 340), (540, 960), (683, 384), (700, 530), (1280, 720), (3440, 1440)],
+)
 def test_balanced_panel_and_access_to_input_tabs(workspace, width, height):
     d = workspace
     d.window.resize(width, height)
     QTest.qWait(70)
     panel = item(d.window, "panel")
-    assert panel.width() <= 1360 and panel.height() <= 1060
-    assert panel.mapToScene(panel.boundingRect().center()).toPoint() == QPoint(
-        width // 2, height // 2
-    )
+    center = panel.mapToScene(panel.boundingRect().center())
+    assert center.x() == pytest.approx(width / 2, abs=0.5)
+    assert center.y() == pytest.approx(height / 2, abs=0.5)
+    assert panel.height() * panel.scale() == pytest.approx(height)
+    assert panel.width() * panel.scale() <= width + 0.5
+    if width >= 3000:
+        assert panel.scale() > 1
     click_control(d, "navCalibration")
     for label in ("Gaze", "Voice", "Whistles", "Hands", "Keyboard", "Actions"):
         click_control(d, "calibrate" + label)
@@ -398,14 +408,14 @@ def test_balanced_panel_and_access_to_input_tabs(workspace, width, height):
     assert not d.devices.active
 
 
-def test_setup_input_links_open_calibration_without_starting_capture(workspace):
+def test_calibration_input_tabs_do_not_start_capture(workspace):
     d = workspace
     d.window.resize(700, 530)
     d.devices.models.update(voice="ready", hands="ready")
     d.stateChanged.emit()
     for index, label in enumerate(("Voice", "Whistles", "Hands"), 1):
-        click_control(d, "navSetup")
-        click_control(d, "setup" + label)
+        click_control(d, "navCalibration")
+        click_control(d, "calibrate" + label)
         assert d.window.property("page") == "Calibration"
         assert d.window.property("calibrationIndex") == index
         assert not d.devices.active and not d.session.enabled

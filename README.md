@@ -22,7 +22,9 @@ From the checkout, run
 
 Open **Ambient** from the application menu or use the executable path printed by the installer. The script installs a per-user Python 3.12 tool, a launcher and the 3.8 MB face model. The installer leaves inputs off and prints a local readiness report. Run it again to update from this checkout.
 
-Use `./install.sh --no-models` for a first look without downloading the face model or `--no-launcher` to skip the menu entry. You can combine both flags. Open **Setup** to check what’s available and choose any downloads. See [installation and recovery](docs/alpha-testing.md#install-update-and-remove) for troubleshooting, updates and removal.
+Use `./install.sh --no-models` for a first look without downloading the face model or `--no-launcher` to skip the menu entry. You can combine both flags. Open **Settings → Devices** to check what’s available and choose any downloads. See [installation and recovery](docs/alpha-testing.md#install-update-and-remove) for troubleshooting, updates and removal.
+
+Quit Ambient before resetting it. Run `./install.sh --clear-config` to reset the welcome tour and delete the active configuration file, including one selected through `AMBIENT_CONFIG`. Use `--clear-cache` to delete Ambient’s XDG cache, including downloaded models stored there. Use both flags to reset both. The installer downloads the face model again after clearing the cache unless you add `--no-models`. Calibration maps and model stores outside Ambient’s cache are kept.
 
 <details>
 <summary>Install in a Python environment or prepare an offline desk</summary>
@@ -42,7 +44,7 @@ Keep that environment if you use its menu entry. `ambient launcher remove` remov
 
 ## First look
 
-1. Follow the tour through the app or skip it and choose **Setup → Replay tour** later. Choose **Start camera** at the top of any pane. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
+1. Follow the tour through the app or skip it and choose **Settings → Appearance → Replay tour** later. Choose **Start camera** at the top of any pane. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
 2. In **Calibration → Gaze**, choose **Begin calibration**. Allow about 75 seconds per display. Look at the filled dot. Amber brackets mean adjust, a mint ring fills during a hold, and a red cross means tracking was lost. If a [head movement](docs/screenshots/head-turn.png) stays amber when you’re in position, press **Enter** or choose **Use this pose** and keep still until the ring closes. **Space** skips the remaining movements on this display. Follow nearby dots with just your eyes. **P** pauses, **Backspace** repeats a target and **Esc** exits.
 3. Inspect the five accuracy checks and the separate results for nearby dots. Save a useful calibration. With the camera off, hover over a display in Workspace to see its last checks. In **Calibration → Gaze → Practice pointing**, compare direct pointing and the lens on 24 and 44 px squares. Try to hit both neighbors in each pair.
 4. Open **Calibration → Actions → Start practice**. Choose Point, look at a target and press **Enter** once the mint ring closes. Look back at the target and press Enter again to confirm, or **Esc** to cancel. Confirming here leaves your desktop unchanged.
@@ -56,7 +58,7 @@ Each display earns its own level of control. **Pointer** allows a direct pointer
 
 ## Everyday controls
 
-The panel opens as a floating window in i3, half the width and half the height of your focused display. **Hide panel** or **Ctrl+H** puts it away. A small dock keeps the input indicators and Stop within reach. Drag the dotted grip anywhere on a display. Ambient remembers the position in your profile. Click the arrow for quick controls. Click its Ambient symbol or launch Ambient again to bring the panel back. In **Settings → Appearance**, try **Quiet background** to hide the idle ring and routine notices in other apps. The dock keeps input indicators and Stop visible. `ambient desktop --compact` opens just the dock with inputs off on first launch. Running it again leaves your current window alone.
+The panel floats without a titlebar in i3. It opens at half the width and height of your focused display. Drag the page heading to move it or an edge or corner to resize it. **Hide panel** or **Ctrl+H** puts it away. A small dock keeps the input indicators and Stop within reach. Drag the dotted grip anywhere on a display. Ambient remembers the position in your profile. Click the arrow for quick controls. Click its Ambient symbol or launch Ambient again to bring the panel back. In **Settings → Appearance**, try **Quiet background** to hide the idle ring and routine notices in other apps. The dock keeps input indicators and Stop visible. `ambient desktop --compact` opens just the dock with inputs off on first launch. Running it again leaves your current window alone.
 
 With inputs off, try **Calibration → Keyboard** to check a shortcut locally. Global shortcuts are active while the camera is running on X11. Open **Commands → Keyboard** to see conflicts or change the modifier keys. **Ctrl+Q** quits when Ambient has focus.
 
@@ -78,7 +80,7 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 
 ## Choose what to say and do
 
-**Voice.** Get the English voice model in **Setup**. In **Calibration → Voice**, select a phrase, choose **Test phrase** and wait for **Speak now**. Say it once, then pause. Compare the transcript with the expected command. Testing sends no desktop actions.
+**Voice.** Get the English voice model in **Settings → Devices**. In **Calibration → Voice**, select a phrase, choose **Test phrase** and wait for **Speak now**. Say it once, then pause. Compare the transcript with the expected command. Testing sends no desktop actions.
 
 **Phrases and replies.** In **Commands → Voice**, use **Ctrl+F**, filter by action or status, then select a phrase to edit it. Choose **Test voice** to try the selected phrase. Switch individual phrases or the filtered set on or off. Choose [**Nicknames**](docs/screenshots/nicknames.png) to see automatically detected displays and i3 workspaces. **Find apps** lets you [customize commands per application](docs/configuration.md#personal-commands).
 
@@ -94,7 +96,7 @@ Try “take five” with **Pause media** and the reply “Enjoy your break.” O
 
 **Whistles.** Choose **Calibration → Whistles → Start calibration**. [Measure your range and pauses](docs/whistles.md), match the highlighted patterns, then review and save. Pitch can vary while measuring pauses. Dark gaps in the volume strip show quiet breaks. In **Commands → Whistles**, check what each pattern does and the outcome of the last match. Try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
 
-**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off. Get the hand model in Setup, then choose **Preview hands**. Record a pose for either hand, a specific side or both hands together. Search and assign poses in **Commands → Hands**. Open palm starts with Cancel and closed fist starts off. Change either preset’s action or hand, turn it off, or replace its shape. Lower both hands between gestures and hold each pose until it registers. [See the hand setup guide](docs/configuration.md#hand-gestures).
+**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off. Get the hand model in **Settings → Devices**, then choose **Preview hands**. Record a pose for either hand, a specific side or both hands together. Search and assign poses in **Commands → Hands**. Open palm starts with Cancel and closed fist starts off. Change either preset’s action or hand, turn it off, or replace its shape. Lower both hands between gestures and hold each pose until it registers. [See the hand setup guide](docs/configuration.md#hand-gestures).
 
 | Keep working with the panel hidden | Follow a tune through its closing pause |
 | --- | --- |

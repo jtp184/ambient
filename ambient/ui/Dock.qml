@@ -213,12 +213,12 @@ Window {
                 visible: !shell.busy && !shell.prefs.canRequest
                 Layout.fillWidth: true; small: true
                 readonly property bool canStart: shell.cameraStep.action === "camera"
-                glyph: canStart ? "camera" : "Setup"
-                text: canStart ? "Start camera in Preview" : "Open setup"
+                glyph: canStart ? "camera" : "Settings"
+                text: canStart ? "Start camera in Preview" : "Open Devices"
                 onClicked: {
                     dock.expanded = false
                     if (canStart) desk.action("camera")
-                    else { desk.action("show"); shell.go("Setup") }
+                    else { desk.action("show"); shell.settings(0) }
                 }
             }
             ActionButton {

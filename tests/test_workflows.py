@@ -54,15 +54,16 @@ def test_setup_and_recovery_are_passive(workspace, monkeypatch):
         workers, "Worker", lambda *_: pytest.fail("unexpected input or download")
     )
     assert d.control("status")["attention"] == "off"
-    for name in ("quicksetup", "quickwhistles", "quickvoice"):
+    for name in ("navSetup", "quicksetup", "quickwhistles", "quickvoice"):
         with pytest.raises(AssertionError):
             item(d.window, name)
-    click_control(d, "navSetup")
-    assert d.window.property("page") == "Setup"
-    assert item(d.window, "setupCamera").property("text") == "Get gaze model"
+    click_control(d, "navSettings")
+    assert d.window.property("page") == "Settings"
+    assert d.window.property("settingsIndex") == 0
+    assert item(d.window, "cameraReadiness").property("text") == "Get gaze model"
     d.devices.models["gaze"] = "mismatch"
     d.stateChanged.emit()
-    click_control(d, "setupCamera")
+    click_control(d, "cameraReadiness")
     assert (
         d.window.property("page") == "Settings"
         and d.window.property("settingsIndex") == 0
@@ -153,8 +154,9 @@ def test_leaving_action_practice_drops_pending_command_and_its_microphone(ready)
 
 def test_calibration_practice_needs_two_distinct_presses_and_an_unchanged_target(ready):
     d, gaze = ready
-    click_control(d, "navSetup")
-    click_control(d, "setupRehearse")
+    click_control(d, "navCalibration")
+    click_control(d, "calibrateActions")
+    click_control(d, "rehearse")
     assert d.session.rehearsing and not d.session.enabled
     assert d.control("status")["rehearsing"]
     assert d.window.property("page") == "Calibration"
@@ -468,6 +470,21 @@ def test_check_again_compares_saves_and_discards_without_refitting(ready):
     assert d.window.property("page") == "Workspace"
 
 
+def test_dock_camera_guidance_opens_devices_without_starting_capture(workspace):
+    d = workspace
+    click_control(d, "navSettings")
+    click_control(d, "tabAppearance")
+    d.action("hide")
+    dock = overlay("dock")
+    item(dock, "dockExpand").click()
+    item(dock, "dockCamera").click()
+    QTest.qWait(50)
+    assert not d.compact and not d.devices.active
+    assert d.window.property("page") == "Settings"
+    assert d.window.property("settingsIndex") == 0
+    item(d.window, "cameraReadiness")
+
+
 def test_dock_camera_requires_explicit_start_and_recovers_corrupt_map(
     ready, monkeypatch
 ):
@@ -528,7 +545,8 @@ def test_window_grade_offers_lens_and_failed_grade_stays_in_preview(ready):
             not d.session.enabled and not d.session.rehearsing and not d.devices.active
         )
     click_control(d, "control")
-    assert d.window.property("page") == "Setup"
+    assert d.window.property("page") == "Settings"
+    assert d.window.property("settingsIndex") == 0
 
 
 def test_quiet_background_preserves_capture_stop_and_requests(ready):

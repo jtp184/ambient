@@ -71,7 +71,6 @@ class Bridge(QObject):
         self._hands = HandControls(self)
         self.window = self.keys = None
         self.compact = False
-        self.panel_origin = None
         self.welcome = not (data_path() / "tour-complete").exists()
         self.overlay_focus = OverlayFocus()
         self.map_path = self.model = self.tracker = None
@@ -1280,14 +1279,6 @@ class Bridge(QObject):
         if self.mirror:
             self.set_mirror(False)
         self.reset_gaze()
-        if self.i3 and self.window:
-            # i3 treats the client position on map as the new frame origin.
-            # Read the title bar offset while the window is still decorated.
-            if compact:
-                self.panel_origin = self.window.framePosition()
-            elif self.panel_origin is not None:
-                self.window.setPosition(self.panel_origin)
-                self.panel_origin = None
         self.compact = compact
         self.refresh_live()
         self.stateChanged.emit()

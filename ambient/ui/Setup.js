@@ -1,6 +1,6 @@
 .pragma library
 
-// Keep the next step and its label together across Workspace, Setup and Calibration.
+// Keep the next step and its label together across Workspace, Devices and Calibration.
 function camera(p) {
     function step(action, title, detail, button, glyph) {
         return {action, title, detail, button, glyph}

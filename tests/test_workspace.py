@@ -43,6 +43,9 @@ def test_camera_action_lives_in_omnibar_even_away_from_workspace(
     d.devices.models["gaze"] = "ready"
     d.detectCameras()
     assert d.window.flags() & Qt.Dialog
+    assert d.window.flags() & Qt.FramelessWindowHint
+    item(d.window, "panelMove")
+    item(d.window, "closePanel")
     for name in ("next", "nextDetail"):
         with pytest.raises(AssertionError):
             item(d.window, name)
@@ -135,24 +138,17 @@ def test_marker_loss_is_visual_only_and_expires(workspace, monkeypatch):
     assert not marker.isVisible() and not d.live["marker"]
 
 
-def test_dock_remembers_i3_position_before_window_loses_its_frame(
-    workspace, monkeypatch
-):
+def test_dock_corrects_i3_offset_on_each_restore(workspace):
     d = workspace
     d.i3 = True
     origin = QPoint(227, 144)
-    writes = []
-    # i3 removes the title bar when the window is unmapped. The first
-    # framePosition() query must happen while the title bar is present.
-    monkeypatch.setattr(
-        d.window,
-        "framePosition",
-        lambda: origin if d.window.isVisible() else origin + QPoint(2, 20),
-    )
-    monkeypatch.setattr(d.window, "setPosition", writes.append)
+    d.window.setPosition(origin)
+    QTest.qWait(40)
     for _ in range(2):
         d.action("hide")
         assert not d.window.isVisible()
+        # Simulate i3 applying its decoration offset when mapping a dialog.
+        d.window.setPosition(origin + QPoint(2, 20))
         d.action("show")
-        assert d.window.isVisible()
-    assert writes == [origin, origin]
+        QTest.qWait(50)
+        assert d.window.isVisible() and d.window.position() == origin

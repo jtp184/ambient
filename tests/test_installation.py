@@ -163,6 +163,7 @@ esac
     (folder / "ambient").write_text("""#!/bin/sh
 echo "$*" >> "$TEST_BIN/log"
 if [ "$1" = models ]; then exit 1; fi
+if [ "$*" = "config path" ]; then echo "$AMBIENT_CONFIG"; fi
 """)
     for command in ("uv", "ambient"):
         (folder / command).chmod(0o700)
@@ -183,6 +184,29 @@ if [ "$1" = models ]; then exit 1; fi
     assert not log.exists()
     assert run("--no-models", "--no-launcher").returncode == 0
     assert log.read_text().splitlines() == ["installed", "doctor"]
+    log.unlink()
+    config = isolated / "custom settings.toml"
+    monkeypatch.setenv("AMBIENT_CONFIG", str(config))
+    config.touch()
+    data = isolated / "DATA" / "ambient"
+    marker = data / "tour-complete"
+    saved = data / "calibration" / "map.json"
+    saved.parent.mkdir(parents=True)
+    saved.touch()
+    marker.touch()
+    cache = isolated / "CACHE" / "ambient"
+    cache.mkdir(parents=True)
+    flags = ("--no-models", "--no-launcher")
+    assert run(*flags, "--clear-cache").returncode == 0
+    assert not cache.exists() and marker.exists() and config.exists()
+    cache.mkdir()
+    assert run(*flags, "--clear-config").returncode == 0
+    assert not config.exists() and not marker.exists()
+    assert saved.exists() and cache.exists()
+    # Skipping the tour alone does not create a preferences file.
+    marker.touch()
+    assert run(*flags, "--clear-config").returncode == 0
+    assert not marker.exists() and saved.exists()
     log.unlink()
     result = run()
     assert result.returncode == 1 and "models get gaze" in result.stderr

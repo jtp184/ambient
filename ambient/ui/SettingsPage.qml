@@ -50,6 +50,22 @@ ColumnLayout {
             description: root.shell.activeCapture ? "Changing devices stops the affected input." : ""
             gap: 18
             OptionRow {
+                id: readiness
+                readonly property var step: root.shell.cameraStep
+                title: readiness.step.action === "camera" ? "Camera ready" : readiness.step.title
+                detail: readiness.step.detail
+                glyph: root.prefs.canRequest || readiness.step.action === "camera" ? "check" : "camera"
+                ActionButton {
+                    visible: !["camera", "devices"].includes(readiness.step.action) && !root.shell.busy
+                    objectName: "cameraReadiness"
+                    text: readiness.step.button
+                    primary: !root.prefs.canRequest && readiness.step.action !== "cancel-download"
+                    enabled: root.shell.canTakeStep
+                    small: true
+                    onClicked: root.shell.followCameraStep()
+                }
+            }
+            OptionRow {
                 title: "Camera"
                 detail: root.prefs.cameraName || (root.prefs.cameras.length ? "" : "Connect a camera and refresh.")
                 glyph: "camera"
@@ -168,6 +184,23 @@ ColumnLayout {
         }
         Section {
             heading: "Desktop integration"
+            OptionRow {
+                visible: !root.prefs.linux || !root.prefs.i3Running
+                title: root.prefs.linux ? "i3 unavailable" : "Desktop control requires X11"
+                detail: "Use i3 with i3-msg on X11 for window and workspace commands."
+                glyph: "display"
+                ActionButton {
+                    objectName: "refreshDesktop"
+                    text: "Refresh"; glyph: "refresh"; small: true
+                    onClicked: desk.action("refresh")
+                }
+            }
+            OptionRow {
+                visible: root.prefs.conflicts.length > 0
+                title: "Some shortcuts are taken"
+                glyph: "Commands"
+                ActionButton { text: "Review keys"; small: true; onClicked: root.shell.commandsPage(0) }
+            }
             Repeater {
                 model: [["i3-msg", "Window control"], ["playerctl","Media playback"]]
                 OptionRow {

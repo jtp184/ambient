@@ -9,8 +9,8 @@ Section {
     property int step: -1
     readonly property bool active: step >= 0
     readonly property var stops: [
-        { page: "Setup", title: "Welcome to Ambient",
-          text: "Start here to set up gaze. You can add voice, whistles or hand poses whenever you like." },
+        { page: "Settings", tab: 0, title: "Welcome to Ambient",
+          text: "Check your camera and local models in Devices. You can add voice, whistles or hand poses later." },
         { page: "Workspace", title: "See where you’re looking",
           text: "Start the camera to see your aim on each display. Stay in Preview while you get comfortable." },
         { page: "Calibration", tab: 0, title: "Calibrate your gaze",
@@ -40,7 +40,7 @@ Section {
     function finish(completed) {
         step = -1
         desk.finishTour()
-        if (completed) shell.go("Setup")
+        if (completed) shell.settings(0)
     }
     RowLayout {
         Layout.fillWidth: true; spacing: 8

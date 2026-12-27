@@ -10,20 +10,39 @@ ApplicationWindow {
     visible: !prefs.compact
     title: "Ambient"
     // A non-modal dialog lets i3 float this panel without bypassing the WM.
-    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
+    flags: Qt.Dialog | Qt.FramelessWindowHint
     readonly property var initial: desk.panelGeometry
     x: initial.x; y: initial.y
     width: initial.width; height: initial.height
-    color: width > 1360 || height > 1060 ? "#0c0f12" : S.base
-    minimumWidth: Math.min(700, initial.width)
-    minimumHeight: Math.min(530, initial.height)
-    readonly property real panelScale: Math.min(1, width/700, height/500)
+    // i3 can apply its default decoration offset even to a frameless dialog.
+    // Correct it once after mapping, before accepting the next user move.
+    property point panelOrigin: Qt.point(initial.x, initial.y)
+    property bool placing: true
+    onVisibleChanged: {
+        if (!visible && !placing) panelOrigin = Qt.point(x, y)
+        placing = true
+    }
+    onFrameSwapped: {
+        if (!placing || !visible) return
+        placing = false
+        if (prefs.i3Running) {
+            x = panelOrigin.x
+            y = panelOrigin.y
+        }
+    }
+    color: width > panel.width * panelScale ? "#0c0f12" : S.base
+    minimumWidth: Math.min(480, initial.width)
+    minimumHeight: Math.min(340, initial.height)
+    // Keep the command editors usable on small screens. Enlarge controls
+    // only when both axes have room, so a wide, short panel stays compact.
+    readonly property real panelScale: Math.min(width / 700, height / 500,
+        Math.max(1, Math.min(width / 1360, height / 900, 1.5)))
     property string page: "Workspace"
     readonly property bool touring: welcome.active
     readonly property bool guided: welcome.visible && welcome.here
     function startTour() { welcome.visit(0) }
     Component.onCompleted: if (prefs.welcome) startTour()
-    readonly property var pages: ["Workspace", "Setup", "Calibration", "Commands", "Settings"]
+    readonly property var pages: ["Workspace", "Calibration", "Commands", "Settings"]
     readonly property bool narrow: width < 960
     readonly property var prefs: desk.state
     readonly property var live: desk.live
@@ -214,14 +233,35 @@ ApplicationWindow {
         onTriggered: desk.detectCameras()
     }
 
+    // Keep resize targets on the window edges, including outside the centered panel.
+    Repeater {
+        model: [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge,
+                Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.TopEdge,
+                Qt.LeftEdge | Qt.BottomEdge, Qt.RightEdge | Qt.BottomEdge]
+        MouseArea {
+            required property int modelData
+            readonly property bool horizontal: !!(modelData & (Qt.LeftEdge | Qt.RightEdge))
+            readonly property bool vertical: !!(modelData & (Qt.TopEdge | Qt.BottomEdge))
+            readonly property bool corner: horizontal && vertical
+            z: 5
+            width: corner ? 14 : horizontal ? 6 : root.width
+            height: corner ? 14 : vertical ? 6 : root.height
+            x: modelData & Qt.RightEdge ? root.width - width : 0
+            y: modelData & Qt.BottomEdge ? root.height - height : 0
+            cursorShape: !corner ? (horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor) :
+                (x === 0) === (y === 0) ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+            onPressed: root.startSystemResize(modelData)
+        }
+    }
+
     // Keep navigation and inputs together on wide and portrait displays.
     Rectangle {
         id: panel
         objectName: "panel"
         anchors.centerIn: parent
         scale: root.panelScale
-        width: Math.min(root.width / scale, 1360)
-        height: Math.min(root.height / scale, 1060)
+        width: Math.min(root.width / scale, 1720)
+        height: root.height / scale
         color: S.base
         Rectangle {
             id: rail
@@ -315,7 +355,13 @@ ApplicationWindow {
                 Copy {
                     Layout.fillWidth: true
                     text: root.page
-                    size: 27; strong: true; font.letterSpacing: -0.6
+                    size: root.narrow ? 22 : 27; strong: true; font.letterSpacing: -0.6
+                    MouseArea {
+                        objectName: "panelMove"
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeAllCursor
+                        onPressed: root.startSystemMove()
+                    }
                 }
                 ActionButton {
                     objectName: "cameraDock"
@@ -358,10 +404,16 @@ ApplicationWindow {
                             onClicked: {
                                 if (root.prefs.control) return
                                 if (root.prefs.canEnable) consent.open()
-                                else root.go("Setup")
+                                else root.settings(0)
                             }
                         }
                     }
+                }
+                ActionButton {
+                    objectName: "closePanel"
+                    small: true; quiet: true; glyph: "close"; tint: S.sub
+                    help: "Close panel"
+                    onClicked: root.close()
                 }
             }
             Welcome { id: welcome; shell: root }
@@ -370,7 +422,6 @@ ApplicationWindow {
                 Layout.minimumHeight: 0
                 currentIndex: root.pages.indexOf(root.page)
                 Workspace { shell: root }
-                Setup { shell: root }
                 Calibration { id: calibration; shell: root }
                 Commands { id: commands; shell: root }
                 SettingsPage { id: settingsPage; shell: root }
@@ -420,7 +471,7 @@ ApplicationWindow {
                             else if (microphone.choose) micModes.open()
                             else if (root.prefs.canRequest && root.whistlesEnabled) desk.action("use-whistles")
                             else if (!root.voiceReady) root.getModel("voice")
-                            else if (!root.prefs.canRequest) root.go("Setup")
+                            else if (!root.prefs.canRequest) root.settings(0)
                             else desk.action("use-voice")
                         }
                     }

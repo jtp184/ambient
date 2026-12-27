@@ -638,8 +638,8 @@ def test_dock_preferences_apply_in_place_and_survive_launch(workspace):
     item(desk.window, "compact_icons").click()
     item(desk.window, "close_to_dock").click()
     assert desk.session.enabled and desk.tracker is tracker
-    assert not desk.window.close()
-    QTest.qWait(50)
+    click_control(desk, "closePanel")
+    assert not desk.window.isVisible()
     dock = overlay("dock")
     assert desk.compact and dock.isVisible() and dock.property("icons")
     assert dock.x() < screen.width // 2 and dock.y() > screen.height // 2
