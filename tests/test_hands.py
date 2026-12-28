@@ -18,7 +18,7 @@ from ambient.gestures import (
     observation,
 )
 from ambient.settings import Controls, Hands
-from tests.qt_helpers import click_control, item, mock_calibration
+from tests.qt_helpers import click_control, feed_hands, item, mock_calibration
 from tests.test_desktop import POINT
 
 
@@ -178,7 +178,7 @@ def demo(workspace, monkeypatch):
             d.session.observe(
                 clock.now, replace(POINT, ms=clock.now, x=250, y=180, screen=screen)
             )
-            d.handle("hand", (clock.now, list(hands if i % 2 else reversed(hands))))
+            feed_hands(d, clock.now, list(hands if i % 2 else reversed(hands)))
 
     return d, frame
 

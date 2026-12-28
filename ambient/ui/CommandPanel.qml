@@ -68,7 +68,7 @@ ColumnLayout {
         spacing: 8
         component AimButton: ActionButton {
             required property string verb
-            objectName: (root.practice ? "practice-" : "quick") + verb
+            objectName: (root.practice ? "practice-" : "quick") + verb; guided: root.shell.tourTarget === objectName
             Layout.fillWidth: true
             glyph: verb
             selected: root.live.aim === verb

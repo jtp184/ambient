@@ -13,7 +13,14 @@ from ambient.desktop.playback import reply
 from ambient.desktop.preferences import Preferences
 from ambient.desktop.session import Session
 from ambient.gestures import HAND_ACTIONS, Hand, identify, signature
-from tests.qt_helpers import click_control, fake_mic, item, mock_calibration, overlay
+from tests.qt_helpers import (
+    click_control,
+    fake_mic,
+    feed_hands,
+    item,
+    mock_calibration,
+    overlay,
+)
 from tests.test_desktop import POINT, SCREEN
 
 
@@ -269,21 +276,19 @@ def test_custom_hand_record_hold_release_and_cancel(workspace, monkeypatch):
         d.session.observe(
             clock.now, replace(POINT, ms=clock.now, x=250, y=180, screen=s)
         )
-        d.handle(
-            "hand",
-            (
-                clock.now,
-                []
-                if label == "None"
-                else [
-                    Hand(
-                        "left",
-                        label,
-                        [[i / 22, i / 30] for i in range(21)],
-                        shape if label == "Unknown" else [],
-                    )
-                ],
-            ),
+        feed_hands(
+            d,
+            clock.now,
+            []
+            if label == "None"
+            else [
+                Hand(
+                    "left",
+                    label,
+                    [[i / 22, i / 30] for i in range(21)],
+                    shape if label == "Unknown" else [],
+                )
+            ],
         )
 
     for _ in range(7):

@@ -4,9 +4,13 @@ These are captures of the desktop app running on a private virtual X11 display o
 
 ## Workspace
 
-The [welcome tour](welcome.png) visits Devices, Workspace, gaze calibration, practice, voice commands and permissions. Replay it in **Settings → Appearance**. Explore another tab at any time, then choose Resume.
+The [welcome tour](welcome.png) visits Devices, Workspace, gaze calibration, practice, optional commands and safety settings. Replay it from **Setup tour** in idle Workspace or **Settings → Appearance**. Explore another tab at any time, then choose **Resume**.
 
 ![The first of six stops in Settings → Devices](welcome.png)
+
+Choose **Try demo**, then **Point**. With the ring closed, press **Enter** to choose the target. Press **Enter** again to move the example pointer, or **Esc** to cancel. **Set up gaze** takes you to the camera instructions.
+
+![Simulated gaze settled on a target in the camera-free demo](tour-demo.png)
 
 [Workspace](workspace.png) starts with both inputs off. Use **Start camera** beside **Hide panel** in any pane. Hover over a monitor while the camera is off to see the [saved checks](saved-map.png). The outlines are targets and the filled points are estimates.
 
@@ -48,9 +52,9 @@ The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.
 | --- | --- |
 | ![Voice test for Take five](test-voice.png) | ![Three notes detected, waiting for the second group](test-whistle.png) |
 
-[Hand calibration](hand-idle.png) shows the five fingertips of each hand before you turn on the camera. **Preview hands** shows the measured joints. The example below uses a test image and its reflection. “Double lift” is a custom two-hand pose. Reassign, re-record or switch off either preset just as you would a recorded pose in [Commands → Hands](gestures.png).
+[Hand calibration](hand-idle.png) shows examples before you turn on the camera. **Preview hands** draws the joints over the full mirrored frame. This example uses the [MediaPipe thumb test image](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) and its reflection. “Double lift” is a custom two-hand pose. Reassign, re-record or switch off either preset just as you would a recorded pose in [Commands → Hands](gestures.png).
 
-![Left and right hand landmarks with a custom gesture detected](hands.png)
+![Mirrored hands with numbered fingertips, wrist labels and the Double lift gesture detected](hands.png)
 
 ## Commands and settings
 

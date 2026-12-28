@@ -112,7 +112,7 @@ class Session:
         self.controls = self.router.settings.controls
         self.hands = self.router.settings.hands
         self.bindings = self.hands.actions()
-        self.hand = HandFilter(self.controls, hold_ms=self.hands.hold_ms)
+        self.hand = HandFilter(self.controls, hold_ms=self.hands.hold_ms, sample_ms=100)
         self.router.require_window = True
         # Hotkey and whistle activation stay explicit at every live level.
         sources = set(self.controls.confirm_sources)

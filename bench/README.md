@@ -19,7 +19,7 @@ python -m pytest -q
 
 Replay and scoring need no hardware or downloaded models. The Linux example proposes moving a window from center to left using the gaze at speech onset, even though gaze changes mid-command. Try `--platform mac` for the empty platform plan, `--format hud` for a text view or `--format i3bar` for a finite status stream. The HUD and bar omit payloads. Default JSON can contain transcripts and other private data.
 
-`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.3.0a4`. It receives the wheel, source archive and `SHA256SUMS` after verification.
+`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.3.0a5`. It receives the wheel, source archive and `SHA256SUMS` after verification.
 
 ## Fixture and configuration tools
 
@@ -78,6 +78,15 @@ python -m bench.calibration
 `python -m bench.assets --help` lists trial groups. The [lab manifest](assets.json) and [desktop manifest](../ambient/assets.json) pin sizes and SHA-256 digests. Checks leave different files untouched. Review model licenses before redistribution. Additional audio trials may require eSpeak and FFmpeg.
 
 See [offline coverage](coverage.md), [optional recordings](recordings.md) and [measurement notes](../docs/research/benchmarks.md) for endpoint comparisons, sustained load, alternate gaze methods and the original feasibility work.
+
+### Hand tracking
+
+```bash
+python -m bench.assets vision --directory .lab --fetch
+python -m bench.hands .lab --fps 20
+```
+
+The second command uses the desktop video tracker without opening a camera. It moves the thumb fixture and its reflection through 660 frames at four sizes. Check missing or extra hands and uncertain sides, then compare the raw and smoothed joint movement on the stationary clips. The sweep reports how far the drawn joints trail the raw observations in a 960 × 540 frame. The fps argument sets sample timestamps. Use the counter in **Calibration → Hands** to measure live throughput. Test with your own camera before drawing conclusions about real poses.
 
 ### Whistle trials
 

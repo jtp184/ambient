@@ -1,12 +1,16 @@
 """Represent one or two hands and recognize a single, deliberate gesture."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from math import dist, exp
 
 
 class HandFilter:
-    def __init__(self, controls, hold_ms=0):
+    def __init__(self, controls, hold_ms=0, *, sample_ms=0):
         self.settings = controls
-        self.hold_ms = hold_ms
+        # A faster detector must not make a momentary disappearance a release.
+        # The desktop used to sample at 10 Hz. Replays specify their own times.
+        self.release_ms = (controls.release_samples - 1) * sample_ms
+        self.hold_ms = max(hold_ms, (controls.hand_samples - 1) * sample_ms)
         self.reset()
 
     def reset(self):
@@ -17,6 +21,7 @@ class HandFilter:
         self.since = -1
         self.side = ""
         self.pair = False
+        self.released = False
 
     @property
     def progress(self):
@@ -42,9 +47,16 @@ class HandFilter:
         if (self.label, self.side) != (label, side):
             self.since = ms
             self.count = 0
+            self.released = False
         self.count += 1
         self.label, self.side = label, side
-        if label == "None" and self.count == self.settings.release_samples:
+        if (
+            label == "None"
+            and not self.released
+            and self.count >= self.settings.release_samples
+            and ms - self.since >= self.release_ms
+        ):
+            self.released = True
             self.neutral = True
             self.pair = False
             return label
@@ -98,6 +110,26 @@ class Hand:
     shape: list = field(default_factory=list)
 
 
+def smooth_rig(hand, previous, elapsed_ms):
+    """Damp small landmark jitter without blending labels or recorded shapes."""
+    if not hand.side or len(hand.wire) != 21 or elapsed_ms <= 0:
+        return hand
+    last = next((h.wire for h in previous if h.side == hand.side), [])
+    if len(last) != 21:
+        return hand
+    # Both axes are in frame heights. Use a palm-relative motion threshold so
+    # the same movement works near the camera and at arm's length. A moving
+    # fingertip can catch up immediately while the rest of the hand stays still.
+    reach = max(0.015, dist(hand.wire[0], hand.wire[9]) * 0.12)
+    decay = exp(-elapsed_ms / 90)
+    wire = []
+    for point, old in zip(hand.wire, last, strict=True):
+        motion = min(1.0, dist(point, old) / reach)
+        weight = decay * (1 - motion**2)
+        wire.append([v + (p - v) * weight for v, p in zip(point, old, strict=True)])
+    return replace(hand, wire=wire)
+
+
 def observation(hands):
     """One label and one template per frame. Always order a pair left, right."""
     if not hands:
@@ -113,7 +145,7 @@ def observation(hands):
 
 def signature(points):
     from itertools import combinations
-    from math import dist, isfinite
+    from math import isfinite
 
     if len(points) != 21:
         return []

@@ -76,6 +76,14 @@ def fake_mic(desk, monkeypatch):
     monkeypatch.setattr(workers, "Worker", microphone)
 
 
+def feed_hands(desk, stamp, hands):
+    payload = (stamp, hands)
+    if desk.hands.testing:
+        picture = (16, 9, bytes(16 * 9 * 3))
+        payload += (picture, desk.hands.preview_serial)
+    desk.handle("hand", payload)
+
+
 def click_control(desk, name):
     from PySide6.QtCore import Qt
 

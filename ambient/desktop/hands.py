@@ -1,7 +1,6 @@
 """Translate hand landmarks into a live command or an isolated pose rehearsal."""
 
 import json
-from collections import deque
 from statistics import median
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -14,9 +13,13 @@ from ..gestures import (
     difference,
     identify,
     observation,
+    smooth_rig,
 )
 from ..melody import COMMANDS
 from .session import Result
+
+CAPTURE_MS = 600
+MIN_SAMPLES = 7
 
 
 class HandControls(QObject):
@@ -25,12 +28,14 @@ class HandControls(QObject):
     def __init__(self, desk):
         super().__init__(desk)
         self.desk = desk
-        self.frames = deque(maxlen=7)
+        self.frames = []
+        self.preview_serial = 0
         self.testing = False
         self.last_saved = ""
         self.reset()
 
     def reset(self):
+        self.desk.images.hands = None
         self.frames.clear()
         self.recording = False
         self.captured = []
@@ -80,6 +85,8 @@ class HandControls(QObject):
 
     @Property("QVariantMap", notify=changed)
     def preview(self):
+        images = self.desk.images
+        camera = self.desk.devices.camera
         panels = {}
         for hand in sorted(self.hands, key=lambda h: (not h.side, h.wire[:1])):
             # Place ambiguous detections for display only. Never infer an action
@@ -93,16 +100,37 @@ class HandControls(QObject):
                 else "Tracking",
             }
         return {
+            "frame": images.hand_version if images.hands else 0,
+            "aspect": camera[1] / camera[2] if camera else 1.0,
             "panels": panels,
             "count": len(self.hands),
+            "valid": all(h.wire for h in self.hands),
+            "uncertain": any(not h.side for h in self.hands),
             "hint": self.hint,
             "group": SIDES.get(self.scope, ""),
             "label": POSES.get(self.label, self.label),
             "action": COMMANDS.get(self.desk.session.bindings.get(self.label), ""),
             "recording": self.recording,
             "captured": bool(self.captured),
-            "progress": len(self.frames) / self.frames.maxlen,
+            "progress": self.capture_progress,
         }
+
+    @property
+    def capture_progress(self):
+        if not self.frames:
+            return 0.0
+        elapsed = self.frames[-1][0] - self.frames[0][0]
+        return min(
+            1.0,
+            len(self.frames) / MIN_SAMPLES,
+            (1 + (MIN_SAMPLES - 1) * elapsed / CAPTURE_MS) / MIN_SAMPLES,
+        )
+
+    def sync_preview(self):
+        self.preview_serial += 1
+        self.desk.devices.send(
+            "camera", ("hand-preview", self.preview_serial if self.testing else 0)
+        )
 
     @Slot(bool)
     def practice(self, active):
@@ -118,8 +146,13 @@ class HandControls(QObject):
             d.devices.stop("mic")
             if d.mirror:
                 d.set_mirror(False)
+            # The hand model may have been installed while gaze was running.
+            d.devices.update_hands(d.prefs.router)
         self.testing = active
         self.reset()
+        if d.devices.camera:
+            self.sync_preview()
+        d.frame_times.clear()
         d.session.hand.reset()
         d.reset_gaze()
         d.refresh_live()
@@ -129,11 +162,12 @@ class HandControls(QObject):
     def record(self, scope):
         if not self.testing or not self.desk.devices.hands:
             return
-        self.reset()
-        if scope in ("auto", *SIDES):
-            self.recording = True
-            self.scope = scope
-            self.changed.emit()
+        self.frames.clear()
+        self.captured = []
+        self.hint = ""
+        self.recording = scope in ("auto", *SIDES)
+        self.scope = scope if self.recording else "auto"
+        self.changed.emit()
 
     def collect(self, stamp, side, shape):
         controls = self.desk.session.controls
@@ -141,7 +175,7 @@ class HandControls(QObject):
             stamp - self.last > controls.hand_gap_ms
             or side != self.side
             or self.frames
-            and difference(shape, self.frames[0]) > MATCH
+            and difference(shape, self.frames[0][1]) > MATCH
         ):
             self.frames.clear()
         self.hint = ""
@@ -160,11 +194,10 @@ class HandControls(QObject):
         if self.hint:
             self.frames.clear()
             return
-        self.frames.append(shape)
-        if len(self.frames) == self.frames.maxlen:
-            self.captured = [
-                median(column) for column in zip(*self.frames, strict=True)
-            ]
+        self.frames.append((stamp, shape))
+        if self.capture_progress == 1:
+            columns = zip(*(values for _, values in self.frames), strict=True)
+            self.captured = [median(column) for column in columns]
             self.recording = False
             if self.scope == "auto":
                 self.scope = "both" if side == "both" else "either"
@@ -230,25 +263,42 @@ class HandControls(QObject):
             self.desk.save_commands({f"hands.sides.{key}": side})
 
     def expire(self, now):
-        if self.hands and not self.captured and now - self.last > 350:
+        if (
+            (self.hands or self.desk.images.hands)
+            and not self.captured
+            and now - self.last > 350
+        ):
+            self.desk.images.hands = None
             self.hands = []
             self.label = self.side = self.hint = ""
             self.frames.clear()
             self.changed.emit()
 
-    def observe(self, now, stamp, hands):
+    def observe(self, now, stamp, hands, picture=None, serial=None):
         d = self.desk
         session = d.session
         if (
             not d.devices.hands
             or not 0 <= now - stamp <= session.router.settings.gaze.stale_ms
+            # Only a frame and its matching landmarks may enter the mirror.
+            # Never reuse a queued preview for a command or another preview.
+            or self.testing != (picture is not None)
+        ):
+            return
+        if self.testing and (
+            serial != self.preview_serial or self.captured or stamp <= self.last
         ):
             return
         side, label, shape = observation(hands)
         matched = identify(label, shape, session.hands.poses, side, session.hands.sides)
         if self.testing:
-            if self.captured or stamp <= self.last:
-                return
+            d.images.mirror(*picture, hands=True)
+            elapsed = stamp - self.last
+            if elapsed <= session.controls.hand_gap_ms:
+                hands = [smooth_rig(h, self.hands, elapsed) for h in hands]
+            else:
+                d.frame_times.clear()
+            d.frame_times.append(stamp)
             self.label = matched
             self.hands = hands
             if self.recording:

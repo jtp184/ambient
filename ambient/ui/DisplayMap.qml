@@ -47,6 +47,12 @@ Rectangle {
         Glyph { name: "display"; width: 17; color: S.sub }
         Copy { text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
         Item { Layout.fillWidth: true }
+        ActionButton {
+            objectName: "workspaceTour"
+            visible: !root.shell.touring && !root.shell.activeCapture && !root.selection
+            text: "Setup tour"; small: true; quiet: true; glyph: "info"; tint: S.accent
+            onClicked: root.shell.startTour()
+        }
         Copy {
             objectName: "mapSummary"
             visible: root.idle

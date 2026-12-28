@@ -46,8 +46,11 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
 
         Section {
-            heading: "Inputs"
-            description: root.shell.activeCapture ? "Changing devices stops the affected input." : ""
+            readonly property bool introduction: root.shell.guided && !root.shell.activeCapture
+            heading: introduction ? "For your first session" : "Inputs"
+            description: introduction ?
+                "The demo keeps your camera and mic off. For live gaze, you’ll need a webcam and about 75 seconds per display to calibrate. Other inputs are optional." :
+                root.shell.activeCapture ? "Changing devices stops the affected input." : ""
             gap: 18
             OptionRow {
                 id: readiness
@@ -59,7 +62,7 @@ ColumnLayout {
                     visible: !["camera", "devices"].includes(readiness.step.action) && !root.shell.busy
                     objectName: "cameraReadiness"
                     text: readiness.step.button
-                    primary: !root.prefs.canRequest && readiness.step.action !== "cancel-download"
+                    primary: !root.shell.guided && !root.prefs.canRequest && readiness.step.action !== "cancel-download"
                     enabled: root.shell.canTakeStep
                     small: true
                     onClicked: root.shell.followCameraStep()

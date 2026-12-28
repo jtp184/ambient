@@ -9,6 +9,11 @@ Flickable {
     readonly property var prefs: shell.prefs
     readonly property var step: shell.cameraStep
     readonly property bool ready: prefs.canRequest
+    readonly property bool demoPlaying: demo.visible && demo.playing
+    readonly property string demoPhase: demo.phase
+    function demoEnter() { demo.advance() }
+    function demoCancel() { demo.reset(true) }
+    onVisibleChanged: contentY = 0
     contentWidth: width
     contentHeight: Math.max(height, column.implicitHeight)
     boundsBehavior: Flickable.StopAtBounds
@@ -21,14 +26,21 @@ Flickable {
         height: root.contentHeight
         spacing: root.height < 480 ? 12 : 20
 
+        TourDemo {
+            id: demo
+            visible: root.shell.showDemo
+            Layout.fillWidth: true; Layout.fillHeight: true
+        }
         DisplayMap {
+            visible: !demo.visible
             shell: root.shell
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.minimumHeight: root.height < 480 ? 131 : 165
         }
 
         RowLayout {
-            visible: !root.shell.requesting && !root.prefs.control &&
+            visible: !demo.visible && !root.shell.requesting && !root.prefs.control &&
+                (!root.shell.guided || !root.ready || !!root.shell.msg.text) &&
                 (root.step.action !== "camera" || !!root.shell.msg.text)
             Layout.fillWidth: true
             spacing: 20
@@ -51,7 +63,7 @@ Flickable {
                 }
             }
             ActionButton {
-                objectName: "next"
+                objectName: "next"; guided: root.shell.tourTarget === objectName
                 visible: root.step.action !== "camera"
                 text: root.step.button; glyph: root.step.glyph
                 small: root.height < 480

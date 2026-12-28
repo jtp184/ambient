@@ -2,7 +2,7 @@
 
 Look at a window and say **“focus here.”** Or look at a small target, magnify it and put the pointer there with a shortcut. Ambient learns where you look across your displays using a regular webcam. Gaze selects a target. You decide when to act.
 
-**Alpha 0.3.0a4 · Linux, X11 and i3.** Start in Preview with a disposable window. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
+**[Alpha 0.3.0a5](https://github.com/jtp184/ambient/releases/tag/v0.3.0a5) · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
 
 ![A settled gaze point on the ultrawide center display, flanked by two portrait displays](docs/screenshots/tracking.png)
 
@@ -44,7 +44,9 @@ Keep that environment if you use its menu entry. `ambient launcher remove` remov
 
 ## First look
 
-1. Follow the tour through the app or skip it and choose **Settings → Appearance → Replay tour** later. Choose **Start camera** at the top of any pane. Check the eye markers in the mirror. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
+Choose **Try demo** in the welcome tour. In the [simulated Workspace](docs/screenshots/tour-demo.png), choose **Point** and watch the mint ring close. Press **Enter** to select the target and **Enter** again to confirm, or **Esc** to cancel. Only the example pointer moves. To replay the tour, choose **Setup tour** in Workspace with inputs off or **Settings → Appearance → Replay tour**.
+
+1. Choose **Set up gaze** in the tour. The mint outline marks the next control. Download the gaze model if needed, then choose **Start camera** at the top of the panel. Check for a marker over each eye. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
 2. In **Calibration → Gaze**, choose **Begin calibration**. Allow about 75 seconds per display. Look at the filled dot. Amber brackets mean adjust, a mint ring fills during a hold, and a red cross means tracking was lost. If a [head movement](docs/screenshots/head-turn.png) stays amber when you’re in position, press **Enter** or choose **Use this pose** and keep still until the ring closes. **Space** skips the remaining movements on this display. Follow nearby dots with just your eyes. **P** pauses, **Backspace** repeats a target and **Esc** exits.
 3. Inspect the five accuracy checks and the separate results for nearby dots. Save a useful calibration. With the camera off, hover over a display in Workspace to see its last checks. In **Calibration → Gaze → Practice pointing**, compare direct pointing and the lens on 24 and 44 px squares. Try to hit both neighbors in each pair.
 4. Open **Calibration → Actions → Start practice**. Choose Point, look at a target and press **Enter** once the mint ring closes. Look back at the target and press Enter again to confirm, or **Esc** to cancel. Confirming here leaves your desktop unchanged.
@@ -96,7 +98,7 @@ Try “take five” with **Pause media** and the reply “Enjoy your break.” O
 
 **Whistles.** Choose **Calibration → Whistles → Start calibration**. [Measure your range and pauses](docs/whistles.md), match the highlighted patterns, then review and save. Pitch can vary while measuring pauses. Dark gaps in the volume strip show quiet breaks. In **Commands → Whistles**, check what each pattern does and the outcome of the last match. Try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
 
-**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off. Get the hand model in **Settings → Devices**, then choose **Preview hands**. Record a pose for either hand, a specific side or both hands together. Search and assign poses in **Commands → Hands**. Open palm starts with Cancel and closed fist starts off. Change either preset’s action or hand, turn it off, or replace its shape. Lower both hands between gestures and hold each pose until it registers. [See the hand setup guide](docs/configuration.md#hand-gestures).
+**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off. Get the hand model, then choose **Preview hands**. Raise one or both hands and watch the [joints and colored fingertips](docs/screenshots/hands.png) follow your hands in the camera mirror. Record a pose for either hand, a specific side or both hands together. **End preview** leaves the camera on. **Stop all** turns it off. In **Commands → Hands**, search, assign, disable or replace a pose. Open palm starts with Cancel and closed fist starts off. Lower both hands between gestures. [See the hand setup guide](docs/configuration.md#hand-gestures).
 
 | Keep working with the panel hidden | Follow a tune through its closing pause |
 | --- | --- |

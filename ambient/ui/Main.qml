@@ -39,7 +39,11 @@ ApplicationWindow {
         Math.max(1, Math.min(width / 1360, height / 900, 1.5)))
     property string page: "Workspace"
     readonly property bool touring: welcome.active
-    readonly property bool guided: welcome.visible && welcome.here
+    readonly property bool guided: welcome.visible && welcome.here && !prefs.control
+    readonly property bool showDemo: guided && welcome.step === 1 && !activeCapture
+    readonly property string demoPhase: workspace.demoPhase
+    readonly property bool demoPending: showDemo && demoPhase !== "done"
+    readonly property string tourTarget: guided ? welcome.guide.target || "" : ""
     function startTour() { welcome.visit(0) }
     Component.onCompleted: if (prefs.welcome) startTour()
     readonly property var pages: ["Workspace", "Calibration", "Commands", "Settings"]
@@ -110,20 +114,23 @@ ApplicationWindow {
     }
     function handSetup() {
         if (prefs.models.hands !== "ready") { getModel("hands"); return }
-        if (!camera && !busy && !["camera", "tracking"].includes(cameraStep.action)) {
+        if (!camera && cameraStep.action !== "camera") {
             cameraAction()
             return
         }
         if (prefs.level < 3) desk.edit("level", 3)
         if (!prefs.gestures) desk.edit("controls.gestures", true)
+        if (prefs.level < 3 || !prefs.gestures) return
         desk.hands.practice(true)
-        if (!camera && !busy) cameraAction()
+        if (handTesting && !camera) cameraAction()
     }
     function calibrate(index) {
+        if (index === 0) welcome.follow("Calibration")
         if (index !== 0 && prefs.mirror) desk.action("mirror")
         calibrationIndex = index
         go("Calibration")
     }
+    function showGazeStep() { calibration.showGazeStep() }
     function commandsPage(index) {
         commandIndex = index
         go("Commands")
@@ -178,7 +185,11 @@ ApplicationWindow {
     }
     Connections {
         target: desk
-        function onNavigate(section) { if (section === "Calibration" && !root.handTesting) root.calibrationIndex = 0; root.go(section) }
+        function onNavigate(section) {
+            welcome.follow(section)
+            if (section === "Calibration" && !root.handTesting) root.calibrationIndex = 0
+            root.go(section)
+        }
     }
     readonly property bool canHide: !handTesting && !testing && !calibrating && !prefs.settingsError
         && !consent.visible && !download.visible && !settingsPage.choosingSound
@@ -210,9 +221,13 @@ ApplicationWindow {
     onPageChanged: dropAim()
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: root.localEnter && (!!root.live.aim || root.live.confirm)
+        enabled: (root.localEnter && (!!root.live.aim || root.live.confirm)) ||
+                 (root.active && workspace.demoPlaying && !consent.visible && !download.visible)
         autoRepeat: false
-        onActivated: desk.action(root.live.confirm ? "confirm" : "take-aim")
+        onActivated: {
+            if (workspace.demoPlaying) workspace.demoEnter()
+            else desk.action(root.live.confirm ? "confirm" : "take-aim")
+        }
     }
     Shortcut {
         sequence: "Escape"
@@ -220,6 +235,7 @@ ApplicationWindow {
                  && !settingsPage.choosingSound
         onActivated: {
             if (root.handTesting || root.testing || root.calibrating || root.requesting || live.lens) desk.action("cancel")
+            else if (workspace.demoPlaying) workspace.demoCancel()
             else if (root.audio.busy) desk.playback.stop()
             else if (root.practicingActions) desk.action("preview")
             else if (root.touring) welcome.finish(false)
@@ -368,7 +384,8 @@ ApplicationWindow {
                     small: true
                     glyph: root.busy ? "close" : "camera"
                     text: root.camera ? "Stop camera" : root.busy ? "Cancel" : "Start camera"
-                    primary: !root.camera && !root.busy && !root.testing
+                    primary: !root.camera && !root.busy && !root.testing && (!root.guided || guided)
+                    guided: root.tourTarget === objectName
                     enabled: !root.testing && root.canTakeStep && root.prefs.download !== "gaze"
                     help: root.camera || root.busy ? "Stop camera and microphone" :
                         root.cameraStep.action === "camera" ? "" : root.cameraStep.detail
@@ -421,7 +438,7 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumHeight: 0
                 currentIndex: root.pages.indexOf(root.page)
-                Workspace { shell: root }
+                Workspace { id: workspace; shell: root }
                 Calibration { id: calibration; shell: root }
                 Commands { id: commands; shell: root }
                 SettingsPage { id: settingsPage; shell: root }

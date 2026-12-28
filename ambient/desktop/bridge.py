@@ -99,6 +99,7 @@ class Bridge(QObject):
         self.message_until = 0
         self.frame_times = deque(maxlen=30)
         self.reason = ""
+        self.eyes_until = 0
         self.session = self.new_session()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.pump)
@@ -522,6 +523,7 @@ class Bridge(QObject):
             "progress": point.progress if point else 0.0,
             "status": status or "Waiting for camera",
             "alignment": self.reason or "Waiting for camera",
+            "eyesInView": self.mirror and now_ms() < self.eyes_until,
             "aim": self.aim,
             "aimSeconds": max(0, (self.aim_until - now_ms() + 999) // 1000)
             if self.aim
@@ -718,6 +720,7 @@ class Bridge(QObject):
     def set_mirror(self, enabled):
         self.mirror = bool(enabled and self.devices.camera)
         self.images.preview = None
+        self.eyes_until = 0
         self.devices.send("camera", "preview" if self.mirror else "hide")
         self.stateChanged.emit()
 
@@ -992,6 +995,7 @@ class Bridge(QObject):
     def frame(self, ms, features, reason, picture):
         if (
             not self.devices.camera
+            or self.hands.testing
             or now_ms() - ms > self.prefs.router.settings.gaze.stale_ms
         ):
             return
@@ -999,6 +1003,10 @@ class Bridge(QObject):
         self.reason = reason or "Both eyes in view"
         if self.mirror and picture:
             self.images.mirror(*picture)
+            if features:
+                # Keep the setup prompt steady through a blink. This deadline
+                # only describes the mirror and never extends a gaze sample.
+                self.eyes_until = ms + 850
         if self.guide:
             if self.captured_dot:
                 return
@@ -1128,7 +1136,9 @@ class Bridge(QObject):
             if self.model:
                 remember_map(self.prefs, self.screens, self.map_path)
             self.use_map()
-            if not self.model and not self.hands.testing:
+            if self.hands.testing:
+                self.hands.sync_preview()
+            elif not self.model:
                 if self.compact:
                     self.operate("show")
                 self.navigate.emit("Calibration")
@@ -1168,6 +1178,8 @@ class Bridge(QObject):
                 self.show(Result("Microphone on. Arm when you're ready to speak."))
         elif kind == "hands":
             if data[2]:
+                if self.hands.testing:
+                    self.hands.practice(False)
                 self.show(Result(data[2], "error"))
         elif kind == "hand":
             self.hands.observe(now_ms(), *data)
@@ -1610,6 +1622,14 @@ class Bridge(QObject):
             if action != "status":
                 self.operate(action)
         except ERRORS as exc:
+            # A camera can disappear between opening Hands and pressing
+            # Preview. A synchronous startup failure has no worker to stop.
+            if (
+                action == "camera"
+                and self.hands.testing
+                and "camera" not in self.devices.active
+            ):
+                self.hands.practice(False)
             self.error(exc)
             return {"error": str(exc)}
         return {

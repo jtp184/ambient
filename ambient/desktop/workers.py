@@ -99,7 +99,11 @@ def hand_reader(root):
     vision = mp.tasks.vision
     opts = vision.GestureRecognizerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=str(root / "gesture.task")),
+        running_mode=vision.RunningMode.VIDEO,
         num_hands=2,
+        # Keep following a smaller hand when its tracking region shifts.
+        # Re-detecting it too often can report the same hand twice.
+        min_tracking_confidence=0.30,
     )
     return vision.GestureRecognizer.create_from_options(opts)
 
@@ -191,6 +195,17 @@ def mirror_frame(rgb, features):
     return width, height, cv2.flip(thumb, 1).tobytes()
 
 
+def hand_frame(rgb):
+    """Mirror the whole sensor, including hands outside the gaze crop."""
+    import cv2
+
+    scale = 768 / max(rgb.shape[:2])
+    if scale < 1:
+        rgb = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+    height, width = rgb.shape[:2]
+    return width, height, cv2.flip(rgb, 1).tobytes()
+
+
 def stream_camera(
     pipe,
     cap,
@@ -202,11 +217,12 @@ def stream_camera(
     *,
     configure_hands=None,
 ):
-    """Drop surplus frames before decoding. Send a mirror only during alignment."""
+    """Drop surplus frames before decoding. Only explicit previews receive pixels."""
     import cv2
 
     preview = False
-    next_frame = next_hand = next_image = 0
+    hand_preview = 0
+    next_frame = next_image = 0
     shape = None
     announce = True
     while True:
@@ -219,8 +235,12 @@ def stream_camera(
                 announce = True
             elif isinstance(cmd, tuple) and cmd[0] == "hands" and configure_hands:
                 recognizer = configure_hands(*cmd[1:])
+            elif isinstance(cmd, tuple) and cmd[0] == "hand-preview":
+                hand_preview = cmd[1]
+                preview = False
             else:
                 preview = cmd == "preview"
+                hand_preview = 0
         if not cap.grab():
             raise ValueError(
                 "Camera stopped sending frames. Reconnect it and start again."
@@ -228,7 +248,8 @@ def stream_camera(
         ms = now_ms()
         if ms < next_frame:
             continue
-        next_frame = max(ms, (next_frame or ms) + 1000 / rate)
+        # VIDEO mode requires strictly increasing timestamps, even after a stall.
+        next_frame = max(ms + 1, (next_frame or ms) + 1000 / rate)
         ok, frame = cap.retrieve()
         if not ok:
             raise ValueError("Camera frame could not be read. Try a lower resolution.")
@@ -236,27 +257,36 @@ def stream_camera(
             shape = frame.shape
         if frame.shape != shape:
             raise ValueError("Camera resolution changed. Start the camera again.")
-        view = camera_view(frame, framing)
         if announce:
             pipe.send(("camera", device["id"], shape[1], shape[0], framing))
             announce = False
-        rgb = cv2.cvtColor(view, cv2.COLOR_BGR2RGB)
-        features, reason = read_face(rgb)
-        picture = None
-        if preview and ms >= next_image:
-            next_image = ms + 100
-            picture = mirror_frame(rgb, features)
-        pipe.send(("frame", ms, features, reason, picture))
-        if recognizer and ms >= next_hand:
+        # Gaze and desktop commands are suspended in the hand mirror. Spend
+        # that frame budget on the full view and send one synchronized sample.
+        full = None
+        if not (hand_preview and recognizer):
+            view = camera_view(frame, framing)
+            rgb = cv2.cvtColor(view, cv2.COLOR_BGR2RGB)
+            if view is frame:
+                full = rgb
+            features, reason = read_face(rgb)
+            picture = None
+            if preview and ms >= next_image:
+                next_image = ms + 100
+                picture = mirror_frame(rgb, features)
+            pipe.send(("frame", ms, features, reason, picture))
+        if recognizer:
             import mediapipe as mp
 
-            next_hand = ms + 100
-            # Hands need the full field of view even when the face is zoomed.
-            hand_rgb = rgb if view is frame else cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = recognizer.recognize(
-                mp.Image(image_format=mp.ImageFormat.SRGB, data=hand_rgb)
+            if full is None:
+                full = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            result = recognizer.recognize_for_video(
+                mp.Image(image_format=mp.ImageFormat.SRGB, data=full), ms
             )
-            pipe.send(("hand", ms, hand_sample(result, shape[1] / shape[0])))
+            sample = hand_sample(result, shape[1] / shape[0])
+            if hand_preview:
+                pipe.send(("hand", ms, sample, hand_frame(full), hand_preview))
+            else:
+                pipe.send(("hand", ms, sample))
 
 
 def hand_sample(result, aspect):

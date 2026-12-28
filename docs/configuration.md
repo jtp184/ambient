@@ -58,14 +58,14 @@ marker_on_demand = false     # limit the tracking ring to active requests
 
 ## Try inputs before using them
 
-You can replay the welcome tour from **Settings → Appearance**. Use the tabs under **Calibration** to isolate the step that needs work.
+With inputs off, choose **Setup tour** in Workspace or **Settings → Appearance → Replay tour**. **Try demo** lets you aim, confirm and cancel with a simulated pointer. Follow the mint outline to try each step, or keep moving through the tour with devices off. If you leave a step to explore, choose **Resume** to return. Use the tabs under **Calibration** to isolate the step that needs work.
 
 | Tab | Try | Look for |
 | --- | --- | --- |
 | Gaze | Align the camera and follow the filled dot. If a movement stays amber, press Enter to use your pose. | [Five checks](live-validation.md) grade each display. Close pairs compare movements and landings. **Practice pointing** scores direct and lens-assisted hits. |
 | Voice | Get the English model. Choose a phrase, select **Test phrase**, wait for **Speak now** and say it once. | The meter shows the input level. Compare the transcript, matched action and reply. Try **Listen** to hear a reply. Increase **Pause after speaking** if you get cut off. |
 | Whistles | Start [guided calibration](whistles.md). Hold a low note and a high one, whistle two groups of three, then match each shape. | The mic stops for review. Compare your proposed range and closing pause with your saved settings. |
-| Hands | Check the labeled examples, choose **Preview hands**, then raise one or both hands. | Both sets of fingertips follow your movements. Check the gesture name and action. |
+| Hands | Check the labeled examples, choose **Preview hands**, then raise one or both hands. | The mirror marks each wrist, joint and fingertip. Check the gesture name and action below it. |
 | Keyboard | Stop the inputs and press the displayed shortcut with the panel focused. | The local check highlights the matching command. Check global X11 conflicts in **Commands → Keyboard** with the camera running. |
 | Actions | Choose **Start practice** and aim at a target. | [Confirm or cancel](live-validation.md#practice-confirming) with your actual inputs. Even a confirmed command leaves the desktop unchanged. |
 
@@ -73,10 +73,12 @@ Voice and whistle tests stop other inputs and leave desktop control off. Voice w
 
 ## Hand gestures
 
-Get the hand model in **Settings → Devices**. **Calibration → Hands → Preview hands** enables Attentive tracking, pauses desktop commands and stops the mic. The camera stays on in Preview after the test. Use **Stop all** to release it. You can turn hand tracking off in **Commands → Hands**.
+Get the hand model in **Settings → Devices** or **Calibration → Hands**. Choose **Preview hands** to enable Attentive tracking. The mirror pauses gaze and turns off desktop commands and the mic. **End preview** or leaving the tab clears the image and resumes gaze with the camera on in Preview. Use **Stop all** to release it. You can turn hand tracking off in **Commands → Hands**.
 
-1. Compare your fingers with the [numbered fingertips](screenshots/hands.png). Choose **Auto** to capture one hand for use on either side or both hands together. Choose **Left hand** or **Right hand** for a side-specific pose. Choose **Both hands** to wait until both appear.
-2. Choose **Capture pose**. Hold the finger positions for seven consecutive frames. Keep your hands apart if the side is unclear. **Retake** if necessary, then name the pose, choose an action and save. The profile stores 55 distances per hand normalized to palm size. Moving the same shape to another location or rotating it usually gives the same match.
+The mirror shows the entire camera view, including areas outside the gaze crop. Raise your hands with your wrists in view. Left and Right refer to your own hands. If you see **Side unclear**, separate your hands and turn your palms toward the camera. The fps counter shows how often the preview receives a processed frame. If it stays low, try a smaller capture size in **Settings → Devices**. Changing resolution selects a different gaze map.
+
+1. Compare your fingers with the [colored fingertips](screenshots/hands.png). The color key runs from thumb to little finger. Choose **Auto** to capture one hand for use on either side or both hands together. Choose **Left hand** or **Right hand** for a side-specific pose. Choose **Both hands** to wait until both appear.
+2. Choose **Capture pose** and hold until the bar fills. Ambient needs at least seven stable frames spanning 0.6 seconds. The mirror freezes so you can check the joints. Choose **Retake** to try again, or name the pose, choose an action and save. The profile stores 55 distances per hand normalized to palm size. The still frame stays in memory only.
 3. In **Commands → Hands**, filter by hand, origin or status. Use **Ctrl+F** to search by name or action. Select any pose to change its action or hand. Use its switch to pause an assignment. **Open palm** starts with Cancel and **Closed fist** starts off. To change a shape, capture it under the same name and choose **Replace**. **Reset pose** restores a preset. A matching recorded shape takes precedence over a preset.
 4. In **Calibration → Actions**, start practice. Lower both hands, then show a gesture for the hold time, 600 ms by default. For a pair, both hands must match together. If only one should trigger an action, keep the other out of view. After a prompt, lower both hands again, look back at the target and hold your confirmation pose.
 

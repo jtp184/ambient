@@ -1,4 +1,4 @@
-"""Discover the desktop and keep only the current in-memory alignment and lens images."""
+"""Discover the desktop and keep only the current in-memory preview and lens images."""
 
 import re
 
@@ -69,22 +69,30 @@ def panel_geometry(displays, use_i3):
 class Images(QQuickImageProvider):
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
-        self.preview = self.lens = self.original = None
-        self.version = self.lens_version = 0
+        self.preview = self.hands = self.lens = self.original = None
+        self.version = self.hand_version = self.lens_version = 0
 
     def requestImage(self, ident, size, requested_size):
-        image = self.lens if ident.startswith("lens/") else self.preview
+        if ident.startswith("hands/"):
+            image = self.hands
+        else:
+            image = self.lens if ident.startswith("lens/") else self.preview
         if image is None:
             return QImage()
         size.setWidth(image.width())
         size.setHeight(image.height())
         return image
 
-    def mirror(self, width, height, pixels):
-        self.preview = QImage(
+    def mirror(self, width, height, pixels, *, hands=False):
+        image = QImage(
             pixels, width, height, width * 3, QImage.Format.Format_RGB888
         ).copy()
-        self.version += 1
+        if hands:
+            self.hands = image
+            self.hand_version += 1
+        else:
+            self.preview = image
+            self.version += 1
 
     def capture(self, lens):
         display = QGuiApplication.screenAt(QPoint(lens.left, lens.top))

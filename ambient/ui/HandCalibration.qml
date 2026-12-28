@@ -9,7 +9,7 @@ PageScroll {
     readonly property var sample: desk.hands.preview
     readonly property bool running: shell.handTesting
     readonly property bool ready: prefs.models.hands === "ready"
-    readonly property bool needsCamera: !shell.camera && !["camera", "tracking"].includes(shell.cameraStep.action)
+    readonly property bool needsCamera: !shell.camera && shell.cameraStep.action !== "camera"
     readonly property bool tracking: running && prefs.hands
     readonly property bool compact: shell.height < 650 || width < 650
     readonly property bool captured: sample.captured
@@ -36,12 +36,22 @@ PageScroll {
     Section {
         inset: root.compact ? 11 : 18; gap: root.compact ? 7 : 14
         OptionRow {
-            title: root.running ? "Hand preview  ·  Commands off" : "Hand preview"
+            title: root.captured ? "Still frame  ·  Commands off" :
+                root.running ? "Hand mirror  ·  Commands off" : "Hand preview"
             detail: !root.ready ? "Get the hand model to see your own movements." :
-                root.needsCamera ? root.shell.cameraStep.detail : root.running ?
-                "" : "Preview enables hand tracking and stops the mic and Control."
+                root.running ? "" : root.needsCamera ? root.shell.cameraStep.detail :
+                "Preview starts hand tracking and stops the mic and Control. The camera stays on until you choose Stop all."
+            Copy {
+                objectName: "handRate"
+                visible: root.tracking && !root.captured && root.sample.frame > 0 && root.shell.live.fps > 0
+                Layout.minimumWidth: 48
+                horizontalAlignment: Text.AlignRight
+                color: S.sub; size: 13
+                text: root.shell.live.fps + " fps"
+            }
             ActionButton {
                 objectName: "previewHands"
+                guided: root.shell.tourTarget === objectName
                 text: root.running ? "End preview" : !root.ready ? "Get hand model" :
                     root.needsCamera ? root.shell.cameraStep.button : "Preview hands"
                 enabled: !root.prefs.review
@@ -49,19 +59,44 @@ PageScroll {
                 onClicked: if (root.running) desk.hands.practice(false); else root.shell.handSetup()
             }
         }
-        RowLayout {
+        Rectangle {
+            id: stage
             objectName: "handWire"
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 154 : Math.max(205, Math.min(280, root.height-285))
-            spacing: 10
+            readonly property int spaceForControls: (root.compact ? 152 : 198) + (root.captured ? 44 : 0)
+            Layout.preferredHeight: root.running ? Math.max(148, Math.min(width * 0.63, 480, root.height - spaceForControls)) :
+                root.compact ? 154 : Math.max(205, Math.min(280, root.height-285))
+            color: root.running ? S.base : "transparent"; radius: 10
+            border.color: root.running ? S.line : "transparent"
+            Image {
+                id: mirror
+                objectName: "handMirror"
+                anchors.fill: parent; anchors.margins: 2
+                visible: root.tracking && root.sample.frame > 0
+                source: visible ? "image://session/hands/" + root.sample.frame : ""
+                fillMode: Image.PreserveAspectFit
+                cache: false
+                Accessible.name: "Mirrored camera with detected hand joints"
+            }
+            Copy {
+                visible: root.running && !mirror.visible
+                anchors.centerIn: parent; color: S.sub
+                text: root.tracking ? "Waiting for a camera frame…" : "Starting hand tracking…"
+            }
             Repeater {
                 model: ["left", "right"]
                 HandView {
                     required property string modelData
+                    required property int index
+                    width: root.running ? mirror.paintedWidth : (stage.width - 10) / 2
+                    height: root.running ? mirror.paintedHeight : stage.height
+                    x: root.running ? (stage.width - width) / 2 : index * (width + 10)
+                    y: (stage.height - height) / 2
                     side: modelData
                     hand: root.tracking ? root.sample.panels[side] || null : null
                     colors: root.colors
                     running: root.running
+                    aspect: root.sample.aspect
                 }
             }
         }
@@ -97,29 +132,29 @@ PageScroll {
                 !root.running ? "Create a gesture" :
                 !root.tracking ? "Starting hand tracking…" :
                 !root.sample.count ? "Show one or both hands" :
+                !root.sample.valid ? "Keep your whole hand in view" :
+                root.sample.uncertain && root.sample.label === "Unknown" ? "Side unclear" :
                 root.sample.label === "Unknown" ? (root.sample.count === 2 ? "New two-hand pose" : "New pose") :
                 root.sample.label
             detail: root.sample.captured ? root.compact ? "" : "Name your pose and choose what it does." :
                 root.sample.recording ? root.sample.hint || "Hold your finger positions until the bar fills." :
                 root.sample.action ? "Assigned to " + root.sample.action :
+                root.sample.uncertain ? "Keep hands apart with wrists visible." :
                 root.sample.count && root.sample.label !== "Unknown" ? "Off" :
                 root.compact ? "" : "Try lifting one finger or combining two hand shapes."
+            Picker {
+                id: scope
+                objectName: "poseHands"; Accessible.name: "Hands to capture"
+                visible: !root.sample.captured
+                enabled: !root.sample.recording
+                model: ["Auto · 1 or 2 hands", ...root.prefs.hand.groups]
+                implicitHeight: 36
+            }
             ActionButton {
                 objectName: "capturePose"
                 text: root.sample.recording ? "Cancel capture" : root.sample.captured ? "Retake" : "Capture pose"
                 small: true; enabled: root.tracking; primary: root.tracking && !root.sample.recording && !root.sample.captured
                 onClicked: desk.hands.record(root.sample.recording ? "" : root.scopes[scope.currentIndex])
-            }
-        }
-        RowLayout {
-            visible: !root.sample.captured
-            Layout.fillWidth: true; spacing: 10
-            Picker {
-                id: scope
-                objectName: "poseHands"; Accessible.name: "Hands to capture"
-                enabled: !root.sample.recording
-                model: ["Auto · 1 or 2 hands", ...root.prefs.hand.groups]
-                implicitHeight: 36
             }
         }
         RowLayout {

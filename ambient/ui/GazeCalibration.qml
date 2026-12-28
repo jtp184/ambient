@@ -23,6 +23,13 @@ PageScroll {
     }
     onVisibleChanged: { contentY = 0; forgetting = false }
     onResultsChanged: contentY = 0
+    function showStep() {
+        const bottom = Math.max(0, contentHeight - height)
+        // Saved checks sit above practice and alignment. The calibration
+        // and review actions are at the bottom of their respective views.
+        contentY = root.shell.tourTarget === "checkMap" ?
+            Math.min(bottom, Math.max(0, scores.y + scores.height - height)) : bottom
+    }
     function scoreCells(name, check) {
         const cells = [name, check.hits + "/" + check.total, check.median + " px", check.p90 + " px"]
         if (hasPairs) cells.push(check.pairs ? check.shifts + "/" + check.pairs : "—",
@@ -37,6 +44,7 @@ PageScroll {
     }
 
     Section {
+        id: scores
         visible: root.results
         heading: root.comparing ? "Compare with your saved calibration" : root.prefs.review ? "Check your accuracy" : "Saved gaze accuracy"
         description: root.comparing ?
@@ -88,10 +96,15 @@ PageScroll {
         RowLayout {
             visible: root.prefs.review
             Layout.fillWidth: true
-            ActionButton { objectName: "discardMap"; text: root.prefs.calibrated ? "Keep previous" : "Discard"; quiet: true; onClicked: desk.action("discard") }
+            ActionButton {
+                objectName: "discardMap"; guided: root.shell.tourTarget === objectName
+                text: root.prefs.calibrated ? "Keep previous" : "Discard"
+                quiet: true
+                onClicked: desk.action("discard")
+            }
             Item { Layout.fillWidth: true }
             ActionButton {
-                objectName: "retryMap"; glyph: "refresh"
+                objectName: "retryMap"; guided: root.shell.tourTarget === objectName; glyph: "refresh"
                 text: root.recheck ? "Repeat check" : "Try again"
                 onClicked: {
                     if (root.recheck) desk.action("check")
@@ -99,7 +112,12 @@ PageScroll {
                     else desk.action("calibrate")
                 }
             }
-            ActionButton { objectName: "saveMap"; text: root.recheck ? "Save checks" : "Save calibration"; primary: true; glyph: "check"; onClicked: desk.action("accept") }
+            ActionButton {
+                objectName: "saveMap"; guided: root.shell.tourTarget === objectName
+                text: root.recheck ? "Save checks" : "Save calibration"
+                primary: true; glyph: "check"
+                onClicked: desk.action("accept")
+            }
         }
         RowLayout {
             visible: !root.prefs.review
@@ -118,7 +136,7 @@ PageScroll {
             Item { Layout.fillWidth: true }
             ActionButton {
                 enabled: root.on
-                objectName: "checkMap"; text: "Check again"; glyph: "Calibration"
+                objectName: "checkMap"; guided: root.shell.tourTarget === objectName; text: "Check again"; glyph: "Calibration"
                 help: root.hasPairs ? "Repeat the five checks and four close pairs per display." : "Measure the current map on five fresh targets per display."
                 onClicked: desk.action("check")
             }
@@ -182,7 +200,7 @@ PageScroll {
                 }
                 ActionButton {
                     visible: root.on || (!root.shell.busy && root.shell.cameraStep.action !== "camera")
-                    objectName: "align"
+                    objectName: "align"; guided: root.shell.tourTarget === objectName
                     text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" : root.shell.cameraStep.button
                     glyph: root.on ? "eye" : root.shell.cameraStep.glyph
                     enabled: root.shell.canTakeStep
@@ -229,7 +247,7 @@ PageScroll {
                 text: "P pauses. Backspace repeats a target. Esc exits."
             }
             ActionButton {
-                objectName: "beginCalibration"
+                objectName: "beginCalibration"; guided: root.shell.tourTarget === objectName
                 primary: true; enabled: root.on && root.prefs.layoutOK
                 text: "Begin calibration"; glyph: "Calibration"
                 onClicked: desk.action("calibrate")

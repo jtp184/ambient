@@ -7,6 +7,7 @@ ColumnLayout {
     spacing: 16
     function choosePhrase(phrase) { if (phrase) voice.selected = phrase }
     function tryWhistle(pattern, range) { whistles.choose(pattern, range) }
+    function showGazeStep() { gaze.showStep() }
     Tabs {
         guided: root.shell.guided
         prefix: "calibrate"
@@ -17,7 +18,7 @@ ColumnLayout {
     StackLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
         currentIndex: root.shell.calibrationIndex
-        GazeCalibration { shell: root.shell }
+        GazeCalibration { id: gaze; shell: root.shell }
         VoiceCalibration { id: voice; shell: root.shell }
         WhistlePractice { id: whistles; shell: root.shell }
         HandCalibration { shell: root.shell }

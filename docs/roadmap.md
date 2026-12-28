@@ -2,6 +2,10 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
+## Alpha 0.3.0a5 · 2026-12-27
+
+The tour starts with a camera-free pointer demo, then guides users through eye alignment, calibration grades and a practice command. Hands tracks consecutive video frames and draws the joints over a live camera mirror. Follow the [alpha test guide](alpha-testing.md) to check the prompts with and without a saved map. Compare hand stillness, movement, responsiveness and release behavior at several tracking rates.
+
 ## Alpha 0.3.0a4 · 2026-12-27
 
 The [alpha test guide](alpha-testing.md) covers the new in-app tour, floating panel, gaze feedback, whistle commands, pose presets, sound choices and approval permissions. Test a second calibration with a saved map, and watch for incomplete rings, stale targets or false confirmations. Try whistling the two groups of three at different pitches. Check whether the volume strip explains any missed pauses.
