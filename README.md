@@ -2,7 +2,7 @@
 
 Look at a window and say **“focus here.”** Or look at a small target, magnify it and put the pointer there with a shortcut. Ambient learns where you look across your displays using a regular webcam. Gaze selects a target. You decide when to act.
 
-**[Alpha 0.3.0a5](https://github.com/jtp184/ambient/releases/tag/v0.3.0a5) · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
+**Alpha 0.4.0a1 · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
 
 ![A settled gaze point on the ultrawide center display, flanked by two portrait displays](docs/screenshots/tracking.png)
 
@@ -38,7 +38,7 @@ ambient launcher install
 ambient
 ```
 
-Keep that environment if you use its menu entry. `ambient launcher remove` removes the entry. To prepare models elsewhere, run `ambient models get gaze --directory /path/to/models` and copy that directory to the path printed by `ambient models path` on the desktop. Use `voice`, `hands`, `speech` or `all` to include optional models. Verify copied files with `ambient models check all` or check one group at a time. Mismatched files are left untouched.
+Keep that environment if you use its menu entry. `ambient launcher remove` removes the entry. To prepare models elsewhere, run `ambient models get gaze --directory /path/to/models` and copy that directory to the path printed by `ambient models path` on the desktop. Use `voice`, `hands`, `speech`, `depth` or `all` to include optional models. Verify copied files with `ambient models check all` or check one group at a time. Mismatched files are left untouched.
 
 </details>
 
@@ -57,6 +57,18 @@ Each display earns its own level of control. **Pointer** allows a direct pointer
 | Check each display | Make commands your own |
 | --- | --- |
 | [![Calibration review with five example targets and errors for each display](docs/screenshots/calibration.png)](docs/screenshots/calibration.png) | [![Editing a spoken command and its reply](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
+
+## Explore the scene
+
+In **Preview** with the microphone off, open **Workspace → 3D scene**. Drag to orbit, scroll to zoom and select a display to inspect its calibration checks. The desk uses your display arrangement and a sample keyboard and mouse. You can explore it with the camera off and no models installed.
+
+| Display checks in 3D | Focus on a palm |
+| --- | --- |
+| [![Simulated checks and gaze on three displays](docs/screenshots/scene.png)](docs/screenshots/README.md#scene-previews) | [![Relative depth with one hand selected](docs/screenshots/hand-depth.png)](docs/screenshots/README.md#scene-previews) |
+
+With the camera on, **Follow head** gently changes the viewing angle as you move. For camera depth, choose **Get depth model** or run `ambient models get depth`. The optional 27.3 MB model runs locally. Choose **Full frame** for the complete mirrored view or **Depth** in the [gaze and hand mirrors](docs/configuration.md#3d-scene-and-camera-depth). Switch between **Color**, **Depth** and **Splats**. Click a layer to focus, or pause a **Live** depth preview to examine a frame.
+
+Depth is relative within one image. The [reconstruction](docs/research/scene-depth.md) approximates hidden edges and stays in memory. It never determines a desktop target. **Esc** closes the scene. **Stop all** also turns off the camera.
 
 ## Everyday controls
 
@@ -106,7 +118,7 @@ Try “take five” with **Pause media** and the reply “Enjoy your break.” O
 
 ## Local by design
 
-Opening Ambient leaves the camera, microphone and desktop control off. Downloads are explicit. Camera frames, microphone audio, dictated text and lens images are never saved by the app. Phrases, replies, application arguments, snippets, custom sound paths and hand proportions are saved in your preferences. Fitted gaze maps and model files stay in separate local directories. [Configuration and profiles](docs/configuration.md) covers these paths, spoken shortcuts, i3 bindings and permission settings.
+Opening Ambient leaves the camera, microphone and desktop control off. Downloads are explicit. Camera frames, microphone audio, dictated text, depth maps, reconstructions and lens images are never saved by the app. Phrases, replies, application arguments, snippets, custom sound paths and hand proportions are saved in your preferences. Fitted gaze maps and model files stay in separate local directories. [Configuration and profiles](docs/configuration.md) covers these paths, spoken shortcuts, i3 bindings and permission settings.
 
 Use `ambient doctor` for a readable installation check or `ambient doctor --json` for scripts. Both leave devices closed. `ambient control status` reports the running session without images or transcripts. Window actions need i3 and `i3-msg`. Wayland desktop actions are unsupported.
 

@@ -24,6 +24,16 @@ Choose **Try demo**, then **Point**. With the ring closed, press **Enter** to ch
 
 [Settings → Devices](devices.png) shows camera readiness, input choices and local models.
 
+## Scene previews
+
+Choose **Workspace → 3D scene** in Preview with the mic off. The desk uses the current display layout, including the portrait outputs. This example uses simulated gaze and check data. The larger ring shows a settled gaze. The five smaller rings and dots compare intended and estimated positions on the selected display.
+
+![Orbitable desk with the center display selected and five calibration checks](scene.png)
+
+With the [optional local depth model](../configuration.md#3d-scene-and-camera-depth), select **Depth** in the gaze or hand mirror, or **Full frame** in the desk view. Here the hand reader and depth estimator processed a [public MediaPipe test image](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) in a private virtual X11 session. The white dot is the palm position. Selecting **Right palm** highlights nearby depths. Use **All depths** to clear focus.
+
+![A depth map of a hand with the right palm selected and the far background dimmed](hand-depth.png)
+
 ## Calibration and control
 
 The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.png) to tell you when to adjust, hold still or bring your eyes back into view. Keep looking at the center as you turn or tilt. If the [shoulder tilt](head-turn.png) stays amber when you’re in position, press **Enter** to accept the angle and hold still as the ring closes. For [nearby dots](close-pair.png), move just your eyes and follow the filled one.

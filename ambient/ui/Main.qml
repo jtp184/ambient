@@ -58,6 +58,14 @@ ApplicationWindow {
     readonly property string feedback: (msg.kind === "preview" ? "Preview  ·  " :
                                         msg.kind === "done" ? "Sent  ·  " : "") + msg.text
     readonly property bool camera: prefs.camera === "on"
+    readonly property bool viewingScene: !!desk.scene.state.source
+    readonly property bool canInspect: !prefs.control && !prefs.review && !prefs.rehearsing &&
+        !requesting && !busy && !live.lens && !live.capturing && prefs.mic === "off"
+    function inspectDepth(source) {
+        if (prefs.models.depth === "ready") desk.scene.open(source)
+        else if (prefs.download === "depth") desk.action("cancel-download")
+        else getModel("depth")
+    }
     readonly property bool quietBackground: prefs.appearance.quiet_background && (prefs.compact || !active)
     readonly property bool micOn: prefs.mic === "on"
     readonly property bool handTesting: prefs.hand.testing
@@ -151,6 +159,7 @@ ApplicationWindow {
     font.pixelSize: 14
 
     function go(section) {
+        if (viewingScene) desk.scene.close()
         if (section === "Calibration" && page !== section && prefs.review) calibrationIndex = 0
         if (page === "Calibration" && section !== page && prefs.mirror) desk.action("mirror")
         page = section
@@ -176,6 +185,7 @@ ApplicationWindow {
         else cameraAction(true)
     }
     function cameraAction(explicitDownload = false) {
+        if (viewingScene) desk.scene.close()
         const action = cameraStep.action
         if (camera) desk.action("stop")
         else if (action === "tracking") settings(1, "attention")
@@ -216,9 +226,13 @@ ApplicationWindow {
     }
     onActiveChanged: if (!active) {
         dropAim()
+        if (viewingScene) desk.scene.pause()
         if (testing) desk.action("cancel")
     }
-    onPageChanged: dropAim()
+    onPageChanged: {
+        if (viewingScene) desk.scene.close()
+        dropAim()
+    }
     Shortcut {
         sequences: ["Return", "Enter"]
         enabled: (root.localEnter && (!!root.live.aim || root.live.confirm)) ||
@@ -234,7 +248,8 @@ ApplicationWindow {
         enabled: !consent.visible && !download.visible && !recovery.visible && !micModes.visible
                  && !settingsPage.choosingSound
         onActivated: {
-            if (root.handTesting || root.testing || root.calibrating || root.requesting || live.lens) desk.action("cancel")
+            if (root.viewingScene) desk.scene.close()
+            else if (root.handTesting || root.testing || root.calibrating || root.requesting || live.lens) desk.action("cancel")
             else if (workspace.demoPlaying) workspace.demoCancel()
             else if (root.audio.busy) desk.playback.stop()
             else if (root.practicingActions) desk.action("preview")
@@ -415,6 +430,7 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "control"
+                            enabled: !root.viewingScene
                             small: true; quiet: true; selected: root.prefs.control
                             glyph: root.prefs.canEnable ? "point" : "lock"; text: "Control"
                             help: root.prefs.canEnable ? "Use calibrated targets for desktop actions" : "Requires a checked calibration on X11"
@@ -434,14 +450,21 @@ ApplicationWindow {
                 }
             }
             Welcome { id: welcome; shell: root }
-            StackLayout {
+            Item {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumHeight: 0
-                currentIndex: root.pages.indexOf(root.page)
-                Workspace { id: workspace; shell: root }
-                Calibration { id: calibration; shell: root }
-                Commands { id: commands; shell: root }
-                SettingsPage { id: settingsPage; shell: root }
+                StackLayout {
+                    anchors.fill: parent
+                    // Keep a frozen hand pose and the mirror alive under the inspector.
+                    enabled: !root.viewingScene
+                    opacity: enabled ? 1 : 0
+                    currentIndex: root.pages.indexOf(root.page)
+                    Workspace { id: workspace; shell: root }
+                    Calibration { id: calibration; shell: root }
+                    Commands { id: commands; shell: root }
+                    SettingsPage { id: settingsPage; shell: root }
+                }
+                SceneView { anchors.fill: parent; shell: root; visible: root.viewingScene }
             }
         }
 
@@ -475,7 +498,7 @@ ApplicationWindow {
                     onChooseChanged: if (!choose) micModes.close()
                     ActionButton {
                         objectName: "micDock"
-                        enabled: root.prefs.mic !== "off" || (!root.requesting && !root.audio.blocked)
+                        enabled: !root.viewingScene && (root.prefs.mic !== "off" || (!root.requesting && !root.audio.blocked))
                         glyph: root.live.listening ? "voice" : "mic"; small: true; quiet: true
                         tint: root.micOn ? S.accent : S.sub
                         text: root.micLabel
@@ -642,14 +665,16 @@ ApplicationWindow {
         property string group: ""
         readonly property bool voice: group === "voice"
         readonly property bool hands: group === "hands"
+        readonly property bool depth: group === "depth"
         function ask(name) {
             group = name
             open()
         }
-        heading: hands ? "Set up hand gestures" : voice ? "Set up voice control" : "Set up gaze tracking"
+        heading: depth ? "Set up scene depth" : hands ? "Set up hand gestures" : voice ? "Set up voice control" : "Set up gaze tracking"
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-            text: download.hands ? "Download the hand model once to preview poses and record your own gestures. You can start the camera separately." :
+            text: download.depth ? "Depth Anything V2 Small estimates what’s near and far in a camera frame. It runs locally when you ask. Images stay in memory. Downloading leaves the camera as it is." :
+                download.hands ? "Download the hand model once to preview poses and record your own gestures. You can start the camera separately." :
                 download.voice ? "Download the English speech models once. Voice commands run on your computer. Turn on the mic separately when you’re ready."
                 : "Download the face model once. Eye tracking runs on your computer. Start the camera separately when you’re ready."
         }
@@ -664,7 +689,7 @@ ApplicationWindow {
             ActionButton { text: "Later"; quiet: true; onClicked: download.close() }
             ActionButton {
                 objectName: "allowDownload"
-                text: download.hands ? "Get 8.4 MB" : download.voice ? "Get 289 MB" : "Get 3.8 MB"
+                text: download.depth ? "Get 27.3 MB" : download.hands ? "Get 8.4 MB" : download.voice ? "Get 289 MB" : "Get 3.8 MB"
                 glyph: "download"; primary: true
                 enabled: !root.prefs.download
                 onClicked: { download.close(); desk.action("get-" + download.group) }

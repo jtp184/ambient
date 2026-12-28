@@ -69,11 +69,13 @@ def panel_geometry(displays, use_i3):
 class Images(QQuickImageProvider):
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
-        self.preview = self.hands = self.lens = self.original = None
-        self.version = self.hand_version = self.lens_version = 0
+        self.preview = self.hands = self.lens = self.original = self.scene = None
+        self.version = self.hand_version = self.lens_version = self.scene_version = 0
 
     def requestImage(self, ident, size, requested_size):
-        if ident.startswith("hands/"):
+        if ident.startswith("scene/"):
+            image = self.scene if ident == f"scene/{self.scene_version}" else None
+        elif ident.startswith("hands/"):
             image = self.hands
         else:
             image = self.lens if ident.startswith("lens/") else self.preview
@@ -93,6 +95,12 @@ class Images(QQuickImageProvider):
         else:
             self.preview = image
             self.version += 1
+
+    def render_scene(self, width, height, pixels):
+        self.scene = QImage(
+            pixels, width, height, width * 4, QImage.Format.Format_RGBA8888
+        ).copy()
+        self.scene_version += 1
 
     def capture(self, lens):
         display = QGuiApplication.screenAt(QPoint(lens.left, lens.top))

@@ -134,7 +134,8 @@ ColumnLayout {
                     ["gaze","Eye tracking", "MediaPipe Face Landmarker", "3.8 MB", "eye"],
                     ["voice","English voice control","Silero and Moonshine Base · optional", "289 MB", "voice"],
                     ["speech","Neural reading","Piper LibriTTS-R · optional", "23 MB", "speaker"],
-                    ["hands","Hand gestures","Built-in and custom poses", "8.4 MB", "stop"]
+                    ["hands","Hand gestures","Built-in and custom poses", "8.4 MB", "stop"],
+                    ["depth","Scene depth","Depth Anything V2 Small · optional", "27.3 MB", "depth"]
                 ]
                 OptionRow {
                     required property var modelData

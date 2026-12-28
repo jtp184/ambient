@@ -132,11 +132,35 @@ class HandControls(QObject):
             "camera", ("hand-preview", self.preview_serial if self.testing else 0)
         )
 
+    def scene_sample(self):
+        """Inspect the currently displayed pair, including a frozen pose."""
+        import numpy as np
+
+        image = self.desk.images.hands
+        if not self.testing or not image:
+            return None
+        w, h = image.width(), image.height()
+        # QImage rows may have padding after the last RGB triplet.
+        rows = np.frombuffer(image.constBits(), np.uint8).reshape(
+            h, image.bytesPerLine()
+        )
+        anchors = {}
+        aspect = self.desk.devices.camera[1] / self.desk.devices.camera[2]
+        for hand in self.hands:
+            if hand.side and hand.wire:
+                wrist, middle = hand.wire[0], hand.wire[9]
+                anchors[hand.side.capitalize() + " palm"] = (
+                    (wrist[0] + middle[0]) / (2 * aspect),
+                    (wrist[1] + middle[1]) / 2,
+                )
+        return (w, h, rows[:, : w * 3].tobytes()), anchors
+
     @Slot(bool)
     def practice(self, active):
         d = self.desk
         if self.testing == active or d.settings_error:
             return
+        d.scene.close()
         if active:
             if d.guide or d.proposal or d.practice or d.devices.testing or d.compact:
                 d.show(Result("Finish your other calibration first.", "error"))
@@ -308,7 +332,14 @@ class HandControls(QObject):
             self.changed.emit()
             return
 
-        if d.guide or d.practice or d.capturing or d.proposal or not d.devices.camera:
+        if (
+            d.scene.source
+            or d.guide
+            or d.practice
+            or d.capturing
+            or d.proposal
+            or not d.devices.camera
+        ):
             return
         command = session.hand_command(now, stamp, matched, side)
         busy = d.aim or session.armed or session.pending or session.router.speech

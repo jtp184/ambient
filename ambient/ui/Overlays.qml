@@ -197,7 +197,8 @@ Item {
         flags: root.passive
         transientParent: null
         readonly property string markerStatus: root.live.marker.status || ""
-        visible: root.shell.camera && !root.shell.handTesting && !root.overlay && !!markerStatus && root.prefs.options.show_marker
+        visible: root.shell.camera && !root.shell.handTesting && !root.shell.viewingScene && !root.overlay
+                 && !!markerStatus && root.prefs.options.show_marker
                  && (root.requesting || (!root.prefs.appearance.marker_on_demand && !root.shell.quietBackground))
         color: "transparent"
         width: 38; height: 38

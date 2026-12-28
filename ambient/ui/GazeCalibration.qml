@@ -198,17 +198,27 @@ PageScroll {
                     color: S.accent
                     text: root.downloading ? root.prefs.progress : root.prefs.mirror ? root.shell.live.alignment : root.prefs.resolution + "   ·   " + root.shell.live.fps + " fps"
                 }
-                ActionButton {
-                    visible: root.on || (!root.shell.busy && root.shell.cameraStep.action !== "camera")
-                    objectName: "align"; guided: root.shell.tourTarget === objectName
-                    text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" : root.shell.cameraStep.button
-                    glyph: root.on ? "eye" : root.shell.cameraStep.glyph
-                    enabled: root.shell.canTakeStep
-                    primary: !root.on && !root.downloading && !root.shell.busy
-                    small: root.on
-                    onClicked: {
-                        if (root.on) desk.action("mirror")
-                        else root.shell.cameraAction(true)
+                RowLayout {
+                    ActionButton {
+                        visible: root.on || (!root.shell.busy && root.shell.cameraStep.action !== "camera")
+                        objectName: "align"; guided: root.shell.tourTarget === objectName
+                        text: root.on ? root.prefs.mirror ? "Hide mirror" : "Show mirror" : root.shell.cameraStep.button
+                        glyph: root.on ? "eye" : root.shell.cameraStep.glyph
+                        enabled: root.shell.canTakeStep
+                        primary: !root.on && !root.downloading && !root.shell.busy
+                        small: root.on
+                        onClicked: {
+                            if (root.on) desk.action("mirror")
+                            else root.shell.cameraAction(true)
+                        }
+                    }
+                    ActionButton {
+                        objectName: "gazeDepth"
+                        visible: root.prefs.mirror && root.shell.live.frame > 0 && root.shell.canInspect
+                        small: true; glyph: "depth"
+                        text: root.prefs.download === "depth" ? "Cancel" : "Depth"
+                        help: "Inspect one frame with the current camera framing"
+                        onClicked: root.shell.inspectDepth("gaze")
                     }
                 }
             }

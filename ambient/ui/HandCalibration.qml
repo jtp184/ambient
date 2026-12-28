@@ -50,6 +50,14 @@ PageScroll {
                 text: root.shell.live.fps + " fps"
             }
             ActionButton {
+                objectName: "handDepth"
+                visible: root.tracking && root.sample.frame > 0 && !root.sample.recording
+                small: true; glyph: "depth"
+                text: root.prefs.download === "depth" ? "Cancel" : "Depth"
+                help: "Inspect the depth of this mirrored frame"
+                onClicked: root.shell.inspectDepth("hands")
+            }
+            ActionButton {
                 objectName: "previewHands"
                 guided: root.shell.tourTarget === objectName
                 text: root.running ? "End preview" : !root.ready ? "Get hand model" :

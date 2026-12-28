@@ -116,6 +116,7 @@ def test_unreadable_model_does_not_block_unrelated_groups(isolated, monkeypatch)
         "gaze": "missing",
         "hands": "missing",
         "speech": "missing",
+        "depth": "missing",
     }
     assert problems["voice"]["vad.onnx"] == "unreadable"
 

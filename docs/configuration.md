@@ -13,6 +13,30 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
+## 3D scene and camera depth
+
+Return to **Preview**, turn the microphone off and finish any practice or pending action. Choose **Workspace → 3D scene**. You can use the desk without a camera, saved map or model download.
+
+- **Desk model** uses the positions and proportions of the connected displays. Furniture, stands and wallpaper are illustrations. Hover or click a display to see its dimensions and any available calibration checks. Rings mark targets, dots mark estimates and amber marks misses. Click the display again or click the background to release the selection. **Depth** shows which parts of the diagram are closer to the viewer.
+- **Navigation** works in both 3D views. Drag or press the arrow keys to orbit. Use the wheel, **+** or **−** to zoom. **Home** or **Reset** restores the view. With the desk focused, **Space** steps through displays and clears the last selection.
+- **Follow head** is available on the desk when the camera is already on. Face the camera, select the button and lean a little to either side. The midpoint between your eyes controls the viewing angle, independently of gaze calibration. Drag, press an arrow, reset or switch windows to stop following. A long loss of tracking recenters the view.
+
+### Inspect a camera frame
+
+Get **Scene depth** in **Settings → Devices** or use `ambient models get depth`. Check a copied installation with `ambient models check depth`. The 27.3 MB model is optional. The download leaves the camera as it was. Start the camera separately. If you used **Get depth model** from a preview, choose the preview again after the download.
+
+| Open | Image used |
+| --- | --- |
+| **Workspace → 3D scene → Full frame** | One fresh mirrored image from the entire sensor, including areas outside a Center or Close gaze crop. |
+| **Calibration → Gaze → Show mirror → Depth** | A fresh mirrored image with your selected gaze framing. |
+| **Calibration → Hands → Preview hands → Depth** | The current full hand mirror, including a frozen pose after capture. Finish recording before opening Depth. |
+
+Try holding a hand in front of your face. **Depth** colors nearer areas amber and farther areas purple. **Live** requests up to two estimates a second. **Pause** lets the current estimate finish. Switching modes or leaving the window also pauses updates. **New frame** takes a new sample and clears focus. Captured poses stay frozen.
+
+Click an area on a still frame or choose **Eyes** or a palm when detected. The selected depth band stays bright. **Color** blurs other layers. **Splats** lets you look slightly around the foreground and select a layer in 3D. **All depths** clears focus. The scale changes with each image. Expect artifacts around hair, fingers, mirrors and unseen edges. See [how depth is estimated](research/scene-depth.md).
+
+**Esc** clears the scene and returns to your previous page or mirror. The camera stays in its previous state. **Stop camera** or **Stop all** releases it. Inspecting a scene cannot enable Control, send desktop actions, alter calibration or save an image. Keep the display in mind when sharing your screen.
+
 ## Combining inputs
 
 After saving a usable calibration, choose **Calibration → Actions → Start practice**. The app checks the same target and deadline as Control, with the desktop unchanged. Try a keyboard proposal, a spoken command and a direct whistle shortcut. Assign **Confirm** to a whistle or pose in Commands. Wait for the prompt, look back, then whistle or lower both hands and hold your confirmation pose. The default Cancel pose is a held open palm. **End practice** or leaving this tab returns to Preview, cancels pending requests and closes a mic started here.

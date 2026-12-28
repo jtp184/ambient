@@ -23,6 +23,9 @@ function needsReview(status) { return status === "mismatch" || status === "unrea
 function tune(value) { return value ? value.split("-").map(label).join(" · ") : "" }
 
 const icons = ({
+        "scene": "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
+        "depth": "M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5",
+        "minus": "M5 12h14",
         "hand": "M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v7c0 5-3 8-7 8-3 0-5-2-6-4l-2-4q-1-3 2-2l2 2",
         "speaker": "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
         "dock": "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 8h6M6 12h3M14 15h4",
@@ -30,6 +33,7 @@ const icons = ({
         "power": "M12 2v10M6.3 5.8a9 9 0 1 0 11.4 0",
         "muted": "M3 3l18 18M9 5.5a3 3 0 0 1 6 .5v5M9 9v2a3 3 0 0 0 4 3M5 10v1a7 7 0 0 0 11.5 5.4M19 10v1l-.3 2M12 18v3M9 21h6",
         "play": "M7 4l12 8-12 8V4z",
+        "pause": "M6 5h4v14H6zM14 5h4v14h-4z",
         "undo": "M9 4L3 10l6 6M4 10h10a6 6 0 0 1 0 12h-3",
         "Workspace": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
         "Calibration": "M9 3H5q-2 0-2 2v4M15 3h4q2 0 2 2v4M3 15v4q0 2 2 2h4M21 15v4q0 2-2 2h-4M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10M12 12h.01",

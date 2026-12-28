@@ -44,8 +44,15 @@ Rectangle {
         anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
         anchors.margins: root.compact ? 13 : 20
         spacing: 8
-        Glyph { name: "display"; width: 17; color: S.sub }
-        Copy { text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
+        Glyph { name: "display"; width: 17; color: S.sub; visible: !root.selection || root.width > 695 }
+        Copy { visible: !root.selection || root.width > 695; text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
+        ActionButton {
+            objectName: "workspaceScene"
+            visible: root.shell.canInspect
+            text: "3D scene"; glyph: "scene"; small: true
+            help: "Explore your display layout in 3D without capturing the desktop"
+            onClicked: desk.scene.open("desk")
+        }
         Item { Layout.fillWidth: true }
         ActionButton {
             objectName: "workspaceTour"
@@ -56,6 +63,7 @@ Rectangle {
         Copy {
             objectName: "mapSummary"
             visible: root.idle
+            Layout.minimumWidth: 0
             size: 13; color: root.selection ? S.accent : S.sub
             text: root.selection ? S.label(root.screens.find(s => s.name === root.inspecting)?.label || root.inspecting) + "   ·   " +
                 root.selection.grade + "   ·   " + root.selection.hits + "/" + root.selection.total +
@@ -68,6 +76,7 @@ Rectangle {
         }
         Copy {
             visible: root.shell.camera
+            Layout.minimumWidth: 0
             text: root.shell.prefs.changingHands ? "Updating hands…" : root.live.status
             size: 13; color: root.live.ready ? S.accent : S.sub
         }

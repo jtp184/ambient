@@ -29,6 +29,7 @@ from .preferences import (
     remember_map,
     store_map,
 )
+from .scene_controls import SceneControls
 from .session import Lens, Result, Session
 from .tracking import Guide, Tracker
 from .whistle_controls import WhistleControls
@@ -69,6 +70,7 @@ class Bridge(QObject):
         self.devices = Devices()
         self._whistles = WhistleControls(self)
         self._hands = HandControls(self)
+        self._scene = SceneControls(self)
         self.window = self.keys = None
         self.compact = False
         self.welcome = not (data_path() / "tour-complete").exists()
@@ -112,6 +114,10 @@ class Bridge(QObject):
         app.primaryScreenChanged.connect(self.refreshDestinations)
         for display in app.screens():
             display.geometryChanged.connect(self.layout_changed)
+
+    @Property(QObject, constant=True)
+    def scene(self):
+        return self._scene
 
     @Property(QObject, constant=True)
     def hands(self):
@@ -199,6 +205,7 @@ class Bridge(QObject):
             self.tracker
             and self.model
             and self.devices.camera
+            and not self.scene.source
             and not (self.guide or self.proposal or self.practice or self.hands.testing)
             and self.prefs.matches(self.screens)
             and self.session.router.ui.target == "os"
@@ -676,6 +683,7 @@ class Bridge(QObject):
 
     def stop(self):
         self.aim = ""
+        self.scene.close()
         self.overlay_focus.release()
         self.devices.stop("camera")
         self.playback.close()
@@ -718,6 +726,8 @@ class Bridge(QObject):
             )
 
     def set_mirror(self, enabled):
+        if not enabled and self.scene.source == "gaze":
+            self.scene.close()
         self.mirror = bool(enabled and self.devices.camera)
         self.images.preview = None
         self.eyes_until = 0
@@ -1001,6 +1011,8 @@ class Bridge(QObject):
             return
         self.frame_times.append(ms)
         self.reason = reason or "Both eyes in view"
+        if self.scene.following:
+            self.scene.follow(ms, features)
         if self.mirror and picture:
             self.images.mirror(*picture)
             if features:
@@ -1027,7 +1039,10 @@ class Bridge(QObject):
             self.guideChanged.emit()
         elif self.tracker and ms >= self.ignore_until and not self.capturing:
             point = self.tracker.push(ms, features, reason)
-            self.session.observe(ms, self.lens.project(point) if self.lens else point)
+            if not self.scene.source:
+                self.session.observe(
+                    ms, self.lens.project(point) if self.lens else point
+                )
 
     @Slot()
     def clearVoiceTest(self):
@@ -1103,6 +1118,9 @@ class Bridge(QObject):
         self.stateChanged.emit()
 
     def handle(self, kind, data):
+        if kind == "scene":
+            self.scene.accept(*data)
+            return
         if self.devices.mic_mode == "voice-test" and kind in (
             "microphone",
             "armed",
@@ -1309,6 +1327,14 @@ class Bridge(QObject):
                 self.stateChanged.emit()
                 self.refresh_live()
             return
+        if self.scene.source:
+            if action in ("cancel", "preview"):
+                self.scene.close()
+                return
+            if action in ("hide", "toggle", "stop", "camera", "reload"):
+                self.scene.close()
+            elif action not in ("show", "dismiss", "get-depth", "cancel-download"):
+                return
         if self.settings_error and action not in (
             "show",
             "stop",
@@ -1324,6 +1350,7 @@ class Bridge(QObject):
             "dismiss",
             "get-hands",
             "get-gaze",
+            "get-depth",
             "cancel-download",
             "inputs",
         ):
@@ -1528,7 +1555,13 @@ class Bridge(QObject):
             if result.kind != "confirm":
                 self.close_lens()
             self.show(result)
-        elif action in ("get-gaze", "get-voice", "get-hands", "get-speech"):
+        elif action in (
+            "get-gaze",
+            "get-voice",
+            "get-hands",
+            "get-speech",
+            "get-depth",
+        ):
             self.devices.fetch(action[4:])
         elif action == "cancel-download":
             self.devices.stop("models")
@@ -1715,6 +1748,8 @@ class Bridge(QObject):
             if isinstance(value, float) and value.is_integer():
                 value = int(value)
             was_on = "camera" in self.devices.active
+            if key == "desktop.framing":
+                self.scene.close()
             self.prefs.edit({key: value})
             if (
                 key.startswith(("appearance.", "feedback.", "cues."))

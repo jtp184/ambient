@@ -28,6 +28,7 @@ SPEECH = PIPER | ASR | {"vad.onnx"}
 GROUPS = {
     "integrated": FACE | SPEECH,
     "vision": FACE | {"gesture.task", "thumb.jpg"},
+    "depth": models.GROUPS["depth"] | {"face.jpg", "thumb.jpg", "pets.jpg"},
     "objects": {k for k in FILES if k.endswith(".tflite")} | {"pets.jpg"},
     "gaze": FACE | {k for k in FILES if k.endswith("_gaze.onnx")},
     "feedback": PIPER | ASR,

@@ -13,6 +13,9 @@ Microphone → arm → VAD → English speech ──┤                    ↓
            ↳ glides, bends or melodies ────┤                    ↓
 Keyboard or local shortcut socket ────────┘             X11 / i3 / playerctl / saved effects
 
+Display rectangles → procedural desk ──┐
+Explicit mirror sample → relative depth ├→ scene worker → Preview only
+
 Voice test → transcript, command and reply preview
 Whistle calibration → range → pauses → pattern checks → review
 Command response → speech worker → WAV to local player
@@ -30,6 +33,14 @@ Cue event → built-in tone or selected PCM WAV → local player
 - Hand tracking uses MediaPipe video mode on the full frame at the configured tracking rate. During [hand preview](../ambient/ui/HandCalibration.qml) the worker suspends gaze and sends the mirrored thumbnail and landmarks together. A preview identifier prevents late frames from entering the next preview or triggering commands. The [rig](../ambient/ui/HandView.qml) maps to the painted image bounds. Smoothing dampens small movements on each hand independently and lets large movements through immediately.
 - [Gesture handling](../ambient/desktop/hands.py) uses the detector’s original shapes and labels. At least seven stable frames spanning 600 ms yield a median [template](../ambient/gestures.py) of 55 normalized distances per hand. Two-hand templates always store left then right. Each half must match, regardless of the detector’s ordering. Ambiguous sides block pair matching. Single-hand gestures can apply to either hand or a particular side. Near ties abstain. Open palm and closed fist are presets. Recorded templates take priority. Each pose has a hand scope, action and enabled state. Hold and release require both the sample count and elapsed time. Switching hands restarts a hold. After a pair, both hands must leave view before a single hand can trigger another action.
 - [Playback](../ambient/desktop/playback.py) streams local PCM through a player process. [Cues](../ambient/feedback.py) can use short local PCM WAVs or built-in tones, with independent event switches and a shared cue volume. A cue preview bypasses mute settings. Spoken replies take priority when available. [Synthesis](../ambient/desktop/synthesis.py) takes one phrase at a time over a pipe and sends text to eSpeak NG on stdin. A command mic discards input during playback and a 240 ms tail. Recognition resumes with fresh history. Playback never starts a mic.
+
+## Inspecting a scene
+
+[SceneControls](../ambient/desktop/scene_controls.py) starts one short-lived renderer for an explicit [scene view](../ambient/ui/SceneView.qml). A desk receives logical screen rectangles. It needs no camera, model or window pixels. [Projected corners](../ambient/ui/SceneDisplays.qml) let Qt place the gaze ring and calibration checks without rebuilding the point cloud. Optional head parallax uses a filtered midpoint from existing face observations.
+
+For camera depth the renderer verifies the optional model in a separate process. The camera worker accepts a one-shot request with a serial and field of view. Late, canceled and stale frames are discarded. Hands can reuse the already paired frame and landmarks, even after pose capture. Live depth requests at most two samples per second and skips ticks while busy. The worker keeps one [reconstruction](research/scene-depth.md) and coalesces view changes. Qt receives a rendered image and the metadata needed for focus and display overlays.
+
+The scene requires Preview with the mic off. Entering and leaving clears gaze and gesture history. While inspecting, gaze may move the projected reticle but cannot enter command history. Closing, changing page or profile, hiding the panel and stopping capture clear the image and reap the worker. Leaving the window pauses Live and Follow head. Scene state is transient and stays outside the control socket, settings and calibration maps.
 
 ## Estimating gaze
 

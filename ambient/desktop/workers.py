@@ -196,7 +196,7 @@ def mirror_frame(rgb, features):
 
 
 def hand_frame(rgb):
-    """Mirror the whole sensor, including hands outside the gaze crop."""
+    """Bound a clean mirrored frame for hands or a requested depth estimate."""
     import cv2
 
     scale = 768 / max(rgb.shape[:2])
@@ -204,6 +204,22 @@ def hand_frame(rgb):
         rgb = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
     height, width = rgb.shape[:2]
     return width, height, cv2.flip(rgb, 1).tobytes()
+
+
+def scene_sample(frame, view, rgb, features, wide):
+    """Use unmarked pixels and the eye position from the very same frame."""
+    import cv2
+
+    if wide and frame is not view:
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    anchors = {}
+    if features:
+        h, w = rgb.shape[:2]
+        ch, cw = view.shape[:2]
+        x = ((w - cw) // 2 + features[4] * cw) / w
+        y = ((h - ch) // 2 + features[5] * ch) / h
+        anchors["Eyes"] = (1 - x, y)
+    return hand_frame(rgb), anchors
 
 
 def stream_camera(
@@ -222,6 +238,7 @@ def stream_camera(
 
     preview = False
     hand_preview = 0
+    scene = None
     next_frame = next_image = 0
     shape = None
     announce = True
@@ -233,14 +250,19 @@ def stream_camera(
             if isinstance(cmd, tuple) and cmd[0] == "framing":
                 framing = cmd[1]
                 announce = True
+                scene = None
             elif isinstance(cmd, tuple) and cmd[0] == "hands" and configure_hands:
                 recognizer = configure_hands(*cmd[1:])
             elif isinstance(cmd, tuple) and cmd[0] == "hand-preview":
                 hand_preview = cmd[1]
                 preview = False
+                scene = None
+            elif isinstance(cmd, tuple) and cmd[0] == "scene":
+                scene = cmd[1:]
             else:
                 preview = cmd == "preview"
                 hand_preview = 0
+                scene = None
         if not cap.grab():
             raise ValueError(
                 "Camera stopped sending frames. Reconnect it and start again."
@@ -274,6 +296,12 @@ def stream_camera(
                 next_image = ms + 100
                 picture = mirror_frame(rgb, features)
             pipe.send(("frame", ms, features, reason, picture))
+            if scene:
+                serial, wide = scene
+                scene = None
+                sample = scene_sample(frame, view, rgb, features, wide)
+                pipe.send(("scene", serial, ms, sample))
+                del sample
         if recognizer:
             import mediapipe as mp
 

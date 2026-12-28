@@ -1,19 +1,18 @@
-# Ambient 0.3.0a5 · Alpha test guide
+# Ambient 0.4.0a1 · Alpha test guide
 
 This build is for hands-on testing on Linux with X11 and i3. Start with a disposable editor and keep **Stop all** within reach. Leave typing and closing locked. Check the [screenshots](screenshots/README.md) if a control is hard to find.
 
-## Changes since alpha 4
+## Changes since 0.3.0a5
 
-- Try the [camera-free demo](screenshots/tour-demo.png) before opening a device. The tour highlights controls as you align your eyes, review grades and rehearse a command. If you’ve already finished a tour, choose **Setup tour** in Workspace with both inputs off.
-- **Calibration → Hands** shows the [live hand joints](screenshots/hands.png) over a mirrored camera frame. It shows the full view even with **Close** selected for gaze. Capture freezes the pose so you can check the match before saving.
-- Hands now tracks video at the configured rate, 20 fps by default. The mirror smooths small movements and shows the actual rate. Faster frames keep the same deliberate hold and release requirements.
-- The frameless panel adapts to its display and can be moved and resized. Device setup is in **Settings → Devices**.
+- **Workspace → 3D scene** draws your connected display arrangement without starting the camera or downloading a model. Select a display to inspect its checks. With the camera running, try **Follow head**.
+- **Full frame** and the **Depth** controls in Gaze and Hands share an optional local depth estimator. Focus on a subject, compare **Color** with **Depth**, then rotate the reconstructed scene in **Splats**.
+- **Live** updates the depth map up to twice per second. Pause to inspect a frame. This first 0.4 alpha estimates relative depth only. See the [research notes and CPU measurements](research/scene-depth.md).
 
 Existing profiles and gaze maps still load. Older maps can show an aggregate score. Start the camera once to identify an older map if necessary. Save fresh checks to see individual targets. Review any saved custom actions before using Control.
 
 ## Install, update and remove
 
-Download the [alpha release](https://github.com/jtp184/ambient/releases/tag/v0.3.0a5). If you have both packages and `SHA256SUMS`, run `sha256sum --check SHA256SUMS` in their directory. From a checkout or unpacked source archive, run `bash install.sh` with uv available. It installs a per-user Python 3.12 tool, menu entry and verified 3.8 MB face model. Use `--no-models` or `--no-launcher` to skip either step. For a wheel, install it in a Python 3.12 environment with `python -m pip install ./ambient_local-0.3.0a5-py3-none-any.whl` and open `ambient`. The wheel leaves downloads and menu setup to you.
+Use the 0.4.0a1 checkout or matching release files. If you have both packages and `SHA256SUMS`, run `sha256sum --check SHA256SUMS` in their directory. From a checkout or unpacked source archive, run `bash install.sh` with uv available. It installs a per-user Python 3.12 tool, menu entry and verified 3.8 MB face model. Use `--no-models` or `--no-launcher` to skip either step. For a wheel, install it in a Python 3.12 environment with `python -m pip install ./ambient_local-0.4.0a1-py3-none-any.whl` and open `ambient`. The wheel leaves downloads and menu setup to you.
 
 - Use the printed executable path if `ambient` is outside your PATH. Check `ambient --version` and `ambient doctor`. The readable report leaves sensors off. Scripts can use `ambient doctor --json`. A readable camera node still needs a live mirror check.
 - For Qt launch errors, check the named XCB library, OpenGL and your X11 session. Window commands need i3 and i3-msg. Audio input needs PortAudio. Wayland desktop control is unsupported.
@@ -21,6 +20,23 @@ Download the [alpha release](https://github.com/jtp184/ambient/releases/tag/v0.3
 - Quit Ambient before resetting it. Run `./install.sh --clear-config` to remove the active configuration and replay the tour at next launch. Saved calibration maps remain. Use `--clear-cache` to remove Ambient’s XDG cache, including cached models. Add `--no-models` to skip downloading the face model again.
 - Quit before updating. Run the installer again from the new source. If a configuration edit fails validation, correct the file with help from `ambient config check` and choose **Reload from disk**.
 - For a tool install, run `ambient launcher remove` if you installed a launcher, then `uv tool uninstall ambient-local`. For a virtual environment use `python -m pip uninstall ambient-local` there. Preferences, maps and downloaded models remain separate.
+
+## Try the scene previews
+
+Use **Preview** with the mic off. The [scene controls](configuration.md#3d-scene-and-camera-depth) also work before you save a gaze map.
+
+| Try | Expected result |
+| --- | --- |
+| Open **Workspace → 3D scene** with inputs off. Drag, use arrows, zoom, resize, switch to **Depth**, then press Home. | The desk reflects your outputs and their relative positions. Moving a view keeps the selected display aligned. Home restores the angles and zoom. Both inputs stay off. |
+| Hover and click a display. Move away. Press Space with the view focused. | Clicking pins the details. Saved checks show rings and estimated points when available. Space cycles through outputs. |
+| Choose **Get depth model** and dismiss the prompt. Try again and approve. | Dismissal leaves the files untouched. The 27.3 MB download starts only on approval. The desk works offline while the model is missing. Verify with `ambient models check depth`. |
+| Start the camera separately. Open the desk and switch on **Follow head**. Move, blink, leave the frame, then return. | The view follows gently, ignores short blinks and recenters after tracking loss. The gaze ring, if calibrated, stays on its projected display. Dragging ends follow mode. |
+| Try **Full frame**. Click a near and a far layer. Switch between **Depth**, **Color** and **Splats**, then choose **New frame**. | The first two views use the same mirrored image. The selected layer stays bright in all three. Dragging rotates the splats. A new frame clears the selection. |
+| Set **Close** in Gaze. In the mirror, choose **Depth → Live**, then **Pause**. Switch windows while Live is on. | The image stays cropped. Try **Eyes** once paused. Live stops when the panel loses focus. One pending update can finish. Compare the tracking rate with and without Live. |
+| Open **Hands → Preview hands → Depth**. Try either palm. Capture a pose, inspect it, press Esc and retake. | The full hand image appears even with Close selected. A frozen pose has no Live or New frame button. It remains frozen when you return. |
+| Switch pages while loading, try a desktop shortcut in the scene and stop capture during estimation. | No action is sent. Leaving the scene clears it. Stop releases the camera. A late picture cannot reopen the preview. |
+
+For a depth issue, include the input view, framing, mode, lighting, camera rate and whether the problem occurs on a still or live frame. Describe the result without sharing a private camera image.
 
 ## Try the attention steps
 

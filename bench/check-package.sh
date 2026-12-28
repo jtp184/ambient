@@ -31,6 +31,8 @@ with tarfile.open(next(directory.glob("*.tar.gz"))) as src, zipfile.ZipFile(next
             "ambient/effects.py", "ambient/desktop/destinations.py",
             "ambient/feedback.py", "ambient/desktop/playback.py", "ambient/ui/SoundSettings.qml",
             "ambient/ui/CalibrationPlot.qml", "ambient/ui/GazeRing.qml", "ambient/ui/DisplayMap.qml",
+            "ambient/ui/SceneView.qml", "ambient/ui/SceneDisplays.qml", "ambient/desktop/scene_controls.py",
+            "ambient/desktop/splats.py", "ambient/desktop/desk_scene.py", "ambient/desktop/depth.py",
             "ambient/ui/Whistles.qml", "ambient/ui/MelodyEditor.qml",
             "ambient/ui/WhistleMatch.qml", "ambient/ui/WhistlePlot.qml",
             "ambient/ui/CalibrationReticle.qml", "ambient/ui/ReticleKey.qml",
@@ -69,6 +71,7 @@ data = json.loads(Path("checks.json").read_text())
 assert data["version"] == version("ambient-local")
 assert data["session"] == "headless" and data["settings"] == "defaults"
 assert set(data["models"].values()) == {"missing"}
+assert data["models"]["depth"] == "missing"
 assert not Path(data["config"]).exists() and not Path("models").exists()
 PY
 ambient config init

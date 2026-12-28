@@ -2,6 +2,10 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
+## Alpha 0.4.0a1 · 2026-12-27
+
+The [3D desk](configuration.md#3d-scene-and-camera-depth) shows display placement, projected calibration checks and optional head parallax. Camera, gaze and hand previews can estimate relative depth locally and render a layered view with Gaussian splats. Check responsiveness and tracking rate with Live on a lower-power laptop. Compare edge quality on moving hands, glasses and backlit subjects. The [research notes](research/scene-depth.md) describe the CPU baseline and the limits of single-view geometry.
+
 ## Alpha 0.3.0a5 · 2026-12-27
 
 The tour starts with a camera-free pointer demo, then guides users through eye alignment, calibration grades and a practice command. Hands tracks consecutive video frames and draws the joints over a live camera mirror. Follow the [alpha test guide](alpha-testing.md) to check the prompts with and without a saved map. Compare hand stillness, movement, responsiveness and release behavior at several tracking rates.
@@ -25,6 +29,6 @@ The checkout suite and isolated X11/i3 exercises use simulated devices and gaze.
 1. **Verify pointing on real desks.** Compare direct and lens-assisted placement at practical target sizes on the three-display desk and a laptop. Include misses and withheld targets. Repeat after returning to the seat. Investigate separate per-display fits or drift compensation only where repeated checks show a pattern.
 2. **Check the complete interaction.** Validate gaze at voice onset, first words, time to feedback, background conversation, gesture interruptions and window changes. Keep arming explicit until held-out room results support a change. Track wrong actions separately from safe abstentions.
 3. **Tune steady-state cost.** Measure delivered camera rate, end-to-end lag, CPU and memory across a normal work session. Compare optional voice and hands separately. Preserve responsiveness and immediate stop on lower-power hardware.
-4. **Expand from demonstrated needs.** Consider additional window systems, language models and agent adapters after the primary desktop path has evidence for them. Earlier wake-word, agent approval, QR and scene experiments remain in [the lab](../bench/README.md).
+4. **Expand from demonstrated needs.** Consider additional window systems, language models and agent adapters after the primary desktop path has evidence for them. Earlier wake-word, agent approval and QR experiments remain in [the lab](../bench/README.md).
 
 The app does not need recordings for normal use. For optional, consented measurement work see the [lab protocol](../bench/recordings.md) and [original feasibility roadmap](research/original-roadmap.md).

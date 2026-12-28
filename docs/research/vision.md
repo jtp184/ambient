@@ -38,8 +38,7 @@ The approaches below build on each other:
 
 ## 3D environment reconstruction
 
-- **Monocular depth:** Depth Anything V2 Small (Apache-2.0; the larger variants are non-commercial) and V3 Small have ONNX exports. One reported int8 V3 Small timing is ~100 ms per frame on unspecified hardware.
-- Ambient doesn't need a live 3D map. It needs a **one-time scene model**: where the monitors, bench, and camera sit relative to each other. So the plan is to run depth plus a guided calibration (look at each monitor corner, look at the bench) once during setup and store the result as a small scene file. Continuous reconstruction is out of scope.
+The original proposal was a one-time scene calibration. The [0.4 alpha research and measurements](scene-depth.md) led to two independent previews. Workspace uses monitor coordinates from the desktop. A separate, optional Depth Anything V2 Small model supplies relative depth for the camera mirrors. A single user-facing view cannot locate the monitors behind the camera. There is no scene file or change to gaze calibration.
 
 ## Code scanning (QR / barcodes / part codes)
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from .config import STARTER, Config, locate, save, write_settings
 from .desktop.controls import ACTIONS, request
 from .diagnostics import doctor, report, version
+from .models import GROUPS
 
 
 def main():
@@ -32,7 +33,7 @@ def main():
     )
     models.add_argument(
         "group",
-        choices=("gaze", "voice", "hands", "speech", "all"),
+        choices=tuple(GROUPS),
         default="gaze",
         nargs="?",
     )

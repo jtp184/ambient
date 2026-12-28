@@ -39,7 +39,7 @@ Section {
         }
     }
     readonly property bool last: step === stops.length - 1
-    visible: active && !shell.calibrating && !shell.testing && !shell.handTesting && !shell.requesting
+    visible: active && !shell.viewingScene && !shell.calibrating && !shell.testing && !shell.handTesting && !shell.requesting
     readonly property bool compact: shell.height < 650
     inset: compact ? 10 : 14; gap: compact ? 4 : 8
     color: here ? "#172923" : S.surface; edge: here ? "#396353" : S.line
