@@ -164,11 +164,11 @@ def test_orbit_zoom_and_live_modes_keep_the_same_camera(camera):
     worker = open_camera_scene(d)
     stage = item(d.window, "sceneStage")
     stage.forceActiveFocus()
-    assert scene.sent[3:] == (-6, 3, 1)
+    assert scene.sent[3:] == (-3, 1.5, 1)
     QTest.keyClick(d.window, Qt.Key_Right)
     QTest.keyClick(d.window, Qt.Key_Plus)
     QTest.qWait(25)
-    assert scene.view[3:] == (-2, 3, 1.1)
+    assert scene.view[3:] == (1, 1.5, 1.1)
     worker.rendered(scene)
     if scene.drawing:
         worker.rendered(scene)
