@@ -1,18 +1,18 @@
-# Ambient 0.4.0a1 · Alpha test guide
+# Ambient 0.4.0a2 · Alpha test guide
 
 This build is for hands-on testing on Linux with X11 and i3. Start with a disposable editor and keep **Stop all** within reach. Leave typing and closing locked. Check the [screenshots](screenshots/README.md) if a control is hard to find.
 
-## Changes since 0.3.0a5
+## Changes since 0.4.0a1
 
-- **Workspace → 3D scene** draws your connected display arrangement without starting the camera or downloading a model. Select a display to inspect its checks. With the camera running, try **Follow head**.
-- **Full frame** and the **Depth** controls in Gaze and Hands share an optional local depth estimator. Focus on a subject, compare **Color** with **Depth**, then rotate the reconstructed scene in **Splats**.
-- **Live** updates the depth map up to twice per second. Pause to inspect a frame. This first 0.4 alpha estimates relative depth only. See the [research notes and CPU measurements](research/scene-depth.md).
+- **3D scene** now toggles between the display map and a live reconstruction of the full camera view. Press the same button to show and hide it.
+- The Gaze and Hands mirrors open that same scene with depth-aligned eye and hand markers. Pause, orbit, zoom and select a depth without losing the frame. See the [CPU measurements and limits](research/scene-depth.md).
+- The gaze ring damps small movements and briefly predicts a consistent sweep. The target, hold and confirmation checks continue to use camera measurements.
 
 Existing profiles and gaze maps still load. Older maps can show an aggregate score. Start the camera once to identify an older map if necessary. Save fresh checks to see individual targets. Review any saved custom actions before using Control.
 
 ## Install, update and remove
 
-Use the 0.4.0a1 checkout or matching release files. If you have both packages and `SHA256SUMS`, run `sha256sum --check SHA256SUMS` in their directory. From a checkout or unpacked source archive, run `bash install.sh` with uv available. It installs a per-user Python 3.12 tool, menu entry and verified 3.8 MB face model. Use `--no-models` or `--no-launcher` to skip either step. For a wheel, install it in a Python 3.12 environment with `python -m pip install ./ambient_local-0.4.0a1-py3-none-any.whl` and open `ambient`. The wheel leaves downloads and menu setup to you.
+Use the 0.4.0a2 checkout or matching release files. If you have both packages and `SHA256SUMS`, run `sha256sum --check SHA256SUMS` in their directory. From a checkout or unpacked source archive, run `bash install.sh` with uv available. It installs a per-user Python 3.12 tool, menu entry and verified 3.8 MB face model. Use `--no-models` or `--no-launcher` to skip either step. For a wheel, install it in a Python 3.12 environment with `python -m pip install ./ambient_local-0.4.0a2-py3-none-any.whl` and open `ambient`. The wheel leaves downloads and menu setup to you.
 
 - Use the printed executable path if `ambient` is outside your PATH. Check `ambient --version` and `ambient doctor`. The readable report leaves sensors off. Scripts can use `ambient doctor --json`. A readable camera node still needs a live mirror check.
 - For Qt launch errors, check the named XCB library, OpenGL and your X11 session. Window commands need i3 and i3-msg. Audio input needs PortAudio. Wayland desktop control is unsupported.
@@ -27,14 +27,14 @@ Use **Preview** with the mic off. The [scene controls](configuration.md#3d-scene
 
 | Try | Expected result |
 | --- | --- |
-| Open **Workspace → 3D scene** with inputs off. Drag, use arrows, zoom, resize, switch to **Depth**, then press Home. | The desk reflects your outputs and their relative positions. Moving a view keeps the selected display aligned. Home restores the angles and zoom. Both inputs stay off. |
-| Hover and click a display. Move away. Press Space with the view focused. | Clicking pins the details. Saved checks show rings and estimated points when available. Space cycles through outputs. |
-| Choose **Get depth model** and dismiss the prompt. Try again and approve. | Dismissal leaves the files untouched. The 27.3 MB download starts only on approval. The desk works offline while the model is missing. Verify with `ambient models check depth`. |
-| Start the camera separately. Open the desk and switch on **Follow head**. Move, blink, leave the frame, then return. | The view follows gently, ignores short blinks and recenters after tracking loss. The gaze ring, if calibrated, stays on its projected display. Dragging ends follow mode. |
-| Try **Full frame**. Click a near and a far layer. Switch between **Depth**, **Color** and **Splats**, then choose **New frame**. | The first two views use the same mirrored image. The selected layer stays bright in all three. Dragging rotates the splats. A new frame clears the selection. |
-| Set **Close** in Gaze. In the mirror, choose **Depth → Live**, then **Pause**. Switch windows while Live is on. | The image stays cropped. Try **Eyes** once paused. Live stops when the panel loses focus. One pending update can finish. Compare the tracking rate with and without Live. |
-| Open **Hands → Preview hands → Depth**. Try either palm. Capture a pose, inspect it, press Esc and retake. | The full hand image appears even with Close selected. A frozen pose has no Live or New frame button. It remains frozen when you return. |
-| Switch pages while loading, try a desktop shortcut in the scene and stop capture during estimation. | No action is sent. Leaving the scene clears it. Stop releases the camera. A late picture cannot reopen the preview. |
+| Choose **Workspace → 3D scene** with inputs off. Click it again without moving the pointer. Repeat during startup and after resizing. | The same button opens the scene and restores the display map. The setup screen leaves both sensors off. |
+| Choose **Get depth model** and dismiss the prompt. Try again and approve. | The 27.3 MB download needs approval. Verify with `ambient models check depth`. Downloading leaves the camera off. |
+| From the scene, choose **Start camera** before calibrating. Hold a hand in front of a textured background. | Workspace stays open. The full mirrored camera image appears as live splats. Moving the hand changes the scene. |
+| Drag, use arrows, zoom and press **Home**. Click a nearby object. Compare **Color**, **Depth** and **Splats**. | Orbit works during live updates. Home faces the camera. Clicking holds the current frame and highlights the selected depth in all views. Gaps behind surfaces are expected. |
+| Try **New frame**, **Live**, **Pause** and **Space**. Switch windows during Live. | A fresh exposure clears focus. Pause and window changes freeze the visible frame. Space toggles Live when the image has focus. |
+| Choose **Close** in Gaze. Open **3D scene** from the mirror. Select **Eyes** and orbit. | The scene includes areas outside the crop. Markers follow visible eyes. Resume Live and leave the frame to check that they disappear. **Esc** returns to the cropped mirror. |
+| Open **Hands → Preview hands → 3D scene**. Try either palm, zoom to a fingertip and toggle **Markers**. Capture a pose and inspect it. | The joints follow the visible hand. A captured pose has no Live or New frame button and stays frozen on return. |
+| Switch pages while loading, try a desktop action in the scene and stop capture during estimation. | No action is sent. Leaving the scene clears it. Stop releases the camera. A late picture cannot reopen the preview. |
 
 For a depth issue, include the input view, framing, mode, lighting, camera rate and whether the problem occurs on a still or live frame. Describe the result without sharing a private camera image.
 
@@ -55,6 +55,7 @@ Try one row at a time. For the first pass use Base. Run the voice and whistle ch
 | Choose **Calibration → Whistles → Start calibration**. Change the pitch within and between the two groups of three notes. Try a noisy gap, then a quiet one. | During Pauses, distinct releases count even when pitch changes. The volume strip darkens in quiet gaps. Match the highlighted shapes, review and save. Only Save changes the settings. |
 | Choose **Start camera** in the top bar. Run a [gaze calibration](live-validation.md) twice, including once with a saved map. Try P, Backspace, Space and a blink midway through a hold. | The mint ring finishes at the old target before the new target appears, including the last check on each screen. A blink interrupts a hold. If a head turn stays amber, press Enter to use the pose. Save or keep the previous map. |
 | Stop capture. Hover over each display in Workspace, then restart the camera and try **Calibration → Gaze → Practice pointing**. | The saved checks appear only while idle. Aim for the marked square. The marker shows amber brackets, a closing mint ring, then a full ring. Tracking loss briefly shows a red cross. No command can use that lost point. |
+| In Preview, hold still, sweep between nearby targets, stop, reverse direction and blink. Compare smoothing at 0 and 140 ms. | With smoothing on, the ring glides between frames and settles at the target. A blink clears prediction. The ring cannot complete a hold on its own. |
 | Check Workspace in Preview, then choose **Calibration → Actions → Start practice**. Choose Point, look and press Enter. Look back and press Enter again. Repeat with Esc, a long wait or a different target. | Workspace shows tracking without rehearsal buttons. The first request confirms in Preview. The others cancel or expire. The desktop stays unchanged. Use Lens then G on Window displays. Leaving the tab ends practice. |
 | In Actions practice, try **One command** with “point here”. Then use the mic button in the bottom bar for continuous voice and arm with Ctrl+Alt+Space. | After **Speak now**, gaze at speech onset selects the target. The first mic session ends before confirmation. The second stays open until you stop it or leave practice. |
 | In **Settings → Sound → Cues**, leave cues off, preview sounds and choose a short PCM WAV. Enable cues and mute one event. Try **Speech → Spoken replies**, then switch profiles. | Previews work while muted. The event switches and volume persist. Spoken replies take priority. Playback pauses recognition. Use Reset to restore the profile’s sounds. |

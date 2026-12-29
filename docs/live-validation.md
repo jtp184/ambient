@@ -40,9 +40,21 @@ For a repeatable edge check, hold your gaze at the center, then near each outer 
 
 ### Repeatable filter checks
 
+The [reticle tests](../tests/test_reticle.py) replay independent camera and display clocks. A synthetic 20 Hz camera supplies coordinates with 12 px of noise per axis. The display runs at 60 Hz. The two columns below use the same observations and the same command tracker. The first repeats the latest tracker coordinates until the next camera frame arrives. The second samples the animated ring. Run `python -m pytest -q tests/test_reticle.py` to check the motion limits.
+
+| Synthetic check in 0.4.0a2 | Tracker coordinates | Visible ring |
+| --- | ---: | ---: |
+| Stationary hold, 95th percentile of movement per display tick | 2.24 px | 1.41 px |
+| Circular sweep, largest movement per display tick | 139.82 px | 28.79 px |
+| Circular sweep, 95th percentile distance from the moving test point | 113.62 px | 45.64 px |
+
+The hold uses seed 452. The sweep uses seed 1 on a circle of radius 430 px, one turn in three seconds. Both omit the initial half-second. These checks describe visual motion with synthetic inputs. They cannot establish real webcam accuracy. The ring’s short prediction never contributes to a command or dwell timer. Try **Settings → Tracking → Smoothing** at 0 ms and 140 ms to compare the response on your camera.
+
+#### Earlier tracker comparison
+
 The [tracker tests](../tests/test_mapping.py) feed positions directly into the filter. They bypass the camera and gaze model. In a comparison with 0.3.0a1, each build used its default settings, a 3440 × 1440 screen, and a portrait display on the left. Both received the same 100 samples at 20 Hz per scenario.
 
-| Synthetic input | Alpha 1 | Alpha 2 |
+| Synthetic input | 0.3.0a1 | 0.3.0a2 |
 | --- | ---: | ---: |
 | Fixed target with noise, 95th percentile of movement between frames | 16.92 px | 3.81 px |
 | Same fixation, frames ready for a command | 96 | 95 |

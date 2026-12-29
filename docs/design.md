@@ -13,8 +13,8 @@ Microphone → arm → VAD → English speech ──┤                    ↓
            ↳ glides, bends or melodies ────┤                    ↓
 Keyboard or local shortcut socket ────────┘             X11 / i3 / playerctl / saved effects
 
-Display rectangles → procedural desk ──┐
-Explicit mirror sample → relative depth ├→ scene worker → Preview only
+Display rectangles + saved checks → Workspace display map
+Full camera frame + landmarks → relative depth → Gaussian splats → Preview only
 
 Voice test → transcript, command and reply preview
 Whistle calibration → range → pauses → pattern checks → review
@@ -36,11 +36,13 @@ Cue event → built-in tone or selected PCM WAV → local player
 
 ## Inspecting a scene
 
-[SceneControls](../ambient/desktop/scene_controls.py) starts one short-lived renderer for an explicit [scene view](../ambient/ui/SceneView.qml). A desk receives logical screen rectangles. It needs no camera, model or window pixels. [Projected corners](../ambient/ui/SceneDisplays.qml) let Qt place the gaze ring and calibration checks without rebuilding the point cloud. Optional head parallax uses a filtered midpoint from existing face observations.
+The Workspace button switches between the display map and a [camera scene](../ambient/ui/SceneView.qml). Gaze and Hands embed the same viewer inside their tabs. Opening Workspace’s scene with inputs off shows setup. Camera startup and model downloads require separate actions. [SceneControls](../ambient/desktop/scene_controls.py) starts a renderer once both the camera and the local depth model are ready.
 
-For camera depth the renderer verifies the optional model in a separate process. The camera worker accepts a one-shot request with a serial and field of view. Late, canceled and stale frames are discarded. Hands can reuse the already paired frame and landmarks, even after pose capture. Live depth requests at most two samples per second and skips ticks while busy. The worker keeps one [reconstruction](research/scene-depth.md) and coalesces view changes. Qt receives a rendered image and the metadata needed for focus and display overlays.
+The existing camera worker answers one request at a time. Each reply has a serial, timestamp, full mirrored RGB frame and matching detections. It converts eye positions from the detector crop to full-frame coordinates. The hand mirror reuses the image and joints already on display, including a frozen pose. Stale or canceled frames cannot replace the displayed scene.
 
-The scene requires Preview with the mic off. Entering and leaving clears gaze and gesture history. While inspecting, gaze may move the projected reticle but cannot enter command history. Closing, changing page or profile, hiding the panel and stopping capture clear the image and reap the worker. Leaving the window pauses Live and Follow head. Scene state is transient and stays outside the control socket, settings and calibration maps.
+The renderer verifies the optional model in a separate process. One inference thread can build the next [reconstruction](research/scene-depth.md) while the worker redraws the current one. Live requests at most five frames per second, skipping ticks while busy. There is one render in flight. Further changes replace the requested pose. Focus clicks carry the view that was on screen. Pause retains that exposure even if its replacement is already being drawn.
+
+The scene requires Preview with the mic off. Entry and exit clear gaze and gesture history. Tracking can supply [markers](../ambient/ui/SceneLandmarks.qml) while inspecting. Desktop actions and command observations are suspended. Losing window focus pauses Live. Closing the scene, changing pages or profiles, hiding the panel and stopping capture clear the image and reap the renderer. The control socket, settings and calibration maps never receive scene images.
 
 ## Estimating gaze
 
@@ -55,6 +57,8 @@ The [map](../ambient/desktop/mapping.py) compares regularized fits using head po
 Five separate single targets measure display hits, median and high-end radial error, axis errors and frame jitter. Four new close pairs independently check relative movement and absolute landing accuracy on detailed maps. Only single-target checks determine the grade. Neither set influences model selection. Recenter estimates a small common translation, then repeats the checks. New maps retain the five normalized target and estimate locations per display for review. Maps saved before this addition show aggregate grades until checked again. Maps without pair counts retain their five checks.
 
 Live tracking uses the [same reticle](../ambient/ui/GazeRing.qml) as the guide. Amber brackets mean adjust, a mint ring fills with dwell progress and a red cross briefly marks lost tracking. The last position of a lost marker is visual feedback only. Live tracking rejects stale and out-of-range observations. A three-frame median and a time-based adaptive filter damp small movements and respond faster to a deliberate shift. A large jump immediately prevents action. Two consistent frames establish a new target. Fluctuations at a shared edge can keep the previous ring visible in amber while the target is unavailable. Dwell checks include raw scatter so smoothing cannot hide erratic input. An uncertainty rectangle overlapping a second display blocks action. A point inside a display can reach its last pixel when no other display overlaps the uncertainty region.
+
+The [visual reticle](../ambient/desktop/reticle.py) updates on desktop ticks between camera samples. A critically damped spring softens small displacements. Two consistent steps on one screen can start a short prediction, limited to 32 ms and 16 logical pixels of forward lead. A stop or turn brakes the motion. Tracking loss, a gap or a display change cancels prediction. A settled ring stays within its center dot of the measured target. Workspace, the desktop overlay, pointing practice and the lens share the animation. Dwell and actions use the original tracker output. See [repeatable checks](live-validation.md#repeatable-filter-checks).
 
 Window operations have additional checks. i3 matching converts it into physical output coordinates, respects visible tabs and floating windows and requires one unambiguous target. The precision lens enlarges a frozen crop, maps gaze back into original coordinates and shrinks the projected uncertainty by the same scale.
 

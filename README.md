@@ -2,7 +2,7 @@
 
 Look at a window and say **“focus here.”** Or look at a small target, magnify it and put the pointer there with a shortcut. Ambient learns where you look across your displays using a regular webcam. Gaze selects a target. You decide when to act.
 
-**Alpha 0.4.0a1 · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
+**Alpha 0.4.0a2 · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
 
 ![A settled gaze point on the ultrawide center display, flanked by two portrait displays](docs/screenshots/tracking.png)
 
@@ -52,6 +52,8 @@ Choose **Try demo** in the welcome tour. In the [simulated Workspace](docs/scree
 4. Open **Calibration → Actions → Start practice**. Choose Point, look at a target and press **Enter** once the mint ring closes. Look back at the target and press Enter again to confirm, or **Esc** to cancel. Confirming here leaves your desktop unchanged.
 5. Select **Control** when the results look right. Read which actions take effect immediately. **Ctrl+Alt+R** returns to Preview. **Ctrl+Alt+P** or **Stop all** releases both inputs and returns to Preview.
 
+The gaze ring glides between camera frames and briefly anticipates steady movement. Only the ring uses prediction. Gaze-based commands keep the same hold and targeting checks. Adjust **Settings → Tracking → Smoothing** to trade steadiness for response time.
+
 Each display earns its own level of control. **Pointer** allows a direct pointer move. **Window** requires the precision lens for pointing. **Preview** withholds actions. Ambient never clicks automatically. Webcam accuracy varies with position and lighting. Use **Check again** after a break or **Recenter** for a small consistent offset. See [Getting accurate gaze](docs/live-validation.md).
 
 | Check each display | Make commands your own |
@@ -60,15 +62,15 @@ Each display earns its own level of control. **Pointer** allows a direct pointer
 
 ## Explore the scene
 
-In **Preview** with the microphone off, open **Workspace → 3D scene**. Drag to orbit, scroll to zoom and select a display to inspect its calibration checks. The desk uses your display arrangement and a sample keyboard and mouse. You can explore it with the camera off and no models installed.
+In **Preview** with the mic off, select **3D scene** in Workspace. The same button switches back to the display map. If needed, choose **Get depth model** and **Start camera** separately. You can explore the scene before calibrating gaze.
 
-| Display checks in 3D | Focus on a palm |
+| The full camera view in 3D | A hand pose with tracked joints |
 | --- | --- |
-| [![Simulated checks and gaze on three displays](docs/screenshots/scene.png)](docs/screenshots/README.md#scene-previews) | [![Relative depth with one hand selected](docs/screenshots/hand-depth.png)](docs/screenshots/README.md#scene-previews) |
+| [![Cats and dogs projected as Gaussian splats from one camera frame](docs/screenshots/scene.png)](docs/screenshots/README.md#scene-previews) | [![Projected joints and colored fingertips on the mirrored hand](docs/screenshots/hand-depth.png)](docs/screenshots/README.md#scene-previews) |
 
-With the camera on, **Follow head** gently changes the viewing angle as you move. For camera depth, choose **Get depth model** or run `ambient models get depth`. The optional 27.3 MB model runs locally. Choose **Full frame** for the complete mirrored view or **Depth** in the [gaze and hand mirrors](docs/configuration.md#3d-scene-and-camera-depth). Switch between **Color**, **Depth** and **Splats**. Click a layer to focus, or pause a **Live** depth preview to examine a frame.
+Drag to orbit the **Splats** view and scroll to zoom. Click a subject to pause and highlight its depth. Switch to **Depth** or **Color** to compare the same frame. The [Gaze and Hands mirrors](docs/configuration.md#3d-scene-and-camera-depth) open the same viewer, with markers attached to the detected eyes and hand joints.
 
-Depth is relative within one image. The [reconstruction](docs/research/scene-depth.md) approximates hidden edges and stays in memory. It never determines a desktop target. **Esc** closes the scene. **Stop all** also turns off the camera.
+The optional 27.3 MB model runs locally. [Depth](docs/research/scene-depth.md) is relative within each image. Rotating can expose gaps behind objects the camera can’t see. Frames stay in memory and never determine desktop targets. **Esc** closes the view. **Stop all** also turns off the camera.
 
 ## Everyday controls
 

@@ -38,7 +38,7 @@ The approaches below build on each other:
 
 ## 3D environment reconstruction
 
-The original proposal was a one-time scene calibration. The [0.4 alpha research and measurements](scene-depth.md) led to two independent previews. Workspace uses monitor coordinates from the desktop. A separate, optional Depth Anything V2 Small model supplies relative depth for the camera mirrors. A single user-facing view cannot locate the monitors behind the camera. There is no scene file or change to gaze calibration.
+The [0.4 camera scene](scene-depth.md) estimates relative depth from a full mirrored frame using Depth Anything V2 Small. One reconstruction supplies the projected eye centers and hand joints in Workspace, Gaze and Hands. Future object detections could use the same frame coordinates, surface depth and visibility checks. The display map remains separate. There is no scene file or change to gaze calibration.
 
 ## Code scanning (QR / barcodes / part codes)
 

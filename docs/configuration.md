@@ -6,7 +6,7 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 
 - **Devices** selects the camera, capture size, rate and microphone. Automatic looks for the first camera that returns a color frame. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
-- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
+- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The ring glides between frames and briefly predicts steady movement. Set smoothing to **0 ms** to disable both effects. Prediction never advances a hold or changes a command target. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
 - **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Command speech always needs arming. Changing attention level or hand tracking returns to Preview. Switching between Watching and Attentive reuses the camera and keeps a continuous mic session. The Workspace indicator shows the active level, so a missing or unavailable hand model leaves it at Watching. Off stops both inputs.
 - **Safety** controls confirmation and permissions. **Calibration → Voice → Timing** adjusts time to start speaking, pause after speaking and time to confirm. The last setting applies to every input.
 - **Sound** has separate controls for [spoken replies](#spoken-replies) and [sound cues](#sound-cues).
@@ -15,27 +15,27 @@ See [Getting accurate gaze](live-validation.md) for calibration and recovery. Th
 
 ## 3D scene and camera depth
 
-Return to **Preview**, turn the microphone off and finish any practice or pending action. Choose **Workspace → 3D scene**. You can use the desk without a camera, saved map or model download.
+Choose **Preview**, turn the microphone off and finish any practice or pending action. In Workspace, press **3D scene** to show the camera scene. Press it again in the same spot to return to the display map. You don’t need to save a gaze map first.
 
-- **Desk model** uses the positions and proportions of the connected displays. Furniture, stands and wallpaper are illustrations. Hover or click a display to see its dimensions and any available calibration checks. Rings mark targets, dots mark estimates and amber marks misses. Click the display again or click the background to release the selection. **Depth** shows which parts of the diagram are closer to the viewer.
-- **Navigation** works in both 3D views. Drag or press the arrow keys to orbit. Use the wheel, **+** or **−** to zoom. **Home** or **Reset** restores the view. With the desk focused, **Space** steps through displays and clears the last selection.
-- **Follow head** is available on the desk when the camera is already on. Face the camera, select the button and lean a little to either side. The midpoint between your eyes controls the viewing angle, independently of gaze calibration. Drag, press an arrow, reset or switch windows to stop following. A long loss of tracking recenters the view.
+If the camera is off, choose **Start camera** when you’re ready. Ambient needs the gaze model to start the camera. **Get depth model** asks before downloading the optional 27.3 MB model. You can also run `ambient models get depth` and verify it with `ambient models check depth`. The scene starts once the camera is running and the model is ready.
 
 ### Inspect a camera frame
 
-Get **Scene depth** in **Settings → Devices** or use `ambient models get depth`. Check a copied installation with `ambient models check depth`. The 27.3 MB model is optional. The download leaves the camera as it was. Start the camera separately. If you used **Get depth model** from a preview, choose the preview again after the download.
-
-| Open | Image used |
+| Open | Image and markers |
 | --- | --- |
-| **Workspace → 3D scene → Full frame** | One fresh mirrored image from the entire sensor, including areas outside a Center or Close gaze crop. |
-| **Calibration → Gaze → Show mirror → Depth** | A fresh mirrored image with your selected gaze framing. |
-| **Calibration → Hands → Preview hands → Depth** | The current full hand mirror, including a frozen pose after capture. Finish recording before opening Depth. |
+| **Workspace → 3D scene** | The full mirrored view. Detected eyes and any enabled hand tracking share the same frame. |
+| **Calibration → Gaze → Show mirror → 3D scene** | The full camera image, including areas outside a Center or Close crop. Ambient maps the eye markers back into this image. The alignment mirror keeps the framing you chose. |
+| **Calibration → Hands → Preview hands → 3D scene** | The displayed hand mirror and its matching joints. Finish recording first. A captured pose stays frozen when you inspect it and when you return. |
 
-Try holding a hand in front of your face. **Depth** colors nearer areas amber and farther areas purple. **Live** requests up to two estimates a second. **Pause** lets the current estimate finish. Switching modes or leaving the window also pauses updates. **New frame** takes a new sample and clears focus. Captured poses stay frozen.
+Try holding one hand in front of the background. In **Splats**, drag or use the arrow keys to orbit. Scroll or press **+** or **−** to zoom. **Front** or **Home** faces the camera at 100% zoom. Toggle **Markers** to see the underlying image. **Depth** colors nearby areas amber and distant areas purple. **Color** shows the mirrored camera frame.
 
-Click an area on a still frame or choose **Eyes** or a palm when detected. The selected depth band stays bright. **Color** blurs other layers. **Splats** lets you look slightly around the foreground and select a layer in 3D. **All depths** clears focus. The scale changes with each image. Expect artifacts around hair, fingers, mirrors and unseen edges. See [how depth is estimated](research/scene-depth.md).
+- **Pause** freezes the image you see, even if a new frame is being processed. Click a surface or choose **Eyes** or a palm to pause and highlight that depth. Other layers dim and **Color** blurs them. **All depths** clears the highlight.
+- **Live** updates at up to five frames per second, depending on the CPU. You can change views or orbit while it runs. With the image focused, **Space** toggles playback. Switching to another window pauses updates.
+- **New frame** takes a fresh sample while paused and clears focus. A captured pose has no live or refresh controls.
 
-**Esc** clears the scene and returns to your previous page or mirror. The camera stays in its previous state. **Stop camera** or **Stop all** releases it. Inspecting a scene cannot enable Control, send desktop actions, alter calibration or save an image. Keep the display in mind when sharing your screen.
+[Depth](research/scene-depth.md) is relative to the current image. Reflections and thin edges can confuse the model. Orbiting exposes gaps where the camera had no view. The scene cannot measure physical distances, identify objects or supply action targets.
+
+**Esc** closes the scene and returns to the display map or mirror. Closing the scene leaves the camera running if it was on. **Stop camera** or **Stop all** releases it. Ambient keeps the images in memory. The preview is visible to anyone viewing your shared screen.
 
 ## Combining inputs
 

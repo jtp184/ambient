@@ -26,13 +26,15 @@ Choose **Try demo**, then **Point**. With the ring closed, press **Enter** to ch
 
 ## Scene previews
 
-Choose **Workspace → 3D scene** in Preview with the mic off. The desk uses the current display layout, including the portrait outputs. This example uses simulated gaze and check data. The larger ring shows a settled gaze. The five smaller rings and dots compare intended and estimated positions on the selected display.
+In Preview with the mic off, press **3D scene** in Workspace. Press the same button again to return to the display map. The example shows the [full camera reconstruction](../configuration.md#3d-scene-and-camera-depth) on a [public test photo](https://storage.googleapis.com/mediapipe-assets/cats_and_dogs.jpg). Each Gaussian splat carries color from the mirrored image. The gaps behind the animals show where the camera has no information. Drag to orbit or choose **Front** to look straight ahead.
 
-![Orbitable desk with the center display selected and five calibration checks](scene.png)
+![Live camera scene with four animals in front of a pink backdrop](scene.png)
 
-With the [optional local depth model](../configuration.md#3d-scene-and-camera-depth), select **Depth** in the gaze or hand mirror, or **Full frame** in the desk view. Here the hand reader and depth estimator processed a [public MediaPipe test image](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) in a private virtual X11 session. The white dot is the palm position. Selecting **Right palm** highlights nearby depths. Use **All depths** to clear focus.
+**3D scene** in the Gaze and Hands mirrors opens the same viewer. Here MediaPipe and the depth model processed a [hand fixture](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) in a private virtual X11 session. The fingertip colors match the hand mirror. **Right palm** freezes the exposure and selects its depth. **All depths** clears focus.
 
-![A depth map of a hand with the right palm selected and the far background dimmed](hand-depth.png)
+| Tracked hand in 3D | Depth with the palm selected |
+| --- | --- |
+| [![A hand and projected joints in Splats](hand-depth.png)](hand-depth.png) | [![The same hand in Depth with the background dimmed](hand-depth-map.png)](hand-depth-map.png) |
 
 ## Calibration and control
 

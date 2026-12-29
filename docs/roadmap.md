@@ -2,9 +2,15 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
+## Alpha 0.4.0a2 · 2026-12-29
+
+[Workspace, Gaze and Hands](configuration.md#3d-scene-and-camera-depth) share a live camera reconstruction. The Workspace toggle returns to the display map. Check joint alignment through rotation, edge quality on moving subjects and tracking rate on slower CPUs. The [research notes](research/scene-depth.md) describe the projection that future object detections could use. Recognition and object-based actions remain future work.
+
+[Reticle motion](live-validation.md#repeatable-filter-checks) now runs between camera frames. Compare short sweeps and sudden stops across different frame rates. Check that the visual prediction always yields to a fresh, settled target.
+
 ## Alpha 0.4.0a1 · 2026-12-27
 
-The [3D desk](configuration.md#3d-scene-and-camera-depth) shows display placement, projected calibration checks and optional head parallax. Camera, gaze and hand previews can estimate relative depth locally and render a layered view with Gaussian splats. Check responsiveness and tracking rate with Live on a lower-power laptop. Compare edge quality on moving hands, glasses and backlit subjects. The [research notes](research/scene-depth.md) describe the CPU baseline and the limits of single-view geometry.
+The first 0.4 build introduced an optional depth estimator and a separate 3D diagram of the displays. Feedback led to replacing the diagram with the camera scene in 0.4.0a2.
 
 ## Alpha 0.3.0a5 · 2026-12-27
 
