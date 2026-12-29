@@ -29,6 +29,7 @@ from .preferences import (
     remember_map,
     store_map,
 )
+from .reticle import Reticle
 from .scene_controls import SceneControls
 from .session import Lens, Result, Session
 from .tracking import Guide, Tracker
@@ -97,6 +98,7 @@ class Bridge(QObject):
         self._live = {}
         self.marker = {}
         self.marker_until = 0
+        self.reticle = Reticle()
         self._message = {"kind": "", "text": ""}
         self.message_until = 0
         self.frame_times = deque(maxlen=30)
@@ -498,16 +500,19 @@ class Bridge(QObject):
             at = session.target.point.screen
         if self.lens:
             at = self.lens.screen
-        # A short red cross can explain a blink. It is purely visual and
-        # never supplies a position to a command or extends target validity.
+        # All four ring views share these animated coordinates. Actions,
+        # confirmation and dwell use only the tracker point.
+        if not point:
+            self.reticle.clear()
         if point:
+            x, y = self.reticle.position(self.tracker, now_ms())
             holding = point.trusted and point.progress > 0
             self.marker = {
                 "status": "hold" if holding else "aim",
                 "progress": point.progress if holding else 0,
                 "screen": point.screen.name,
-                "x": round(point.x),
-                "y": round(point.y),
+                "x": x,
+                "y": y,
             }
         elif not self.tracker or self.capturing:
             self.marker = {}
@@ -713,6 +718,7 @@ class Bridge(QObject):
 
     def use_map(self):
         self.session.history.clear()
+        self.reticle.clear()
         self.marker = {}
         self.tracker = None
         if self.model and self.devices.camera and not self.proposal and not self.guide:
@@ -843,6 +849,7 @@ class Bridge(QObject):
         # Frames already in the camera pipeline belong to the previous view.
         self.ignore_until = now_ms() + 120
         self.session.history.clear()
+        self.reticle.clear()
         self.marker = {}
         if self.tracker:
             self.tracker.clear()
@@ -1039,6 +1046,8 @@ class Bridge(QObject):
             self.guideChanged.emit()
         elif self.tracker and ms >= self.ignore_until and not self.capturing:
             point = self.tracker.push(ms, features, reason)
+            if not point:
+                self.reticle.clear()
             if not self.scene.source:
                 self.session.observe(
                     ms, self.lens.project(point) if self.lens else point

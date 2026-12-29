@@ -485,6 +485,15 @@ class Tracker:
         )
         return self.point
 
+    @property
+    def visual_sample(self):
+        """Same-display observation for animation, including an unconfirmed jump."""
+        if self.history:
+            return self.history[-1][2]
+        if self.candidate and self.candidate[0] == self.point.screen:
+            return self.candidate[1]
+        return None
+
     def smooth(self, ms, raw, radius):
         self.recent.append(raw)
         if self.point and self.smoothing_ms:

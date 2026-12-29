@@ -152,3 +152,43 @@ def test_dock_corrects_i3_offset_on_each_restore(workspace):
         d.action("show")
         QTest.qWait(50)
         assert d.window.isVisible() and d.window.position() == origin
+
+
+def test_ring_moves_between_camera_frames_without_feeding_back_into_targets(
+    workspace, monkeypatch
+):
+    d = workspace
+    screen = mock_calibration(d)
+    d.navigate.emit("Workspace")
+    now = 5000
+    monkeypatch.setattr(bridge, "now_ms", lambda: now)
+    monkeypatch.setattr(d.model.__class__, "in_range", lambda self, xy: True)
+    monkeypatch.setattr(d.model.__class__, "estimate", lambda self, xy: xy)
+    d.ignore_until = 0
+    for x in (120, 120, 120, 120, 120, 580, 580):
+        d.frame(now, (x, 320), "", None)
+        d.refresh_live()
+        now += 50
+    assert d.live["x"] == 580 and not d.live["ready"]
+    history = list(d.session.history)
+    window = overlay("marker")
+    ring = item(d.window, "mapReticle-" + screen.name)
+    start = d.live["marker"]["x"]
+    map_start = ring.x()
+    now -= 34
+    d.refresh_live()
+    moving = d.live["marker"]["x"]
+    assert 120 < start < moving < 580
+    assert window.x() == moving - window.width() // 2
+    assert ring.x() > map_start
+    assert d.live["x"] == 580 and not d.session.point(now)
+    assert list(d.session.history) == history
+    d.frame(now, None, "Blink", None)
+    d.refresh_live()
+    assert d.live["marker"]["status"] == "lost"
+    assert d.live["marker"]["x"] == moving
+    now += 50
+    d.frame(now, (360, 240), "", None)
+    d.refresh_live()
+    assert d.live["marker"]["x"] == 360
+    assert not d.live["ready"]
