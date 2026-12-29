@@ -18,9 +18,9 @@ class SceneControls(QObject):
         self.serial = 0
         self.clock = QTimer(self, interval=10)
         self.clock.timeout.connect(self.poll)
-        self.live = QTimer(self, interval=350)
+        self.live = QTimer(self, interval=40)
         self.live.setTimerType(Qt.TimerType.PreciseTimer)
-        self.live.timeout.connect(self.refresh)
+        self.live.timeout.connect(self.advance)
         self.reset()
 
     def reset(self):
@@ -176,6 +176,13 @@ class SceneControls(QObject):
             self.changed.emit()
 
     @Slot()
+    def advance(self):
+        # Request at most five new exposures per second. When an estimate
+        # takes longer, pick up the next frame as soon as the worker is free.
+        if self.current is not None and workers.now_ms() - self.requested >= 200:
+            self.refresh()
+
+    @Slot()
     def refresh(self):
         """Never queue another exposure behind an estimate or a render."""
         if not self.source or self.phase:
@@ -186,6 +193,7 @@ class SceneControls(QObject):
         if not self.worker or (self.desk.hands.captured and self.current is not None):
             return
         self.serial += 1
+        self.requested = workers.now_ms()
         self.discard = False
         if self.source == "hands":
             sample = self.first or self.desk.hands.scene_sample()
@@ -196,7 +204,6 @@ class SceneControls(QObject):
             self.estimate(sample)
             return
         self.task = "camera"
-        self.requested = workers.now_ms()
         try:
             self.desk.devices.send("camera", ("scene", self.serial))
             self.clock.start()

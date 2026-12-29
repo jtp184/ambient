@@ -116,6 +116,11 @@ def test_same_workspace_toggle_opens_live_splats_and_restores_map(camera, size):
     assert item(d.window, "scene-splats").property("selected")
     assert item(d.window, "sceneLive").property("text") == "Pause"
     assert item(d.window, "sceneLandmarks").property("tracks") == [EYES, PALM]
+    live = item(d.window, "sceneLive")
+    pause_at = center(live)
+    click_control(d, "sceneLive")
+    assert live.property("text") == "Live" and center(live) == pause_at
+    assert center(item(d.window, "sceneRefresh")).x() < pause_at.x()
     version = d.images.scene_version
     QTest.mouseClick(d.window, Qt.LeftButton, Qt.NoModifier, at)
     QTest.qWait(30)
@@ -233,7 +238,7 @@ def test_focus_freezes_the_displayed_frame_and_live_updates_clear_it(camera):
 def test_pause_excludes_a_late_replacement_and_orbit_still_works(camera, during):
     d, scene = camera, camera.scene
     worker = open_camera_scene(d)
-    scene.live.timeout.emit()
+    scene.refresh()
     if during != "camera":
         scene.accept(2, workers.now_ms(), SAMPLE)
     if during == "drawing":
@@ -257,6 +262,29 @@ def test_pause_excludes_a_late_replacement_and_orbit_still_works(camera, during)
     assert scene.anchors[0] == EYES and not scene.clock.isActive()
     click_control(d, "sceneLive")
     assert d.devices.active["camera"].messages[-1] == ("scene", 3)
+
+
+def test_live_caps_the_request_rate_and_never_queues_inference(camera, monkeypatch):
+    d, scene = camera, camera.scene
+    now = workers.now_ms()
+    monkeypatch.setattr(workers, "now_ms", lambda: now)
+    worker = open_camera_scene(d)
+    now += 199
+    scene.live.timeout.emit()
+    assert scene.serial == 1
+    now += 1
+    scene.live.timeout.emit()
+    assert scene.serial == 2
+    scene.accept(2, now, SAMPLE)
+    now += 300
+    scene.live.timeout.emit()
+    assert scene.serial == 2
+    worker.built(scene)
+    scene.live.timeout.emit()
+    assert scene.serial == 2
+    worker.rendered(scene)
+    scene.live.timeout.emit()
+    assert scene.serial == 3
 
 
 def test_pick_during_redraw_uses_the_visible_pose_even_if_the_next_frame_is_ready(
@@ -362,6 +390,23 @@ def test_no_download_or_input_activation_without_separate_consent(
     assert not d.devices.download and not d.devices.active
     click_control(d, "navSettings")
     assert not d.scene.source and not d.scene.worker
+
+
+def test_ready_model_starts_in_place_and_respects_pause_during_setup(camera):
+    d = camera
+    d.devices.models["depth"] = "missing"
+    d.stateChanged.emit()
+    click_control(d, "workspaceScene")
+    assert not d.scene.worker and item(d.window, "sceneGetModel")
+    d.scene.pause()  # The window lost focus during the download.
+    d.devices.models["depth"] = "ready"
+    d.handle("installed", ("depth",))
+    QTest.qWait(45)
+    assert d.scene.worker and d.scene.phase == "camera"
+    assert item(d.window, "workspaceScene").property("checked")
+    assert not d.scene.live.isActive()
+    click_control(d, "workspaceScene")
+    assert d.devices.active["camera"].messages == [("scene", 1), ("scene",)]
 
 
 def test_inspection_rejects_mic_control_and_inactive_mirrors(camera):

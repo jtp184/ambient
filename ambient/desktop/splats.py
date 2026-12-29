@@ -81,7 +81,9 @@ def splat(view, projected, rgb, sigma, visible=None):
     w, h = view.width, view.height
     samples, centers, _ = visible or visible_samples(view, projected)
     weights = np.exp(-26 * (projected[2][samples] - 1))
-    radii = np.broadcast_to(sigma, projected[2].shape)[samples].clip(0.60, 6)
+    # At nearly 1:1 scale, rounding can put adjacent centers two pixels
+    # apart. A minimum footprint covers the gap without extending geometry.
+    radii = np.broadcast_to(sigma, projected[2].shape)[samples].clip(0.75, 6)
     # Quantize to quarter-octaves, averaging within each occupied band.
     groups = np.rint(4 * np.log2(radii)).astype(np.int8)
     field = np.zeros((h, w, 4), np.float32)
@@ -94,7 +96,7 @@ def splat(view, projected, rgb, sigma, visible=None):
         index = centers[take]
         # GaussianBlur normalizes to unit area. Scale by area to give each
         # sample the same peak opacity as its footprint grows or shrinks.
-        area = 8 * radius**2
+        area = 10 * radius**2
         weight = weights[take] * area
         colors = np.zeros((h * w, 4), np.float32)
         colors[index, :3] = rgb[samples[take]] * weight[:, None]
@@ -249,9 +251,12 @@ class Reconstruction:
             center = self.locate(
                 (first[0] + last[0]) / 2, (first[1] + last[1]) / 2, view
             )
-            if center is None:
+            points = [self.locate(u, v, view) for u, v in wire]
+            if not any(points):
                 continue
-            x, y, near = center
+            # A zoomed fingertip can remain in view after the palm leaves
+            # it. Keep visible joints but never offer a hidden focus target.
+            x, y, near = center or (None, None, None)
             anchors.append(
                 {
                     "label": label,
@@ -259,7 +264,7 @@ class Reconstruction:
                     "x": x,
                     "y": y,
                     "near": near,
-                    "points": [self.locate(u, v, view) for u, v in wire],
+                    "points": points,
                 }
             )
         return anchors

@@ -106,6 +106,15 @@ def test_gaussians_have_radial_coverage_and_nearer_color_wins():
     assert np.array_equal(splats.splat(view, points[::-1].T, colors[::-1], 1.5), rgba)
 
 
+@pytest.mark.parametrize("angle", [0, -6])
+def test_a_continuous_surface_stays_opaque_at_fractional_pixel_spacing(angle):
+    rows, cols = np.mgrid[0:160, 0:160]
+    near = ((rows + cols) / 320).astype(np.float32)
+    scene = Reconstruction(np.full((160, 160, 3), 125, np.uint8), near)
+    rgba = scene.render("splats", View(200, 200, angle, 3, 1))
+    assert (rgba[30:-30, 30:-30] == [125, 125, 125, 255]).all()
+
+
 def layers():
     near = np.zeros((100, 160), np.float32)
     near[15:85, 50:110] = 1
@@ -358,3 +367,14 @@ def test_landmarks_track_the_measured_surface_through_orbit_and_zoom():
             assert u == pytest.approx(x[index] / 640)
             assert v == pytest.approx(y[index] / 400)
             assert scene.pick("splats", view, u, v) == depth
+
+
+def test_zooming_to_a_fingertip_keeps_it_visible_without_a_phantom_palm():
+    rgb, near = layers()
+    wire = [(0.125, 0.5)] * 21
+    wire[8] = (0.5, 0.5)
+    scene = Reconstruction(rgb, near, {"Right palm": wire})
+    (hand,) = scene.landmarks(View(400, 250, 0, 0, 2))
+    assert hand["points"][8][2] == 1
+    assert hand["points"][0] is hand["points"][9] is None
+    assert hand["near"] is None

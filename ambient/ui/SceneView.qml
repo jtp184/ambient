@@ -89,21 +89,22 @@ Rectangle {
                 help: checked ? "Hide eye and hand markers" : "Show detected eyes and hands"
             }
             ActionButton {
-                objectName: "sceneLive"
-                visible: !root.frozen && !!root.scene.frame
-                small: true; glyph: root.scene.live ? "pause" : "play"
-                text: root.scene.live ? "Pause" : "Live"
-                help: root.scene.live ? "Freeze the displayed frame   ·   Space" :
-                    "Refresh the camera scene continuously   ·   Space"
-                onClicked: desk.scene.setLive(!root.scene.live)
-            }
-            ActionButton {
                 objectName: "sceneRefresh"
                 visible: !root.frozen && !!root.scene.frame && !root.scene.live
                 small: true; enabled: !root.scene.phase; glyph: "refresh"
                 text: root.compact ? "" : "New frame"
                 help: "Reconstruct a new frame and clear focus"
                 onClicked: desk.scene.refresh()
+            }
+            ActionButton {
+                objectName: "sceneLive"
+                Layout.preferredWidth: 94
+                visible: !root.frozen && !!root.scene.frame
+                small: true; glyph: root.scene.live ? "pause" : "play"
+                text: root.scene.live ? "Pause" : "Live"
+                help: root.scene.live ? "Freeze the displayed frame   ·   Space" :
+                    "Refresh the camera scene continuously   ·   Space"
+                onClicked: desk.scene.setLive(!root.scene.live)
             }
         }
         Rectangle {
@@ -284,10 +285,11 @@ Rectangle {
                 objectName: "sceneHint"
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 size: 13; color: S.sub
-                text: root.selected ? "Focus  ·  " + (root.scene.focus < 0.33 ? "Far" : root.scene.focus > 0.67 ? "Near" : "Middle") + " layer" :
+                readonly property bool brief: root.compact && root.scene.anchors.length > 1
+                readonly property string band: root.scene.focus < 0.33 ? "Far" : root.scene.focus > 0.67 ? "Near" : "Middle"
+                text: root.selected ? (brief ? band : "Focus  ·  " + band + " layer") :
                     (root.frozen ? "Captured pose" : root.scene.live ? "Live" : "Paused") +
-                    (root.compact && root.scene.anchors.length > 1 ? "" :
-                        root.spatial ? "  ·  Drag to orbit" : "  ·  Click to focus")
+                    (brief ? "" : root.spatial ? "  ·  Drag to orbit" : "  ·  Click to focus")
             }
             Repeater {
                 // Keep the buttons alive across live updates and pointer presses.
@@ -295,8 +297,9 @@ Rectangle {
                 ActionButton {
                     required property int index
                     readonly property var modelData: root.scene.anchors[index] || {}
+                    visible: modelData.near != null
                     objectName: "focus-" + modelData.label
-                    text: modelData.label; small: true; quiet: true
+                    text: modelData.label || ""; small: true; quiet: true
                     selected: Math.abs(root.scene.focus - modelData.near) < 0.001
                     help: "Pause and focus at this depth"
                     onClicked: desk.scene.focusAt(modelData.near)
