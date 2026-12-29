@@ -246,7 +246,7 @@ ColumnLayout {
             }
             ScaleRow {
                 title: "Smoothing"
-                detail: "More smoothing reduces jitter but adds delay."
+                detail: "Higher values reduce jitter and add delay. Set to 0 to turn off glide and prediction."
                 key: "desktop.smoothing_ms"; low: 0; high: 400; step: 10
                 current: root.opts.smoothing_ms
             }

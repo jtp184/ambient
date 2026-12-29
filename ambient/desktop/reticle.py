@@ -13,6 +13,7 @@ class Reticle:
 
     def clear(self):
         self.last = self.raw = self.step = self.pursuit = None
+        self.xy = self.goal = self.velocity = self.tick = None
 
     def position(self, tracker, now):
         point = tracker.point
@@ -40,10 +41,15 @@ class Reticle:
         # Predict no further than 32 ms or 16 logical pixels. The half-tick
         # accounts for drawing time. Fade the lead if the camera stalls.
         goal = self.goal
-        if self.pursuit is not None:
+        if self.pursuit is not None and (speed := hypot(*self.pursuit)):
             age = now - point.ms
-            lead = min(32, max(0, age + 8), 16 / max(0.01, hypot(*self.pursuit)))
-            goal = goal + self.pursuit * lead * max(0, min(1, (140 - age) / 60))
+            direction = self.pursuit / speed
+            lead = min(32, max(0, age + 8)) * speed
+            lead = min(16, lead) * max(0, min(1, (140 - age) / 60))
+            # The velocity filter can already be ahead of the measurement
+            # during deceleration. Include that distance in the same budget.
+            ahead = (goal - self.raw) @ direction
+            goal = goal + direction * min(lead, 16 - ahead)
         goal = np.clip(
             goal,
             (screen.x, screen.y),
@@ -67,7 +73,8 @@ class Reticle:
             # Exact critically damped spring over this display tick. Keep the
             # velocity continuous across camera updates, brake on reversals.
             slow = min(52, smoothing_ms * 0.30)
-            tau = 17 + slow / (1 + (distance / 8) ** 2)
+            scale = 8 if self.pursuit is not None else 15
+            tau = 17 + slow / (1 + (distance / scale) ** 2)
             velocity = np.where(self.velocity * delta > 0, self.velocity, 0)
             slope = velocity - delta / tau
             decay = exp(-dt / tau)
@@ -115,10 +122,16 @@ class Reticle:
                 self.goal = measured
             self.pursuit = None
             return
-        if self.step @ self.pursuit <= 0.30 * (self.pursuit @ self.pursuit):
-            # A quick stop or turn should brake before predicting another step.
+        # When the travel is close to the noise radius a single slow sample
+        # is common, even during a smooth sweep. Brake for a clear reversal,
+        # a stop, or a marked slowdown after a large step at low camera FPS.
+        threshold = 0.30 if hypot(*travel) > 1.5 * radius else -0.50
+        stopped = hypot(*self.step) < 0.10
+        if stopped or self.step @ self.pursuit <= threshold * (
+            self.pursuit @ self.pursuit
+        ):
             self.goal = raw
-            self.pursuit = np.zeros(2) if hypot(*self.step) < 0.05 else None
+            self.pursuit = np.zeros(2) if stopped else None
         else:
-            self.goal = self.goal + travel + 0.67 * residual
-            self.pursuit = self.pursuit + 0.32 * residual / dt
+            self.goal = self.goal + travel + 0.55 * residual
+            self.pursuit = self.pursuit + 0.26 * residual / dt

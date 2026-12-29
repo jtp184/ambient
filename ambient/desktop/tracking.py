@@ -384,8 +384,8 @@ class Tracker:
         raw = np.asarray(self.model.estimate(features), dtype=float)
         screen = display_at(self.screens, *raw)
         if self.point:
-            # Never act on the old target during a jump. Keep the ring still
-            # until a second frame corroborates a new fixation or display.
+            # Never act on the old target during a jump. Wait for a second
+            # frame before accepting a new fixation or display.
             old = self.point.screen
             radius = self.radius(old)
             delta = np.linalg.norm(raw - self.xy)

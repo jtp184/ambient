@@ -77,6 +77,39 @@ def test_continuous_motion_interpolates_between_frames_and_brakes(fps, speed):
     assert positions[-1] == raw
 
 
+def test_noisy_curved_pursuit_follows_turns_without_repeated_catch_up_jumps():
+    tracker = synthetic_tracker(DISPLAY)
+    ring = Reticle()
+    rng = np.random.default_rng(1)
+    positions, errors = [], []
+    for i in range(193):
+        ms = round(i * 1000 / 60)
+        angle = (ms - 1000) * 2 * np.pi / 3000
+        target = (1600, 740) + 430 * np.array([np.cos(angle), np.sin(angle)])
+        if i % 3 == 0:
+            tracker.push(ms, target + rng.normal(0, 12, 2))
+        xy = ring.position(tracker, ms)
+        if ms >= 500:
+            positions.append(xy)
+            errors.append(np.linalg.norm(target - xy))
+    # Ideal motion is 15 px/tick. Bound the largest step and the tracking
+    # error together so slowing the ring alone cannot satisfy the test.
+    steps = np.linalg.norm(np.diff(positions, axis=0), axis=1)
+    assert steps.max() < 32
+    assert np.percentile(errors, 95) < 52
+
+
+def test_slowdown_counts_the_filters_lead_toward_the_prediction_limit():
+    tracker = synthetic_tracker(DISPLAY)
+    ring = Reticle()
+    for i, x in enumerate([300, 350, 400, 450, 465, 468, 468]):
+        ms = i * 50
+        tracker.push(ms, (x, 600))
+        for dt in (0, 16, 33):
+            assert ring.position(tracker, ms + dt)[0] <= x + 16
+    assert ring.position(tracker, ms + 160) == (468, 600)
+
+
 def test_prediction_is_short_lived_confined_to_one_display_and_reset_on_loss():
     left = Screen("left", -1080, -300, 1080, 1920)
     tracker = synthetic_tracker(left, DISPLAY)
