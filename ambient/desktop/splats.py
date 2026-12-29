@@ -53,15 +53,8 @@ class View:
         return x * p, y * p, z
 
 
-def splat(view, projected, rgb, sigma):
-    """Screen-space Gaussian splats with soft depth testing.
-
-    Equal-size kernels let us scatter visible centers once, then convolve
-    color and weight together. A nearer sample outweighs a farther one in
-    overlapping tails. Coverage is independent of that visibility weight.
-    """
-    import cv2
-
+def visible_samples(view, projected):
+    """Keep the nearest sample per pixel for rendering and landmark visibility."""
     x, y, z = projected
     w, h = view.width, view.height
     keep = (x >= 0) & (x < w) & (y >= 0) & (y < h) & (z > 0)
@@ -71,10 +64,23 @@ def splat(view, projected, rgb, sigma):
     closest = np.full(w * h, np.inf, np.float32)
     np.minimum.at(closest, index, depth)
     front = depth == closest[index]
-    centers = index[front]
-    weights = np.exp(-26 * (depth[front] - 1))
+    return np.flatnonzero(keep)[front], index[front], closest.reshape(h, w)
+
+
+def splat(view, projected, rgb, sigma, visible=None):
+    """Screen-space Gaussian splats with soft depth testing.
+
+    Equal-size kernels let us scatter visible centers once, then convolve
+    color and weight together. A nearer sample outweighs a farther one in
+    overlapping tails. Coverage is independent of that visibility weight.
+    """
+    import cv2
+
+    w, h = view.width, view.height
+    samples, centers, _ = visible or visible_samples(view, projected)
+    weights = np.exp(-26 * (projected[2][samples] - 1))
     field = np.zeros((h * w, 4), np.float32)
-    field[centers, :3] = rgb[np.flatnonzero(keep)[front]] * weights[:, None]
+    field[centers, :3] = rgb[samples] * weights[:, None]
     field[centers, 3] = weights
     mass = np.zeros(h * w, np.float32)
     mass[centers] = 1
@@ -217,8 +223,10 @@ def background_layer(colors, near):
 
 
 class Reconstruction:
-    def __init__(self, rgb, near):
+    def __init__(self, rgb, near, marks=None):
         self.rgb, self.near = rgb, near
+        self.marks = marks or {}
+        self.last_view = None
         h, w = near.shape
         scale = min(1.0, 448 / max(w, h))
         self.size = max(1, round(w * scale)), max(1, round(h * scale))
@@ -244,6 +252,62 @@ class Reconstruction:
             {},
         )
 
+    def project(self, view):
+        """Use the exact same projected centers for pixels, landmarks and picking."""
+        if self.last_view != view:
+            self.projection = self.cloud.project(view)
+            self.visible = visible_samples(view, self.projection[0])
+            self.last_view = view
+        return self.projection
+
+    def locate(self, u, v, view=None):
+        """Map one normalized camera detection to this view and its relative depth."""
+        if not (0 <= u < 1 and 0 <= v < 1):
+            return None
+        h, w = self.near.shape
+        near = float(self.near[int(v * h), int(u * w)])
+        if view is not None:
+            (x, y, z), spacing, _ = self.project(view)
+            w, h = self.size
+            index = int(v * h) * w + int(u * w)
+            col, row = int(x[index]), int(y[index])
+            u = float(x[index] / view.width)
+            v = float(y[index] / view.height)
+            if not (0 <= u < 1 and 0 <= v < 1):
+                return None
+            # Hide a joint if rotation puts a nearer surface in front of it.
+            r = max(1, round(spacing * 0.8))
+            front = self.visible[2][
+                max(0, row - r) : row + r + 1, max(0, col - r) : col + r + 1
+            ]
+            if z[index] - front.min() > 0.04:
+                return None
+        return [u, v, near]
+
+    def landmarks(self, view=None):
+        """Lift eye centers and each joint, keeping depth focus on the eyes or palm."""
+        anchors = []
+        for label, wire in self.marks.items():
+            eyes = len(wire) == 2
+            first, last = wire[0], wire[1 if eyes else 9]
+            center = self.locate(
+                (first[0] + last[0]) / 2, (first[1] + last[1]) / 2, view
+            )
+            if center is None:
+                continue
+            x, y, near = center
+            anchors.append(
+                {
+                    "label": label,
+                    "kind": "eyes" if eyes else "hand",
+                    "x": x,
+                    "y": y,
+                    "near": near,
+                    "points": [self.locate(u, v, view) for u, v in wire],
+                }
+            )
+        return anchors
+
     def pick(self, mode, view, u, v):
         """Select the visible layer. Do not pick through holes or letterboxing."""
         if not (0 <= u < 1 and 0 <= v < 1):
@@ -251,7 +315,7 @@ class Reconstruction:
         if mode != "splats":
             h, w = self.near.shape
             return float(self.near[int(v * h), int(u * w)])
-        (x, y, z), spacing, _ = self.cloud.project(view)
+        (x, y, z), spacing, _ = self.project(view)
         distance = (x - u * view.width) ** 2 + (y - v * view.height) ** 2
         close = np.flatnonzero(distance[: self.measured] < max(2, spacing) ** 2)
         if not close.size:
@@ -263,7 +327,11 @@ class Reconstruction:
         import cv2
 
         if mode == "splats":
-            image, _ = self.cloud.render(view, focus=focus)
+            projected, spacing, _ = self.project(view)
+            colors = self.cloud.rgb
+            if focus is not None:
+                colors = colors * emphasis(self.cloud.near, focus)[:, None]
+            image = splat(view, projected, colors, spacing * 0.68, self.visible)
             # Antialias the cutoff where a foreground splat occludes a layer.
             return cv2.GaussianBlur(image, (3, 3), 0, dst=image)
         image = self.rgb if mode == "color" else depth_color(self.near)
@@ -282,13 +350,7 @@ def reconstruct(sample, estimator):
     picture, marks = sample
     width, height, pixels = picture
     rgb = np.frombuffer(pixels, np.uint8).reshape(height, width, 3)
-    result = Reconstruction(rgb, estimator(rgb))
-    anchors = []
-    for label, (x, y) in marks.items():
-        value = result.pick("depth", None, x, y)
-        if value is not None:
-            anchors.append({"label": label, "x": x, "y": y, "near": value})
-    return result, anchors
+    return Reconstruction(rgb, estimator(rgb), marks)
 
 
 def preview(pipe, root, screens):
@@ -312,7 +374,7 @@ def preview(pipe, root, screens):
         mode, *parameters = settings
         view = View(*parameters)
         if sample:
-            camera, anchors = reconstruct(sample, estimator)
+            camera = reconstruct(sample, estimator)
             focus = None
         if camera:
             if isinstance(selection, tuple):
@@ -320,6 +382,7 @@ def preview(pipe, root, screens):
             elif selection is not None:
                 focus = selection if selection >= 0 else None
             image = camera.render(mode, view, focus)
+            anchors = camera.landmarks(view if mode == "splats" else None)
             count = len(camera.cloud.points) if mode == "splats" else 0
             quads = {}
         else:

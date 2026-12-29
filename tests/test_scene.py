@@ -12,7 +12,7 @@ from tests.qt_helpers import StubWorker, click_control, item, mock_calibration, 
 from tests.test_desktop import POINT
 from tests.test_hands import LEFT
 
-SAMPLE = ((4, 2, bytes([0, 120, 248]) * 8), {"Eyes": (0.25, 0.6)})
+SAMPLE = ((4, 2, bytes([0, 120, 248]) * 8), {"Eyes": [(0.20, 0.6), (0.30, 0.6)]})
 ANCHORS = [{"label": "Eyes", "x": 0.25, "y": 0.6, "near": 0.85}]
 
 
@@ -207,7 +207,7 @@ def test_still_focus_live_pause_and_switching_to_another_mode(camera):
     scene.open("camera")
     scene.poll()
     render = scene.worker
-    assert cam.messages == [("scene", 1, True)]
+    assert cam.messages == [("scene", 1)]
     assert scene.phase == "camera"
     scene.refresh()
     d.handle("scene", (0, workers.now_ms(), SAMPLE))
@@ -223,7 +223,7 @@ def test_still_focus_live_pause_and_switching_to_another_mode(camera):
     QTest.qWait(30)
     assert "Near" in item(d.window, "sceneHint").property("text")
     click_control(d, "sceneLive")
-    assert scene.state["live"] and cam.messages[-1] == ("scene", 2, True)
+    assert scene.state["live"] and cam.messages[-1] == ("scene", 2)
     for _ in range(5):
         scene.live.timeout.emit()
         scene.pick(0.1, 0.1)
@@ -235,7 +235,7 @@ def test_still_focus_live_pause_and_switching_to_another_mode(camera):
     render.rendered(scene, marks=ANCHORS)
     assert not scene.live.isActive() and scene.focus is None
     click_control(d, "sceneLive")
-    assert cam.messages[-1] == ("scene", 3, True)
+    assert cam.messages[-1] == ("scene", 3)
     click_control(d, "scene-splats")
     assert not scene.state["live"] and scene.phase == "camera"
     d.handle("scene", (3, workers.now_ms(), SAMPLE))
@@ -260,7 +260,7 @@ def test_mirror_crop_late_requests_and_worker_loss_are_recoverable(camera):
     d.window.showGazeStep()
     QTest.qWait(30)
     click_control(d, "gazeDepth")
-    assert d.mirror and cam.messages[-1] == ("scene", 1, False)
+    assert d.mirror and cam.messages[-1] == ("scene", 1)
     render = scene.worker
     scene.accept(1, scene.requested - 1, SAMPLE)
     assert (
@@ -269,7 +269,7 @@ def test_mirror_crop_late_requests_and_worker_loss_are_recoverable(camera):
     assert not scene.worker and not d.images.scene and not scene.clock.isActive()
     QTest.qWait(40)
     click_control(d, "sceneRetry")
-    assert cam.messages[-1] == ("scene", 2, False)
+    assert cam.messages[-1] == ("scene", 2)
     scene.accept(1, workers.now_ms(), SAMPLE)
     assert scene.phase == "camera" and not scene.worker.messages
     scene.requested -= 3000
@@ -391,7 +391,9 @@ def test_hand_inspector_copies_exact_rgb_and_palm_at_click_even_while_loading(
     assert scene.phase == "estimating"
     frame, marks = render.messages[-1][1]
     assert frame == (w, h, rows)
-    assert marks["Left palm"] == pytest.approx((0.5, 0.4))
+    assert len(marks["Left palm"]) == 21
+    assert marks["Left palm"][0] == pytest.approx((0.48, 0.36))
+    assert marks["Left palm"][9] == pytest.approx((0.52, 0.44))
     assert all(m[0] != "scene" for m in cam.messages)
     render.rendered(scene, marks=[dict(ANCHORS[0], label="Left palm")])
     QTest.qWait(30)

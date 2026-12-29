@@ -140,10 +140,13 @@ def test_layered_reconstruction_bounds_and_picking():
 
 def test_rendering_focus_does_not_change_original_or_invent_anchors():
     rgb, near = layers()
-    marks = {"Eyes": (0.5, 0.5), "Left palm": (0.2, 0.5), "off": (1.2, 0.5)}
-    scene, anchors = splats.reconstruct(
-        ((160, 100, rgb.tobytes()), marks), lambda _: near
-    )
+    marks = {
+        "Eyes": [(0.45, 0.5), (0.55, 0.5)],
+        "Left palm": [(0.2, 0.5)] * 21,
+        "off": [(1.2, 0.5)] * 21,
+    }
+    scene = splats.reconstruct(((160, 100, rgb.tobytes()), marks), lambda _: near)
+    anchors = scene.landmarks()
     assert [(a["label"], a["near"]) for a in anchors] == [("Eyes", 1), ("Left palm", 0)]
     for mode in ("depth", "color"):
         all_depths = scene.render(mode, None)
@@ -177,17 +180,19 @@ def test_desk_follows_negative_and_stacked_screen_origins():
     assert depth_quads == quads and not np.array_equal(depth_rgba, rgba)
 
 
-def test_camera_transfers_only_the_requested_scope_once_and_cancels(monkeypatch):
+def test_camera_transfers_the_full_unmarked_frame_once_per_request_and_cancels(
+    monkeypatch,
+):
     frame = np.zeros((90, 160, 3), np.uint8)
     frame[:, :10] = (32, 56, 99)  # BGR, at the far left outside the crop.
     frame[:, 49:111] = (55, 9, 20)
     features = (0, 0, 0, 0, 0.25, 0.55, 0.13, 0)
     actions = {
-        0: [("scene", 11, False)],
-        100: [("scene", 12, True)],
-        150: [("scene", 13, True), ("scene",)],
-        200: [("scene", 14, True), "hide"],
-        250: [("scene", 15, False), ("framing", "wide")],
+        0: [("scene", 11)],
+        100: [("scene", 12)],
+        150: [("scene", 13), ("scene",)],
+        200: [("scene", 14), "hide"],
+        250: [("scene", 15), ("framing", "wide")],
         300: ["stop"],
     }
     messages, commands = [], ["preview"]
@@ -212,21 +217,20 @@ def test_camera_transfers_only_the_requested_scope_once_and_cancels(monkeypatch)
     )
     frames = [m for m in messages if m[0] == "scene"]
     assert [(m[1], m[2]) for m in frames] == [(11, 50), (12, 150)]
+    assert frames[0][-1] == frames[1][-1]
     (w, h, pixels), marks = frames[0][-1]
-    assert (w, h) == (63, 63)
-    assert marks["Eyes"] == pytest.approx((0.75, 0.55))
-    assert set(pixels) <= {0, 20, 9, 55}  # No drawn eye guides.
-    (w, h, pixels), marks = frames[1][-1]
     assert (w, h) == (160, 90)
-    assert pixels[-3:] == bytes([99, 56, 32]) and pixels[:3] == bytes(3)
-    assert marks["Eyes"] == pytest.approx(
-        (1 - (48 + 63 * 0.25) / 160, (13 + 63 * 0.55) / 90)
-    )
+    assert pixels == frame[:, ::-1, ::-1].tobytes()  # Includes area outside Close.
+    assert len(marks["Eyes"]) == 2
+    for eye, sign in zip(marks["Eyes"], (-1, 1), strict=True):
+        assert eye == pytest.approx(
+            (1 - (48 + 63 * (0.25 + sign * 0.065)) / 160, (13 + 63 * 0.55) / 90)
+        )
 
 
 def test_only_new_samples_run_inference_and_only_splats_build_geometry(monkeypatch):
     rgb, near = layers()
-    sample = ((160, 100, rgb.tobytes()), {"Eyes": (0.5, 0.5)})
+    sample = ((160, 100, rgb.tobytes()), {"Eyes": [(0.46, 0.5), (0.54, 0.5)]})
     calls = []
     replies = []
     edges = splats.separate_edges
@@ -265,3 +269,74 @@ def test_only_new_samples_run_inference_and_only_splats_build_geometry(monkeypat
     assert rotated[4] > 0 and rotated[1][:2] == (320, 180)
     assert focused[-1] == rotated[-1] == 1
     assert clear[-1] is last[-1] is None
+
+
+def test_one_exposure_binds_rolled_eyes_and_hand_rigs_even_outside_gaze_crop(
+    monkeypatch,
+):
+    from tests.test_hands import result
+
+    frame = np.zeros((90, 160, 3), np.uint8)
+    times = iter([0, 50, 100])
+    monkeypatch.setattr(workers, "now_ms", lambda: next(times))
+    messages, commands = [], [("scene", 23)]
+    features = (0, 0, 0, 0, 0.5, 0.5, 0.2, 90)
+
+    def send(msg):
+        messages.append(msg)
+        if msg[0] == "hand" and msg[1] == 0:
+            commands.append(("scene", 24))
+        if msg[0] == "hand" and msg[1] == 50:
+            commands.append("stop")
+
+    def recognize(image, ms):
+        assert image.numpy_view().shape == frame.shape
+        frame[:] = (10, 30, 50)
+        return result(("Right", "Open_Palm", 1)) if ms == 0 else result()
+
+    workers.stream_camera(
+        SimpleNamespace(
+            send=send, poll=lambda: bool(commands), recv=lambda: commands.pop(0)
+        ),
+        SimpleNamespace(grab=lambda: True, retrieve=lambda: (True, frame.copy())),
+        {"id": "cam"},
+        20,
+        lambda rgb: (features, ""),
+        SimpleNamespace(recognize_for_video=recognize),
+        "center",
+    )
+    first, second = [m for m in messages if m[0] == "scene"]
+    assert first[1:3] == (23, 0) and second[1:3] == (24, 50)
+    assert first[3][0][2] == bytes(90 * 160 * 3)
+    assert second[3][0][2] == bytes((50, 30, 10)) * (90 * 160)
+    assert second[3][1].keys() == {"Eyes"}
+    marks = first[3][1]
+    assert marks["Eyes"][0] == pytest.approx((0.5, 0.4))
+    assert marks["Eyes"][1] == pytest.approx((0.5, 0.6))
+    assert len(marks["Right palm"]) == 21
+    assert marks["Right palm"][1] == pytest.approx((0.98, 0.001))
+
+
+def test_landmarks_track_the_measured_surface_through_orbit_and_zoom():
+    rgb, near = layers()
+    wire = [(0.125, 0.5)] * 21
+    wire[4] = (0.5, 0.5)
+    wire[6] = (0.2, 0.5)
+    wire[8] = (-0.1, 0.5)
+    scene = Reconstruction(rgb, near, {"Right palm": wire})
+    (flat,) = scene.landmarks()
+    assert flat["near"] == 0 and flat["points"][4] == [0.5, 0.5, 1]
+    assert flat["points"][8] is None
+    for yaw in (-19, 19):
+        view = View(640, 400, yaw, 6, 1.15)
+        (projected,) = scene.landmarks(view)
+        assert projected["near"] == flat["near"]
+        assert projected["points"][8] is None
+        assert (projected["points"][6] is None) == (yaw == 19)
+        (x, y, _), _, _ = scene.cloud.project(view)
+        for joint, column in [(0, 20), (4, 80)]:
+            index = 50 * 160 + column
+            u, v, depth = projected["points"][joint]
+            assert u == pytest.approx(x[index] / 640)
+            assert v == pytest.approx(y[index] / 400)
+            assert scene.pick("splats", view, u, v) == depth

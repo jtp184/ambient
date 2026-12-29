@@ -164,6 +164,15 @@ def camera_view(frame, framing):
     return frame[top : top + side, left : left + side]
 
 
+def eye_centers(features, width, height):
+    """Recover both eye centers in the unmirrored face detector view."""
+    u, v, distance, roll = features[4:8]
+    angle = math.radians(roll)
+    dx = math.cos(angle) * distance * width / 2
+    dy = math.sin(angle) * distance * width / 2
+    return [(width * u - dx, height * v - dy), (width * u + dx, height * v + dy)]
+
+
 def mirror_frame(rgb, features):
     """Mark only the two detected eye locations on the alignment thumbnail."""
     import cv2
@@ -172,12 +181,9 @@ def mirror_frame(rgb, features):
     thumb = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     height, width = thumb.shape[:2]
     if features:
-        u, v, distance, roll = features[4:8]
-        span = distance * width
-        angle = math.radians(roll)
-        for side in (-0.5, 0.5):
-            x = round(width * u + math.cos(angle) * span * side)
-            y = round(height * v + math.sin(angle) * span * side)
+        span, roll = features[6] * width, features[7]
+        for u, v in eye_centers(features, width, height):
+            x, y = round(u), round(v)
             axes = (max(10, round(0.38 * span)), max(8, round(0.26 * span)))
             for start in (-50, 130):
                 for color, stroke in (((12, 28, 24), 4), ((155, 241, 207), 2)):
@@ -206,20 +212,33 @@ def hand_frame(rgb):
     return width, height, cv2.flip(rgb, 1).tobytes()
 
 
-def scene_sample(frame, view, rgb, features, wide):
-    """Use unmarked pixels and the eye position from the very same frame."""
-    import cv2
+def hand_marks(hands, aspect):
+    """Convert a mirror rig from units of image height to normalized pixels."""
+    marks = {}
+    for index, hand in enumerate(hands, 1):
+        if len(hand.wire) == 21:
+            label = hand.side.capitalize() + " palm" if hand.side else f"Hand {index}"
+            marks[label] = [(x / aspect, y) for x, y in hand.wire]
+    return marks
 
-    if wide and frame is not view:
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    anchors = {}
+
+def scene_sample(full, view, features, hands):
+    """One clean full-frame exposure and all of its mirrored landmarks.
+
+    Gaze detection can use a smaller centered crop. Undo that crop *before*
+    mirroring. Hands already use the entire sensor and are mirrored once.
+    """
+    h, w = full.shape[:2]
+    marks = {}
     if features:
-        h, w = rgb.shape[:2]
         ch, cw = view.shape[:2]
-        x = ((w - cw) // 2 + features[4] * cw) / w
-        y = ((h - ch) // 2 + features[5] * ch) / h
-        anchors["Eyes"] = (1 - x, y)
-    return hand_frame(rgb), anchors
+        left, top = (w - cw) // 2, (h - ch) // 2
+        marks["Eyes"] = [
+            (1 - (left + x) / w, (top + y) / h)
+            for x, y in eye_centers(features, cw, ch)
+        ]
+    marks.update(hand_marks(hands, w / h))
+    return hand_frame(full), marks
 
 
 def stream_camera(
@@ -258,7 +277,7 @@ def stream_camera(
                 preview = False
                 scene = None
             elif isinstance(cmd, tuple) and cmd[0] == "scene":
-                scene = cmd[1:]
+                scene = cmd[1] if len(cmd) > 1 else None
             else:
                 preview = cmd == "preview"
                 hand_preview = 0
@@ -285,6 +304,7 @@ def stream_camera(
         # Gaze and desktop commands are suspended in the hand mirror. Spend
         # that frame budget on the full view and send one synchronized sample.
         full = None
+        hands = []
         if not (hand_preview and recognizer):
             view = camera_view(frame, framing)
             rgb = cv2.cvtColor(view, cv2.COLOR_BGR2RGB)
@@ -296,25 +316,22 @@ def stream_camera(
                 next_image = ms + 100
                 picture = mirror_frame(rgb, features)
             pipe.send(("frame", ms, features, reason, picture))
-            if scene:
-                serial, wide = scene
-                scene = None
-                sample = scene_sample(frame, view, rgb, features, wide)
-                pipe.send(("scene", serial, ms, sample))
-                del sample
+        if full is None and (scene or recognizer):
+            full = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         if recognizer:
             import mediapipe as mp
 
-            if full is None:
-                full = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             result = recognizer.recognize_for_video(
                 mp.Image(image_format=mp.ImageFormat.SRGB, data=full), ms
             )
-            sample = hand_sample(result, shape[1] / shape[0])
+            hands = hand_sample(result, shape[1] / shape[0])
             if hand_preview:
-                pipe.send(("hand", ms, sample, hand_frame(full), hand_preview))
+                pipe.send(("hand", ms, hands, hand_frame(full), hand_preview))
             else:
-                pipe.send(("hand", ms, sample))
+                pipe.send(("hand", ms, hands))
+        if scene and not hand_preview:
+            pipe.send(("scene", scene, ms, scene_sample(full, view, features, hands)))
+        scene = None
 
 
 def hand_sample(result, aspect):

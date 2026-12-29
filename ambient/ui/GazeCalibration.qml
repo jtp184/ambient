@@ -217,7 +217,7 @@ PageScroll {
                         visible: root.prefs.mirror && root.shell.live.frame > 0 && root.shell.canInspect
                         small: true; glyph: "depth"
                         text: root.prefs.download === "depth" ? "Cancel" : "Depth"
-                        help: "Inspect one frame with the current camera framing"
+                        help: "Inspect the full camera scene, including outside the gaze crop"
                         onClicked: root.shell.inspectDepth("gaze")
                     }
                 }

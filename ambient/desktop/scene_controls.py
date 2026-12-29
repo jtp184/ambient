@@ -224,9 +224,7 @@ class SceneControls(QObject):
         self.phase = "camera"
         self.requested = workers.now_ms()
         try:
-            self.desk.devices.send(
-                "camera", ("scene", self.serial, self.source == "camera")
-            )
+            self.desk.devices.send("camera", ("scene", self.serial))
             self.clock.start()
             self.changed.emit()
         except OSError as exc:

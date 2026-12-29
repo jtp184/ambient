@@ -17,6 +17,7 @@ from ..gestures import (
 )
 from ..melody import COMMANDS
 from .session import Result
+from .workers import hand_marks
 
 CAPTURE_MS = 600
 MIN_SAMPLES = 7
@@ -144,16 +145,8 @@ class HandControls(QObject):
         rows = np.frombuffer(image.constBits(), np.uint8).reshape(
             h, image.bytesPerLine()
         )
-        anchors = {}
         aspect = self.desk.devices.camera[1] / self.desk.devices.camera[2]
-        for hand in self.hands:
-            if hand.side and hand.wire:
-                wrist, middle = hand.wire[0], hand.wire[9]
-                anchors[hand.side.capitalize() + " palm"] = (
-                    (wrist[0] + middle[0]) / (2 * aspect),
-                    (wrist[1] + middle[1]) / 2,
-                )
-        return (w, h, rows[:, : w * 3].tobytes()), anchors
+        return (w, h, rows[:, : w * 3].tobytes()), hand_marks(self.hands, aspect)
 
     @Slot(bool)
     def practice(self, active):
