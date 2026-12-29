@@ -7,8 +7,6 @@ import pytest
 
 from ambient import models
 from ambient.desktop import depth, splats, workers
-from ambient.desktop.desk_scene import display_cloud
-from ambient.desktop.mapping import Screen
 from ambient.desktop.splats import Reconstruction, View
 
 
@@ -86,11 +84,11 @@ def test_estimator_verifies_optional_model_before_loading_cpu_session(
 def test_project_undoes_backprojection_and_shows_parallax():
     near = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], np.float32)
     points = splats.backproject(near).reshape(-1, 3)
-    x, y, z = View(100, 100, 0, 0, 1).project(points, 1.0)
+    x, y, z = View(100, 100, 0, 0, 1).project(points)
     assert x == pytest.approx([-1 / 3, 0, 1 / 3] * 2)
     assert y == pytest.approx([-1 / 6] * 3 + [1 / 6] * 3)
     assert 0 < z[4] < z[1]
-    x, _, _ = View(100, 100, 10, 0, 1).project(points, 1.0)
+    x, _, _ = View(100, 100, 10, 0, 1).project(points)
     assert x[4] < 0 < x[1]
 
 
@@ -120,18 +118,17 @@ def test_layered_reconstruction_bounds_and_picking():
     rgb, near = layers()
     model = Reconstruction(rgb, near)
     cloud = model.cloud
-    assert model.measured == near.size
-    assert near.size < len(cloud.points) < 2 * near.size
-    assert not cloud.near[model.measured :].any()
+    assert len(cloud.points) == near.size
+    assert np.array_equal(cloud.rgb, rgb.reshape(-1, 3))
     view = View(640, 400, 17, 0, 1)
     (x, y, z), _, _ = cloud.project(view)
     assert z.min() > 0 and x.min() > 0 and y.min() > 0
     for i in (0, 50 * 160 + 80):
         assert model.pick("splats", view, x[i] / 640, y[i] / 400) == near.ravel()[i]
-    # A disoccluded band contains copied far colors, never selectable evidence.
-    extra = slice(model.measured, None)
-    i = model.measured + np.argmax(x[extra])
-    assert model.pick("splats", view, x[i] / 640, y[i] / 400) is None
+    # No duplicated background or selectable evidence behind the foreground.
+    gap = int((x[50 * 160 + 109] + x[50 * 160 + 110]) / 2)
+    assert model.pick("splats", view, gap / 640, 0.5) is None
+    assert model.render("splats", view)[200, gap, 3] == 0
     assert model.pick("splats", view, 0, 0) is None
     for mode in ("color", "depth", "splats"):
         assert model.pick(mode, view, 1, 0.2) is None
@@ -160,24 +157,21 @@ def test_rendering_focus_does_not_change_original_or_invent_anchors():
     assert scene.render("depth", None)[50, 70, :3].tolist() == [255, 207, 124]
 
 
-def test_desk_follows_negative_and_stacked_screen_origins():
-    screens = [
-        Screen("portrait", -1080, 0, 1080, 1920),
-        Screen("upper", 0, -900, 1600, 900),
-        Screen("lower", 0, 0, 1920, 1080),
-    ]
-    cloud = display_cloud(screens)
-    assert len(cloud.points) < 350000
-    view = View(500, 400, 0, 10, 1)
-    rgba, quads = cloud.render(view)
-    assert rgba.shape == (400, 500, 4) and rgba[:, :, 3].any()
-    assert set(quads) == {s.name for s in screens}
-    assert quads["portrait"][1][0] < quads["lower"][0][0]
-    assert quads["upper"][2][1] < quads["lower"][0][1]
-    for corners in quads.values():
-        assert all(0 < x < 1 and 0 < y < 1 and z > 0 for x, y, z in corners)
-    depth_rgba, depth_quads = cloud.render(view, depth=True)
-    assert depth_quads == quads and not np.array_equal(depth_rgba, rgba)
+def test_moving_objects_do_not_reframe_stationary_background_and_splats_have_scale():
+    rgb, near = layers()
+    empty = Reconstruction(rgb, np.zeros_like(near)).cloud
+    subject = Reconstruction(rgb, near).cloud
+    front = View(640, 400, 0, 0, 1)
+    _, _, radius = subject.project(front)
+    assert radius.max() == pytest.approx(radius.min())
+    assert subject.radius[0] > subject.radius[50 * 160 + 80]
+    view = View(640, 400, 18, -7, 1)
+    (x, y, _), _, radius = subject.project(view)
+    (x0, y0, _), _, _ = empty.project(view)
+    assert radius.max() > 1.2 * radius.min()
+    bg = near.ravel() == 0
+    assert np.allclose(x[bg], x0[bg]) and np.allclose(y[bg], y0[bg])
+    assert not np.allclose(x[~bg], x0[~bg])
 
 
 def test_camera_transfers_the_full_unmarked_frame_once_per_request_and_cancels(
@@ -232,11 +226,18 @@ def test_only_new_samples_run_inference_and_only_splats_build_geometry(monkeypat
     rgb, near = layers()
     sample = ((160, 100, rgb.tobytes()), {"Eyes": [(0.46, 0.5), (0.54, 0.5)]})
     calls = []
-    replies = []
+    import multiprocessing
+    import threading
+
+    client, server = multiprocessing.Pipe()
+    started, resume = threading.Event(), threading.Event()
     edges = splats.separate_edges
 
     def estimate(image):
         calls.append("estimate")
+        if calls.count("estimate") == 2:
+            started.set()
+            assert resume.wait(5)
         assert np.array_equal(image, rgb)
         return near
 
@@ -249,26 +250,43 @@ def test_only_new_samples_run_inference_and_only_splats_build_geometry(monkeypat
     flat = ("depth", 1, 1, 0, 0, 1)
     color = ("color", 1, 1, 0, 0, 1)
     view = ("splats", 320, 180, 12, -5, 1)
-    jobs = iter(
-        [
-            (flat, sample, None),
-            (color, None, (0.5, 0.5)),
-            (view, None, None),
-            (view, None, -1),
-            (flat, sample, None),
-            "stop",
-        ]
-    )
-    splats.preview(
-        SimpleNamespace(send=replies.append, recv=lambda: next(jobs)), None, []
-    )
-    assert calls == ["estimate", "build", "estimate"]
-    ready, first, focused, rotated, clear, last = replies
-    assert ready == ("ready",) and first == last
-    assert first[4] == 0 and first[1][:2] == (160, 100)
-    assert rotated[4] > 0 and rotated[1][:2] == (320, 180)
-    assert focused[-1] == rotated[-1] == 1
-    assert clear[-1] is last[-1] is None
+
+    def reply(*message):
+        if message:
+            client.send(message)
+        assert client.poll(5)
+        return client.recv()
+
+    worker = threading.Thread(target=splats.preview, args=(server, None))
+    worker.start()
+    try:
+        assert reply() == ("ready",)
+        assert reply("estimate", 1, None, sample, False) == ("estimated", 1)
+        first = reply("render", 1, flat, None)
+        focused = reply("render", 1, color, (flat, 0.5, 0.5))
+        assert calls == ["estimate"]
+        client.send(("estimate", 2, 1, sample, False))
+        assert started.wait(5)
+        # The next depth job is deliberately blocked. The displayed exposure
+        # must still respond to an orbit, mode switch or focus change.
+        rotated = reply("render", 1, view, None)
+        clear = reply("render", 1, view, -1)
+        resume.set()
+        assert reply() == ("estimated", 2)
+        last = reply("render", 2, flat, None)
+        assert calls == ["estimate", "estimate", "build"]
+        assert first[2:] == last[2:]
+        assert first[4] == 0 and first[2][:2] == (160, 100)
+        assert rotated[4] == near.size and rotated[2][:2] == (320, 180)
+        assert focused[-1] == rotated[-1] == 1
+        assert clear[-1] is last[-1] is None
+    finally:
+        resume.set()
+        client.send("stop")
+        worker.join(5)
+        client.close()
+        server.close()
+        assert not worker.is_alive()
 
 
 def test_one_exposure_binds_rolled_eyes_and_hand_rigs_even_outside_gaze_crop(

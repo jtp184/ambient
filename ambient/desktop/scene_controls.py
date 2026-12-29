@@ -1,4 +1,4 @@
-"""A local, cancellable scene inspector. It cannot open inputs or send commands."""
+"""Drive the camera scene without opening inputs or supplying action targets."""
 
 import math
 
@@ -18,22 +18,24 @@ class SceneControls(QObject):
         self.serial = 0
         self.clock = QTimer(self, interval=10)
         self.clock.timeout.connect(self.poll)
-        self.live = QTimer(self, interval=500)
+        self.live = QTimer(self, interval=350)
         self.live.setTimerType(Qt.TimerType.PreciseTimer)
         self.live.timeout.connect(self.refresh)
         self.reset()
 
     def reset(self):
-        self.source = self.phase = self.problem = ""
-        self.view = self.sent = self.focus = None
-        self.first = None
-        self.following = False
-        self.origin = None
-        self.offset = (0, 0)
-        self.quads = {}
+        self.source = self.task = self.problem = ""
+        self.view = self.sent = self.presented = None
+        self.focus = self.selection = self.first = None
+        self.drawing = self.discard = self.autoplay = False
+        self.current = self.wanted = None
         self.anchors = []
         self.count = 0
         self.desk.images.scene = None
+
+    @property
+    def phase(self):
+        return self.task or ("drawing" if self.drawing else "")
 
     @Property("QVariantMap", notify=changed)
     def state(self):
@@ -43,22 +45,24 @@ class SceneControls(QObject):
             "phase": self.phase,
             "problem": self.problem,
             "frame": images.scene_version if images.scene else 0,
-            "quads": self.quads,
             "anchors": self.anchors,
             "count": self.count,
             "focus": self.focus if self.focus is not None else -1,
             "live": self.live.isActive(),
-            "following": self.following,
         }
 
-    def release(self):
-        self.clock.stop()
-        self.live.stop()
-        if self.phase == "camera":
+    def cancel_frame(self):
+        if self.task == "camera":
+            self.task = ""
             try:
                 self.desk.devices.send("camera", ("scene",))
             except OSError:
                 pass
+
+    def release(self):
+        self.clock.stop()
+        self.live.stop()
+        self.cancel_frame()
         if self.worker:
             self.worker.close(immediate=True)
             self.worker = None
@@ -75,16 +79,16 @@ class SceneControls(QObject):
             self.desk.stateChanged.emit()
 
     def fail(self, reason):
-        source = self.source
+        source, view, autoplay = self.source, self.view, self.autoplay
         self.release()
-        self.source = source
+        self.source, self.view, self.autoplay = source, view, autoplay
         self.problem = str(reason)
         self.changed.emit()
 
     @Slot(str)
     def open(self, source):
         d = self.desk
-        if source not in ("desk", "camera", "gaze", "hands"):
+        if source not in ("camera", "gaze", "hands"):
             return
         calibrating = d.guide or d.practice or d.proposal or d.hands.recording
         targeting = (
@@ -104,124 +108,94 @@ class SceneControls(QObject):
         ):
             d.show(Result("Return to Preview and finish other inputs first.", "error"))
             return
-        if source != "desk" and (
+        if source != "camera" and (
             not d.devices.camera
             or d.devices.models["depth"] != "ready"
             or (source == "gaze" and not d.mirror)
         ):
-            d.show(
-                Result(
-                    "Check the camera and depth model in Settings → Devices.", "error"
-                )
-            )
+            d.show(Result("Open the mirror and check the depth model first.", "error"))
             return
         self.release()
         self.source = source
-        self.view = (
-            ("splats", 800, 450, -18, 21, 1)
-            if source == "desk"
-            else ("depth", 800, 450, -9, 4, 1)
-        )
-        if source == "hands":
-            # The detector can move on while the model is loading.
-            self.first = d.hands.scene_sample()
-        self.phase = "loading"
+        self.autoplay = not d.hands.captured
+        self.view = ("splats", 800, 450, -6, 3, 1)
         d.clear_message()
         d.reset_gaze()
         d.session.hand.reset()
         d.refresh_live()
+        self.start_if_ready()
         self.changed.emit()
         d.stateChanged.emit()
+
+    def start_if_ready(self):
+        """Workspace can show setup while the camera or model is unavailable."""
+        d = self.desk
+        if (
+            not self.source
+            or self.worker
+            or not d.devices.camera
+            or d.devices.models["depth"] != "ready"
+        ):
+            return
+        self.problem = ""
+        if self.source == "hands":
+            # Preserve the exact displayed pose while the model loads.
+            self.first = d.hands.scene_sample()
+        self.task = "loading"
         try:
-            self.worker = workers.Worker(
-                splats.preview, d.devices.root, d.screens if source == "desk" else []
-            )
+            self.worker = workers.Worker(splats.preview, d.devices.root)
+            if self.autoplay:
+                self.live.start()
             self.clock.start()
+            self.changed.emit()
         except (OSError, RuntimeError) as exc:
             self.fail(exc)
 
     @Slot()
     def pause(self):
-        if self.live.isActive():
-            self.setLive(False)
-        if self.following:
-            self.setFollowing(False)
-
-    @Slot(bool)
-    def setFollowing(self, enabled):
-        if self.source != "desk" or not self.sent or not self.desk.devices.camera:
-            return
-        self.following = enabled
-        self.origin = None
-        self.offset = (0, 0)
-        self.redraw()
+        self.autoplay = False
+        self.live.stop()
+        # Freeze the *displayed* frame even when its replacement is
+        # already being estimated or drawn in the worker.
+        if self.current is not None:
+            self.cancel_frame()
+            self.wanted = self.current
+            self.discard = self.task == "estimating"
+            if not self.phase:
+                self.clock.stop()
         self.changed.emit()
-
-    def follow(self, stamp, features):
-        """Subtle head parallax from eye midpoint, independent of gaze calibration."""
-        if not features:
-            # Ignore blinks. Recenter on the next face after a longer absence.
-            if self.origin and stamp - self.last_face > 650:
-                self.origin = None
-                self.offset = (0, 0)
-                self.redraw()
-            return
-        u, v = features[4:6]
-        if not (0 <= u <= 1 and 0 <= v <= 1):
-            return
-        if not self.origin:
-            self.origin = (u, v)
-            self.last_face = stamp
-            return
-        alpha = 1 - math.exp(-max(0, stamp - self.last_face) / 95)
-        self.last_face = stamp
-        # The input is unmirrored. A move right shifts closer surfaces left.
-        dx, dy = self.origin[0] - u, self.origin[1] - v
-        yaw, pitch = self.offset
-        self.offset = (
-            yaw + alpha * (min(12, max(-12, 100 * dx)) - yaw),
-            pitch + alpha * (min(8, max(-8, 80 * dy)) - pitch),
-        )
-        self.redraw()
 
     @Slot(bool)
     def setLive(self, enabled):
-        """At most two requests per second, and never queue behind inference."""
-        if enabled:
-            if (
-                self.source not in ("camera", "gaze", "hands")
-                or not self.sent
-                or self.sent[0] != "depth"
-                or self.desk.hands.captured
-                or not self.desk.devices.camera
-            ):
-                return
+        if not enabled:
+            self.pause()
+        elif self.worker and not self.desk.hands.captured and not self.live.isActive():
+            self.autoplay = True
             self.live.start()
             self.refresh()
-        else:
-            self.live.stop()
-        self.changed.emit()
+            self.changed.emit()
 
     @Slot()
     def refresh(self):
+        """Never queue another exposure behind an estimate or a render."""
         if not self.source or self.phase:
             return
         if self.problem:
-            self.open(self.source)
+            self.start_if_ready()
             return
-        if self.source == "desk":
+        if not self.worker or (self.desk.hands.captured and self.current is not None):
             return
+        self.serial += 1
+        self.discard = False
         if self.source == "hands":
             sample = self.first or self.desk.hands.scene_sample()
             self.first = None
             if not sample:
                 self.fail("Waiting for the hand mirror. Try another frame.")
                 return
-            self.draw(sample=sample)
+            self.estimate(sample)
             return
-        # Only one unmarked frame may cross from the camera per request.
-        self.serial += 1
-        self.phase = "camera"
+        self.task = "camera"
         self.requested = workers.now_ms()
         try:
             self.desk.devices.send("camera", ("scene", self.serial))
@@ -231,12 +205,18 @@ class SceneControls(QObject):
             self.fail(exc)
 
     def accept(self, serial, stamp, sample):
-        if self.phase != "camera" or serial != self.serial:
+        if self.task != "camera" or serial != self.serial:
             return
         if stamp < self.requested or not 0 <= workers.now_ms() - stamp <= 500:
             self.fail("Camera frame expired. Try again.")
             return
-        self.draw(sample=sample)
+        self.estimate(sample)
+
+    def estimate(self, sample):
+        self.task = "estimating"
+        self.send(
+            ("estimate", self.serial, self.current, sample, self.view[0] == "splats")
+        )
 
     @Slot(str, float, float, float, float, float)
     def configure(self, mode, width, height, yaw, pitch, zoom):
@@ -246,65 +226,54 @@ class SceneControls(QObject):
             return
         if min(width, height) < 1:
             return
-        if self.source == "desk" and mode == "color":
-            return
-        if mode != "depth" and self.live.isActive():
-            self.setLive(False)
         scale = min(1.5, 1120 / width, 760 / height)
         self.view = (
             mode,
             max(1, round(width * scale)),
             max(1, round(height * scale)),
-            yaw,
-            pitch,
+            min(19, max(-19, yaw)),
+            min(14, max(-14, pitch)),
             min(2.5, max(0.75, zoom)),
         )
         self.redraw()
 
-    def target(self):
-        mode, w, h, yaw, pitch, zoom = self.view
-        if self.source == "desk":
-            # Quantize the offset to suppress sub-pixel landmark jitter.
-            yaw = min(55, max(-55, yaw + round(self.offset[0] * 2) / 2))
-            pitch = min(50, max(3, pitch + round(self.offset[1] * 2) / 2))
-        elif mode != "splats":
-            # QML already scales a flat frame to fit the panel.
-            return (mode, 1, 1, 0, 0, 1)
-        else:
-            yaw = min(19, max(-19, yaw))
-            pitch = min(14, max(-14, pitch))
-        return mode, w, h, yaw, pitch, zoom
-
-    def redraw(self):
-        # Coalesce resize, drag and head movements while a render is in flight.
-        if self.worker and not self.phase and self.target() != self.sent:
-            self.draw()
-
-    def select(self, selection):
-        if (
-            not self.phase
-            and self.source != "desk"
-            and self.sent
-            and not self.live.isActive()
-        ):
-            self.draw(selection=selection)
-
     @Slot(float, float)
     def pick(self, u, v):
-        if 0 <= u < 1 and 0 <= v < 1:
-            self.select((u, v))
+        if 0 <= u < 1 and 0 <= v < 1 and self.current is not None:
+            self.pause()
+            # Resolve against the exact pose clicked, even during a redraw.
+            self.selection = (self.presented, u, v)
+            self.redraw()
 
     @Slot(float)
     def focusAt(self, depth):
-        if depth == -1 or 0 <= depth <= 1:
-            self.select(depth)
+        if (depth == -1 or 0 <= depth <= 1) and self.current is not None:
+            self.pause()
+            self.selection = depth
+            self.redraw()
 
-    def draw(self, sample=None, selection=None):
-        self.sent = self.target()
-        self.phase = "estimating" if sample else "drawing"
+    def redraw(self):
+        # Coalesce drags and resizes. The active reconstruction remains usable
+        # while the model runs on the next exposure.
+        if not self.worker or self.wanted is None or self.drawing:
+            return
+        mode = self.view[0]
+        target = self.view if mode == "splats" else (mode, 1, 1, 0, 0, 1)
+        if (
+            target == self.presented
+            and self.current == self.wanted
+            and self.selection is None
+        ):
+            return
+        self.sent = target
+        self.drawing = True
+        selection, self.selection = self.selection, None
+        self.send(("render", self.wanted, target, selection))
+
+    def send(self, job):
         try:
             self.worker.last = workers.now_ms()
-            self.worker.send((self.sent, sample, selection))
+            self.worker.send(job)
             self.clock.start()
             self.changed.emit()
         except (OSError, RuntimeError) as exc:
@@ -314,29 +283,38 @@ class SceneControls(QObject):
         if not self.worker:
             return
         try:
-            if self.phase == "camera":
+            if self.task == "camera":
                 if workers.now_ms() - self.requested > 2500:
                     self.fail(
                         "No camera frame arrived. Check the camera and try again."
                     )
-                return
+                    return
+                # The renderer may have been paused for longer than its
+                # response timeout. Only poll it when it has work to do.
+                if not self.drawing:
+                    return
             for message in self.worker.events():
-                self.phase = ""
-                self.clock.stop()
-                if message[0] == "ready":
-                    if self.source == "desk":
-                        self.draw()
-                    else:
-                        self.refresh()
-                else:
-                    _, picture, self.quads, self.anchors, self.count, self.focus = (
-                        message
-                    )
-                    self.desk.images.render_scene(*picture)
-                    if self.target() != self.sent:
-                        self.draw()
-                    else:
-                        self.changed.emit()
+                kind = message[0]
+                if kind == "ready":
+                    self.task = ""
+                    self.refresh()
+                elif kind == "estimated":
+                    self.task = ""
+                    if not self.discard:
+                        self.wanted = message[1]
+                    self.redraw()
+                elif kind == "rendered":
+                    _, serial, picture, anchors, count, focus = message
+                    self.drawing = False
+                    if serial == self.wanted:
+                        self.current = serial
+                        self.presented = self.sent
+                        self.anchors, self.count, self.focus = anchors, count, focus
+                        self.desk.images.render_scene(*picture)
+                    self.redraw()
+                if not self.phase:
+                    self.clock.stop()
+                self.changed.emit()
                 return
         except (OSError, RuntimeError, ValueError) as exc:
             self.fail(exc)

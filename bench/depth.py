@@ -10,8 +10,6 @@ import cv2
 import numpy as np
 
 from ambient.desktop.depth import DepthEstimator, tensor
-from ambient.desktop.desk_scene import display_cloud
-from ambient.desktop.mapping import Screen
 from ambient.desktop.splats import Reconstruction, View
 from ambient.desktop.workers import hand_frame
 from bench import assets
@@ -79,19 +77,6 @@ def trial(directory, runs):
         )
         if not (0 <= corner < subject <= 1):
             raise ValueError(f"Check depth ordering for {name}")
-    desk = display_cloud(
-        [
-            Screen("left", -1080, -240, 1080, 1920),
-            Screen("center", 0, 0, 3440, 1440),
-            Screen("right", 3440, -240, 1080, 1920),
-        ]
-    )
-    _, orbit = timings(
-        lambda i: desk.render(View(960, 540, -30 + 60 * i / runs, 21, 1)),
-        runs,
-        orbit=True,
-    )
-    print(f"Three displays · orbit {orbit} · {len(desk.points)} splats")
     print(
         f"Peak RSS {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.1f} MiB"
     )

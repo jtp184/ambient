@@ -1,10 +1,13 @@
-"""Small CPU renderer for the display diagram and single-view RGB-D scenes."""
+"""Render and inspect the visible surfaces of one RGB-D camera exposure."""
 
 from dataclasses import dataclass
 from functools import cached_property
 from math import cos, radians, sin
 
 import numpy as np
+
+# Bounds for relative inverse depth, in units of the orbit radius.
+FAR, NEAR = 0.82, 1.22
 
 # Far to near. Keep the ordering distinguishable by lightness as well as hue.
 STOPS = np.array(
@@ -29,7 +32,7 @@ def backproject(near):
     height, width = near.shape
     u = np.arange(width, dtype=np.float32) + (0.5 - width / 2)
     v = np.arange(height, dtype=np.float32) + (0.5 - height / 2)
-    z = 1 / (0.82 + 0.4 * near)
+    z = 1 / (FAR + (NEAR - FAR) * near)
     scale = z / max(width, height)
     return np.stack((u * scale, v[:, None] * scale, z - 1), axis=-1)
 
@@ -42,15 +45,14 @@ class View:
     pitch: float
     zoom: float
 
-    def project(self, points, distance):
+    def project(self, points):
         """Rotate around the scene center, then project to pixel coordinates."""
         x, y, z = points.T
         a, b = radians(self.yaw), radians(self.pitch)
         x, z = cos(a) * x + sin(a) * z, cos(a) * z - sin(a) * x
         y, z = cos(b) * y - sin(b) * z, cos(b) * z + sin(b) * y
-        z += distance
-        p = distance / z
-        return x * p, y * p, z
+        z += 1
+        return x / z, y / z, z
 
 
 def visible_samples(view, projected):
@@ -68,35 +70,43 @@ def visible_samples(view, projected):
 
 
 def splat(view, projected, rgb, sigma, visible=None):
-    """Screen-space Gaussian splats with soft depth testing.
+    """Accumulate projected Gaussian footprints with soft depth testing.
 
-    Equal-size kernels let us scatter visible centers once, then convolve
-    color and weight together. A nearer sample outweighs a farther one in
-    overlapping tails. Coverage is independent of that visibility weight.
+    Group similar radii so each group only needs one separable convolution.
+    A nearer sample outweighs a farther one in overlapping tails. Opacity
+    comes from coverage independently of those visibility weights.
     """
     import cv2
 
     w, h = view.width, view.height
     samples, centers, _ = visible or visible_samples(view, projected)
     weights = np.exp(-26 * (projected[2][samples] - 1))
-    field = np.zeros((h * w, 4), np.float32)
-    field[centers, :3] = rgb[samples] * weights[:, None]
-    field[centers, 3] = weights
-    mass = np.zeros(h * w, np.float32)
-    mass[centers] = 1
-    sigma = min(5.0, max(0.65, sigma))
-    kernel = 2 * round(2.6 * sigma) + 1
-    shape = (kernel, kernel)
-    filtered = cv2.GaussianBlur(field.reshape(h, w, 4), shape, sigma)
-    mass = cv2.GaussianBlur(mass.reshape(h, w), shape, sigma)
-    # Reuse the scatter buffer for the four planes instead of allocating
-    # another full-size float image on every orbit step.
-    r, g, b, weight = cv2.split(filtered, tuple(field.reshape(4, h, w)))
-    # Avoid undefined RGB in fully transparent pixels (0/0 varies by OpenCV).
+    radii = np.broadcast_to(sigma, projected[2].shape)[samples].clip(0.60, 6)
+    # Quantize to quarter-octaves, averaging within each occupied band.
+    groups = np.rint(4 * np.log2(radii)).astype(np.int8)
+    field = np.zeros((h, w, 4), np.float32)
+    mass = np.zeros((h, w), np.float32)
+    for group in np.unique(groups):
+        take = groups == group
+        radius = float(np.mean(radii[take]))
+        kernel = 2 * round(2.6 * radius) + 1
+        shape = (kernel, kernel)
+        index = centers[take]
+        # GaussianBlur normalizes to unit area. Scale by area to give each
+        # sample the same peak opacity as its footprint grows or shrinks.
+        area = 8 * radius**2
+        weight = weights[take] * area
+        colors = np.zeros((h * w, 4), np.float32)
+        colors[index, :3] = rgb[samples[take]] * weight[:, None]
+        colors[index, 3] = weight
+        coverage = np.zeros(h * w, np.float32)
+        coverage[index] = area
+        field += cv2.GaussianBlur(colors.reshape(h, w, 4), shape, radius)
+        mass += cv2.GaussianBlur(coverage.reshape(h, w), shape, radius)
+    r, g, b, weight = cv2.split(field)
     np.maximum(weight, np.finfo(np.float32).tiny, out=weight)
-    colors = [cv2.divide(c, weight, dtype=cv2.CV_8U) for c in (r, g, b)]
-    opacity = cv2.convertScaleAbs(mass, alpha=255 * (8 * sigma**2))
-    return cv2.merge((*colors, opacity))
+    channels = [cv2.divide(c, weight, dtype=cv2.CV_8U) for c in (r, g, b)]
+    return cv2.merge((*channels, cv2.convertScaleAbs(mass, alpha=255)))
 
 
 @dataclass
@@ -104,48 +114,37 @@ class Cloud:
     points: np.ndarray
     rgb: np.ndarray
     near: np.ndarray
-    spacing: float
-    screens: dict
+    size: tuple
 
-    def project(self, view):
-        """Fit all visible surfaces before applying the user's zoom."""
-        distance = 1.85 if self.screens else 1.0
-        x, y, z = view.project(self.points, distance)
-        left, right = x.min(), x.max()
-        top, bottom = y.min(), y.max()
-        scale = (
-            0.91
-            * view.zoom
-            * min(
-                view.width / max(0.01, right - left),
-                view.height / max(0.01, bottom - top),
-            )
+    @cached_property
+    def bounds(self):
+        """Fit the full camera frustum so moving subjects cannot reframe a live view."""
+        w, h = self.size
+        f = max(w, h)
+        return np.array(
+            [
+                (x * z / f, y * z / f, z - 1)
+                for x in (-w / 2, w / 2)
+                for y in (-h / 2, h / 2)
+                for z in (1 / FAR, 1 / NEAR)
+            ],
+            np.float32,
         )
 
-        def fit(u, v, d):
-            return (
-                (u - (left + right) / 2) * scale + view.width / 2,
-                (v - (top + bottom) / 2) * scale + view.height / 2,
-                d,
-            )
+    @cached_property
+    def radius(self):
+        # Give each sample a spherical Gaussian covering the local source
+        # pixel footprint. It grows with distance along the camera ray.
+        return 0.57 * (self.points[:, 2] + 1) / max(self.size)
 
-        # Project the corners with the same transform as the splats. Include
-        # Z so a moving gaze marker can be projected without a new render.
-        quads = {}
-        for name, corners in self.screens.items():
-            u, v, d = fit(*view.project(corners, distance))
-            quads[name] = np.column_stack((u / view.width, v / view.height, d)).tolist()
-        return fit(x, y, z), scale * self.spacing, quads
-
-    def render(self, view, *, depth=False, focus=None):
-        projected, spacing, quads = self.project(view)
-        colors = self.rgb
-        if depth:
-            z = projected[2]
-            colors = depth_color((z.max() - z) / max(1e-6, np.ptp(z)))
-        if focus is not None:
-            colors = colors * emphasis(self.near, focus)[:, None]
-        return splat(view, projected, colors, spacing * 0.68), quads
+    def project(self, view):
+        u, v, _ = view.project(self.bounds)
+        scale = 0.95 * view.zoom * min(view.width / np.ptp(u), view.height / np.ptp(v))
+        x, y, z = view.project(self.points)
+        x = (x - (u.min() + u.max()) / 2) * scale + view.width / 2
+        y = (y - (v.min() + v.max()) / 2) * scale + view.height / 2
+        sigma = self.radius * scale / z
+        return (x, y, z), scale / max(self.size), sigma
 
 
 def emphasis(near, focus):
@@ -173,53 +172,12 @@ def separate_edges(colors, near):
         )
         count = sums[:, :, 3:]
         mean = np.where(count > 0, sums[:, :, :3] / np.maximum(1, count), colors)
-        return np.minimum(100, np.abs(mean - colors).mean(axis=2)), mean
+        return np.minimum(100, np.abs(mean - colors).mean(axis=2))
 
-    front, _ = cost(near >= high - 0.07)
-    back, background = cost(near <= low + 0.07)
+    front = cost(near >= high - 0.07)
+    back = cost(near <= low + 0.07)
     closer = near + 0.004 * (back - front) > (low + high) / 2
-    # Mixed background colors would otherwise leave a second silhouette.
-    mixed = edges & ~closer & (back > 8)
-    colors[mixed] = background[mixed]
     return np.where(edges, np.where(closer, high, low), near)
-
-
-def background_layer(colors, near):
-    """Extend visible far surfaces just behind depth discontinuities.
-
-    A small change of viewpoint exposes parts of the background hidden in
-    the input. Copy the nearest interior sample on the far side of an edge.
-    Only fill the band that parallax can expose, with at most one extra
-    sample per ray. These approximations never participate in picking.
-    """
-    import cv2
-
-    indices = np.full(near.shape, -1, np.int32)
-    flat = near.ravel()
-    for level in (0.16, 0.32, 0.48, 0.64, 0.80):
-        # Erosion keeps the colors of mixed edge pixels out of the back layer.
-        background = cv2.erode((near <= level).astype(np.uint8), None)
-        origins = np.flatnonzero(background)
-        if not origins.size:
-            continue
-        distance, labels = cv2.distanceTransformWithLabels(
-            1 - background, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL
-        )
-        source = origins[labels - 1]
-        gap = near - flat[source]
-        extend = (
-            (indices < 0) & (gap > 0.13) & (distance < max(near.shape) * 0.15 * gap)
-        )
-        indices[extend] = source[extend]
-    mask = indices >= 0
-    chosen = indices[mask]
-    layer = np.zeros_like(near)
-    layer[mask] = flat[chosen]
-    # Soften copied texture where it stretches behind a silhouette.
-    fill = colors.copy()
-    fill[mask] = colors.reshape(-1, 3)[chosen]
-    smooth = cv2.GaussianBlur(fill, (9, 9), 2)
-    return backproject(layer)[mask], smooth[mask], flat[chosen]
 
 
 class Reconstruction:
@@ -230,11 +188,10 @@ class Reconstruction:
         h, w = near.shape
         scale = min(1.0, 448 / max(w, h))
         self.size = max(1, round(w * scale)), max(1, round(h * scale))
-        self.measured = self.size[0] * self.size[1]
 
     @cached_property
     def cloud(self):
-        """Only build the 3D layers when the user first opens Splats."""
+        """One colored 3D Gaussian per observed ray, with no invented background."""
         import cv2
 
         # Sampling disparity at centers preserves foreground silhouettes.
@@ -243,13 +200,11 @@ class Reconstruction:
         )
         colors = cv2.resize(self.rgb, self.size, interpolation=cv2.INTER_AREA)
         samples = separate_edges(colors, samples)
-        xyz, rgb, depth = background_layer(colors, samples)
         return Cloud(
-            np.concatenate((backproject(samples).reshape(-1, 3), xyz)),
-            np.concatenate((colors.reshape(-1, 3), rgb)),
-            np.concatenate((samples.ravel(), depth)),
-            1 / max(self.size),
-            {},
+            backproject(samples).reshape(-1, 3),
+            colors.reshape(-1, 3),
+            samples.ravel(),
+            self.size,
         )
 
     def project(self, view):
@@ -270,6 +225,7 @@ class Reconstruction:
             (x, y, z), spacing, _ = self.project(view)
             w, h = self.size
             index = int(v * h) * w + int(u * w)
+            near = float(self.cloud.near[index])
             col, row = int(x[index]), int(y[index])
             u = float(x[index] / view.width)
             v = float(y[index] / view.height)
@@ -317,7 +273,8 @@ class Reconstruction:
             return float(self.near[int(v * h), int(u * w)])
         (x, y, z), spacing, _ = self.project(view)
         distance = (x - u * view.width) ** 2 + (y - v * view.height) ** 2
-        close = np.flatnonzero(distance[: self.measured] < max(2, spacing) ** 2)
+        visible = self.visible[0]
+        close = visible[distance[visible] < max(2, spacing) ** 2]
         if not close.size:
             return None
         best = close[np.argmin(z[close] + distance[close] * 0.005)]
@@ -327,13 +284,11 @@ class Reconstruction:
         import cv2
 
         if mode == "splats":
-            projected, spacing, _ = self.project(view)
+            projected, _, sigma = self.project(view)
             colors = self.cloud.rgb
             if focus is not None:
                 colors = colors * emphasis(self.cloud.near, focus)[:, None]
-            image = splat(view, projected, colors, spacing * 0.68, self.visible)
-            # Antialias the cutoff where a foreground splat occludes a layer.
-            return cv2.GaussianBlur(image, (3, 3), 0, dst=image)
+            return splat(view, projected, colors, sigma, self.visible)
         image = self.rgb if mode == "color" else depth_color(self.near)
         if focus is not None:
             amount = emphasis(self.near, focus)[:, :, None]
@@ -346,57 +301,72 @@ class Reconstruction:
         return cv2.cvtColor(image, cv2.COLOR_RGB2RGBA)
 
 
-def reconstruct(sample, estimator):
+def reconstruct(sample, estimator, spatial=False):
     picture, marks = sample
     width, height, pixels = picture
     rgb = np.frombuffer(pixels, np.uint8).reshape(height, width, 3)
-    return Reconstruction(rgb, estimator(rgb), marks)
+    scene = Reconstruction(rgb, estimator(rgb), marks)
+    if spatial:
+        _ = scene.cloud
+    return scene
 
 
-def preview(pipe, root, screens):
-    """Render only on request. Keep the model and last RGB-D pair off the GUI."""
+def preview(pipe, root):
+    """One depth job may run alongside redraws of the displayed exposure."""
+    from concurrent.futures import ThreadPoolExecutor
+
     import cv2
 
+    from .depth import DepthEstimator
+
     cv2.setNumThreads(1)
-    camera = focus = None
-    anchors = []
-    if screens:
-        from .desk_scene import display_cloud
-
-        desk = display_cloud(screens)
-    else:
-        from .depth import DepthEstimator
-
-        estimator = DepthEstimator(root)
+    estimator = DepthEstimator(root)
+    frames = {}
+    pending = building = None
     pipe.send(("ready",))
-    while (job := pipe.recv()) != "stop":
-        settings, sample, selection = job
-        mode, *parameters = settings
-        view = View(*parameters)
-        if sample:
-            camera = reconstruct(sample, estimator)
-            focus = None
-        if camera:
+    with ThreadPoolExecutor(max_workers=1) as inference:
+        while True:
+            if pending is not None:
+                if pending.done():
+                    frames[building] = (pending.result(), None)
+                    pending = None
+                    pipe.send(("estimated", building))
+                elif not pipe.poll(0.008):
+                    continue
+            job = pipe.recv()
+            if job == "stop":
+                return
+            if job[0] == "estimate":
+                _, building, keep, sample, spatial = job
+                # Pause can arrive during an estimate or even after rendering
+                # starts. Keep the exact frame the panel is still showing.
+                frames = {keep: frames[keep]} if keep in frames else {}
+                pending = inference.submit(reconstruct, sample, estimator, spatial)
+                del sample, job
+                continue
+
+            _, serial, settings, selection = job
+            camera, focus = frames[serial]
+            mode, *parameters = settings
+            view = View(*parameters)
             if isinstance(selection, tuple):
-                focus = camera.pick(mode, view, *selection)
+                (source, *pose), u, v = selection
+                focus = camera.pick(source, View(*pose), u, v)
             elif selection is not None:
                 focus = selection if selection >= 0 else None
+            frames[serial] = (camera, focus)
             image = camera.render(mode, view, focus)
             anchors = camera.landmarks(view if mode == "splats" else None)
             count = len(camera.cloud.points) if mode == "splats" else 0
-            quads = {}
-        else:
-            image, quads = desk.render(view, depth=mode == "depth")
-            count = len(desk.points)
-        height, width = image.shape[:2]
-        pipe.send(
-            (
-                "rendered",
-                (width, height, image.tobytes()),
-                quads,
-                anchors,
-                count,
-                focus,
+            height, width = image.shape[:2]
+            pipe.send(
+                (
+                    "rendered",
+                    serial,
+                    (width, height, image.tobytes()),
+                    anchors,
+                    count,
+                    focus,
+                )
             )
-        )
-        del image, job, sample
+            del camera, image

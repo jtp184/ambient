@@ -268,6 +268,7 @@ class Bridge(QObject):
                     )
                 )
             self.devices.scan()
+            self.scene.start_if_ready()
             self.load_preview()
             self.workspaces = self.read_workspaces()
             self.install_destinations(self.session)
@@ -1018,8 +1019,6 @@ class Bridge(QObject):
             return
         self.frame_times.append(ms)
         self.reason = reason or "Both eyes in view"
-        if self.scene.following:
-            self.scene.follow(ms, features)
         if self.mirror and picture:
             self.images.mirror(*picture)
             if features:
@@ -1163,7 +1162,9 @@ class Bridge(QObject):
             if self.model:
                 remember_map(self.prefs, self.screens, self.map_path)
             self.use_map()
-            if self.hands.testing:
+            if self.scene.source == "camera":
+                self.scene.start_if_ready()
+            elif self.hands.testing:
                 self.hands.sync_preview()
             elif not self.model:
                 if self.compact:
@@ -1184,6 +1185,8 @@ class Bridge(QObject):
                     self.finish_test()
             self.show(Result(reason, "error"))
         elif kind == "installed":
+            if data[0] == "depth":
+                self.scene.start_if_ready()
             self.show(Result(f"{data[0].capitalize()} model ready"))
         elif kind == "whistle_test":
             if self.devices.mic_mode == "practice":
@@ -1340,9 +1343,17 @@ class Bridge(QObject):
             if action in ("cancel", "preview"):
                 self.scene.close()
                 return
-            if action in ("hide", "toggle", "stop", "camera", "reload"):
+            if action in ("hide", "toggle", "stop", "reload"):
                 self.scene.close()
-            elif action not in ("show", "dismiss", "get-depth", "cancel-download"):
+            elif action not in (
+                "camera",
+                "refresh",
+                "show",
+                "dismiss",
+                "get-gaze",
+                "get-depth",
+                "cancel-download",
+            ):
                 return
         if self.settings_error and action not in (
             "show",

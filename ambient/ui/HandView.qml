@@ -82,7 +82,6 @@ Rectangle {
             if (!available || height < 40 || width < 40 || joints.length !== 21) return
             const pts = root.running ? joints : fitExample()
             const scale = root.running ? Math.min(1, Math.max(0.5, root.span / 110)) : 1
-            const chains = [[0,1,2,3,4], [0,5,6,7,8], [5,9,10,11,12], [9,13,14,15,16], [13,17,18,19,20], [17,0]]
             if (!root.running) {
                 c.fillStyle = S.divider
                 for (let x=width/2%21; x<width; x+=21)
@@ -99,7 +98,7 @@ Rectangle {
             for (const thick of [true,false]) {
                 c.strokeStyle = thick ? palm : root.running ? S.accent : S.dim
                 c.lineWidth = thick ? (root.running ? 4.5 * scale : Math.min(14, height/13)) : 2 * scale
-                for (const chain of chains) {
+                for (const chain of S.handChains) {
                     c.beginPath()
                     for (const j of chain) c.lineTo(pts[j][0],pts[j][1])
                     c.stroke()

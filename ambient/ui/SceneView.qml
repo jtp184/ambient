@@ -6,72 +6,68 @@ import "Style.js" as S
 Rectangle {
     id: root
     required property var shell
+    property real leading: 0
     readonly property var scene: desk.scene.state
-    readonly property string source: scene.source
-    readonly property bool layout: source === "desk"
-    readonly property bool frozen: source === "hands" && desk.hands.preview.captured
+    readonly property bool workspace: scene.source === "camera"
+    readonly property bool frozen: scene.source === "hands" && desk.hands.preview.captured
     readonly property bool compact: width < 750 || height < 420
-    readonly property bool working: !!scene.phase && scene.phase !== "drawing"
-    readonly property bool playing: scene.live
-    readonly property bool spatial: layout || mode === "splats"
+    readonly property bool spatial: mode === "splats"
     readonly property bool selected: scene.focus >= 0
     readonly property bool downloading: shell.prefs.download === "depth"
     readonly property bool hasModel: shell.prefs.models.depth === "ready"
+    readonly property bool setup: !shell.camera || !hasModel
     property string mode: "splats"
-    property real yaw: 0
-    property real pitch: 0
+    property real yaw: -6
+    property real pitch: 3
     property real zoom: 1
     radius: 16; color: "#141b20"; border.color: S.line
     clip: true
 
-    function configure() {
-        if (visible)
-            desk.scene.configure(mode, stage.width, stage.height, yaw, pitch, zoom)
-    }
     function reset() {
-        if (scene.following) desk.scene.setFollowing(false)
-        monitors.pinned = ""
-        yaw = source === "desk" ? -18 : -9
-        pitch = source === "desk" ? 21 : 4
-        zoom = 1
+        yaw = 0; pitch = 0; zoom = 1
         redraw.restart()
     }
     function turn(x, y) {
-        if (scene.following) desk.scene.setFollowing(false)
-        const limit = layout ? 55 : 19
-        yaw = Math.max(-limit, Math.min(limit, x))
-        pitch = Math.max(layout ? 3 : -14, Math.min(layout ? 50 : 14, y))
+        yaw = Math.max(-19, Math.min(19, x))
+        pitch = Math.max(-14, Math.min(14, y))
         redraw.restart()
     }
     function magnify(step) {
         zoom = Math.max(0.75, Math.min(2.5, Math.round((zoom + step) * 100) / 100))
         redraw.restart()
     }
-    onSourceChanged: if (source) {
-        mode = source === "desk" ? "splats" : "depth"
-        reset()
+    Component.onCompleted: {
+        redraw.restart()
         stage.forceActiveFocus()
     }
-    onVisibleChanged: if (visible) redraw.restart()
     onModeChanged: redraw.restart()
-    Timer { id: redraw; interval: 0; onTriggered: root.configure() }
+    Timer {
+        id: redraw; interval: 0
+        onTriggered: if (root.visible)
+            desk.scene.configure(root.mode, stage.width, stage.height, root.yaw, root.pitch, root.zoom)
+    }
 
     ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: root.compact ? 10 : 15
+        anchors.fill: parent; anchors.margins: 12
         spacing: root.compact ? 7 : 12
         RowLayout {
-            Layout.fillWidth: true; spacing: 6
-            Glyph { visible: !root.compact; name: root.layout ? "scene" : "camera"; color: S.accent; width: 18 }
-            Copy {
-                Layout.fillWidth: true; strong: true
-                text: root.layout ? "Desk model" : root.source === "gaze" ? "Gaze mirror" :
-                    root.source === "hands" ? root.frozen ? "Captured pose" : "Hand mirror" : "Camera frame"
+            Layout.fillWidth: true; spacing: 5
+            // In Workspace the same toggle stays above both views.
+            Item { visible: root.workspace; Layout.preferredWidth: root.leading; Layout.preferredHeight: 35 }
+            ActionButton {
+                objectName: "backToMirror"
+                visible: !root.workspace
+                small: true; glyph: "back"
+                text: root.scene.source === "hands" ? root.frozen ? "Pose" : "Hands" : "Gaze"
+                help: "Return to the mirror   ·   Esc"
+                onClicked: desk.scene.close()
             }
+            Item { Layout.fillWidth: true }
             RowLayout {
+                visible: !root.setup && !root.scene.problem
                 spacing: 1
                 Repeater {
-                    model: root.layout ? ["splats", "depth"] : ["color", "depth", "splats"]
+                    model: ["splats", "depth", "color"]
                     ActionButton {
                         required property string modelData
                         objectName: "scene-" + modelData
@@ -83,62 +79,31 @@ Rectangle {
                     }
                 }
             }
-            Item { Layout.fillWidth: true; visible: !root.compact }
+            Item { Layout.fillWidth: true }
             ActionButton {
-                objectName: "sceneFollow"
-                visible: root.layout && root.shell.camera && !!root.scene.frame
-                small: true; quiet: true; selected: root.scene.following
-                glyph: "eye"; text: "Follow head"
-                help: "Gently orbit the desk as you move your head. Drag to stop."
-                onClicked: desk.scene.setFollowing(!root.scene.following)
-            }
-            Copy {
-                visible: root.layout && root.hasModel && !root.shell.camera
-                color: S.sub; size: 13
-                text: root.compact ? "Camera off" : "Start the camera above to try depth"
-            }
-            ActionButton {
-                objectName: "sceneCamera"
-                visible: root.layout && (!root.hasModel || root.shell.camera)
-                enabled: !root.shell.prefs.download || root.downloading
-                small: true
-                glyph: root.downloading ? "close" : root.hasModel ? "camera" : "download"
-                text: root.downloading ? "Cancel" : root.hasModel ? "Full frame" :
-                      S.needsReview(root.shell.prefs.models.depth) ? "Check model" : "Get depth model"
-                help: root.hasModel ? "Use one full mirrored frame, including outside the gaze crop" :
-                    "Inspect camera depth with the optional local model"
-                onClicked: root.shell.inspectDepth("camera")
-            }
-            ActionButton {
-                objectName: "sceneDesk"
-                visible: root.source === "camera"
-                small: true; glyph: "scene"
-                text: root.compact ? "" : "Desk"
-                help: "Clear this frame and return to the desk model"
-                onClicked: desk.scene.open("desk")
+                id: markers
+                objectName: "sceneMarkers"
+                visible: !!root.scene.frame
+                small: true; quiet: true; checkable: true; checked: true; selected: checked
+                glyph: "target"; text: root.width > 790 ? "Markers" : ""
+                help: checked ? "Hide eye and hand markers" : "Show detected eyes and hands"
             }
             ActionButton {
                 objectName: "sceneLive"
-                visible: !root.layout && !root.frozen && root.mode === "depth" && !!root.scene.frame
-                enabled: root.playing || !root.scene.phase
-                small: true; glyph: root.playing ? "pause" : "play"
-                text: root.playing ? "Pause" : "Live"
-                selected: root.playing
-                help: root.playing ? "Finish the current estimate and freeze this view" :
-                    "Update depth up to twice a second while this panel is active"
-                onClicked: desk.scene.setLive(!root.playing)
+                visible: !root.frozen && !!root.scene.frame
+                small: true; glyph: root.scene.live ? "pause" : "play"
+                text: root.scene.live ? "Pause" : "Live"
+                help: root.scene.live ? "Freeze the displayed frame   ·   Space" :
+                    "Refresh the camera scene continuously   ·   Space"
+                onClicked: desk.scene.setLive(!root.scene.live)
             }
             ActionButton {
                 objectName: "sceneRefresh"
-                visible: !root.layout && !root.frozen && !root.scene.problem && !root.playing
-                small: true; enabled: !root.scene.phase; glyph: "refresh"; text: root.width < 625 ? "" : "New frame"
-                help: "Estimate depth again using the current camera view"
+                visible: !root.frozen && !!root.scene.frame && !root.scene.live
+                small: true; enabled: !root.scene.phase; glyph: "refresh"
+                text: root.compact ? "" : "New frame"
+                help: "Reconstruct a new frame and clear focus"
                 onClicked: desk.scene.refresh()
-            }
-            ActionButton {
-                objectName: "exitScene"
-                small: true; quiet: true; glyph: "close"; help: "Close scene   ·   Esc"
-                onClicked: desk.scene.close()
             }
         }
         Rectangle {
@@ -147,12 +112,18 @@ Rectangle {
             Layout.fillWidth: true; Layout.fillHeight: true
             radius: 10; color: "#0e151a"; border.color: activeFocus ? "#3b5658" : S.divider
             clip: true; activeFocusOnTab: true
-            Accessible.name: root.spatial ? "3D view. Use the arrows to orbit, plus or minus to zoom, Home to reset." +
-                (root.layout ? " Space selects the next display. " + monitors.description : "") :
-                "Mirrored still frame. Click an area to focus its depth."
+            Accessible.name: root.spatial ?
+                "3D camera scene. Arrows orbit, plus and minus zoom, Home faces the camera." :
+                "Mirrored camera frame. Click an area to focus its depth."
             onWidthChanged: redraw.restart()
             onHeightChanged: redraw.restart()
             Keys.onPressed: event => {
+                if (!root.scene.frame) return
+                if (event.key === Qt.Key_Space && !root.frozen) {
+                    if (!event.isAutoRepeat) desk.scene.setLive(!root.scene.live)
+                    event.accepted = true
+                    return
+                }
                 if (!root.spatial) return
                 switch (event.key) {
                     case Qt.Key_Left: root.turn(root.yaw - 4, root.pitch); break
@@ -163,10 +134,6 @@ Rectangle {
                     case Qt.Key_Plus: root.magnify(0.1); break
                     case Qt.Key_Minus: root.magnify(-0.1); break
                     case Qt.Key_Home: root.reset(); break
-                    case Qt.Key_Space:
-                        if (!root.layout) return
-                        monitors.cycle()
-                        break
                     default: return
                 }
                 event.accepted = true
@@ -181,7 +148,7 @@ Rectangle {
                     c.clearRect(0, 0, width, height)
                     const r = Math.max(width, height) * 0.61
                     const light = c.createRadialGradient(width/2, height/2, 0, width/2, height/2, r)
-                    light.addColorStop(0, "#21403f")
+                    light.addColorStop(0, "#1c3637")
                     light.addColorStop(1, "rgba(16,32,43,0)")
                     c.fillStyle = light
                     c.fillRect(0, 0, width, height)
@@ -198,63 +165,89 @@ Rectangle {
                 cache: false; fillMode: Image.PreserveAspectFit
                 source: root.visible && root.scene.frame ? "image://session/scene/" + root.scene.frame : ""
             }
-            Item {
-                id: surface
-                width: picture.paintedWidth; height: picture.paintedHeight
+            SceneLandmarks {
                 anchors.centerIn: parent
-                SceneDisplays {
-                    id: monitors
-                    objectName: "sceneDisplays"
-                    visible: root.layout && !!root.scene.frame
-                    anchors.fill: parent
-                    shell: root.shell; quads: root.scene.quads
-                    mouse: pointer
+                width: picture.paintedWidth; height: picture.paintedHeight
+                visible: markers.checked && !!root.scene.frame && tracks.length > 0
+                tracks: root.scene.anchors
+            }
+            MouseArea {
+                id: pointer
+                anchors.fill: parent
+                enabled: !!root.scene.frame
+                cursorShape: root.spatial ? pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor : Qt.CrossCursor
+                property point start
+                property point angles
+                property bool dragged: false
+                onPressed: event => {
+                    stage.forceActiveFocus()
+                    start = Qt.point(event.x, event.y)
+                    angles = Qt.point(root.yaw, root.pitch)
+                    dragged = false
                 }
-                Repeater {
-                    model: !root.spatial ? root.scene.anchors : []
-                    Rectangle {
-                        required property var modelData
-                        x: surface.width * modelData.x - width / 2
-                        y: surface.height * modelData.y - height / 2
-                        width: 13; height: 13; radius: 7
-                        color: "#60101a20"; border.width: 2; border.color: S.text
-                        Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: S.accent }
-                    }
+                onPositionChanged: event => {
+                    if (!pressed || !root.spatial) return
+                    const dx = event.x - start.x, dy = event.y - start.y
+                    if (!dragged && Math.hypot(dx, dy) < 4) return
+                    dragged = true
+                    root.turn(angles.x - dx * 90 / width, angles.y + dy * 60 / height)
                 }
-                MouseArea {
-                    id: pointer
-                    anchors.fill: parent
-                    enabled: !!root.scene.frame && !root.working && !root.playing
-                    hoverEnabled: true
-                    cursorShape: root.spatial ? pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor : Qt.CrossCursor
-                    property point start
-                    property point angles
-                    property bool dragged: false
-                    onPressed: event => {
-                        stage.forceActiveFocus()
-                        start = Qt.point(event.x, event.y)
-                        angles = Qt.point(root.yaw, root.pitch)
-                        dragged = false
+                onClicked: event => {
+                    if (dragged) return
+                    desk.scene.pick((event.x - width / 2) / picture.paintedWidth + 0.5,
+                                    (event.y - height / 2) / picture.paintedHeight + 0.5)
+                }
+                onWheel: event => {
+                    if (root.spatial) root.magnify(event.angleDelta.y / 1200)
+                }
+            }
+            ColumnLayout {
+                visible: root.setup
+                anchors.centerIn: parent; width: Math.min(parent.width - 30, 430)
+                spacing: stage.height < 200 ? 6 : 13
+                Glyph {
+                    visible: stage.height > 225; name: "scene"; width: 32; color: S.accent
+                    Layout.alignment: Qt.AlignHCenter
+                }
+                Copy {
+                    objectName: "sceneSetup"
+                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                    strong: true; size: root.compact ? 17 : 19
+                    text: "See your camera view in 3D"
+                }
+                Copy {
+                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap; color: S.sub
+                    text: root.shell.msg.kind === "error" ? root.shell.feedback :
+                        root.downloading ? "Getting depth model   ·   " + root.shell.prefs.progress :
+                        !root.hasModel ? "The local depth model turns the full camera image into 3D Gaussian splats. Frames stay in memory." :
+                        root.shell.busy ? "Starting camera…" : root.shell.cameraStep.detail ||
+                        "Start the camera to see the full mirrored frame. Gaze calibration is optional."
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    ActionButton {
+                        objectName: "sceneGetModel"
+                        visible: !root.hasModel
+                        enabled: !root.shell.prefs.download || root.downloading
+                        small: true; primary: !root.downloading
+                        glyph: root.downloading ? "close" : "download"
+                        text: root.downloading ? "Cancel" : S.needsReview(root.shell.prefs.models.depth) ?
+                            "Check depth model" : "Get depth model"
+                        onClicked: root.shell.inspectDepth("camera")
                     }
-                    onPositionChanged: event => {
-                        if (!pressed || !root.spatial) return
-                        const dx = event.x - start.x, dy = event.y - start.y
-                        if (!dragged && Math.hypot(dx, dy) < 4) return
-                        dragged = true
-                        root.turn(angles.x - dx * 90 / width, angles.y + dy * 60 / height)
-                    }
-                    onClicked: event => {
-                        if (dragged) return
-                        if (root.layout) monitors.pin()
-                        else desk.scene.pick(event.x / width, event.y / height)
-                    }
-                    onWheel: event => {
-                        if (root.spatial) root.magnify(event.angleDelta.y / 1200)
+                    ActionButton {
+                        objectName: "sceneStartCamera"
+                        visible: !root.shell.camera && !root.shell.busy
+                        enabled: root.shell.canTakeStep
+                        small: true; primary: root.hasModel
+                        glyph: root.shell.cameraStep.glyph; text: root.shell.cameraStep.button
+                        onClicked: root.shell.cameraAction()
                     }
                 }
             }
             ColumnLayout {
-                visible: !root.scene.frame
+                visible: !root.setup && !root.scene.frame
                 anchors.centerIn: parent; width: Math.min(parent.width - 35, 410)
                 spacing: 12
                 BusyIndicator {
@@ -266,50 +259,54 @@ Rectangle {
                     objectName: "sceneProgress"
                     Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap; color: root.scene.problem ? S.red : S.sub
-                    text: root.scene.problem || (root.layout ? "Building display layout…" :
-                        root.scene.phase === "loading" ? "Loading the depth model…" :
-                        root.scene.phase === "camera" ? "Waiting for a frame…" : "Estimating relative depth…")
+                    text: root.scene.problem || (root.scene.phase === "loading" ? "Loading the depth model…" :
+                        root.scene.phase === "camera" ? "Waiting for a frame…" : "Building the camera scene…")
                 }
                 ActionButton {
                     objectName: "sceneRetry"
                     visible: !!root.scene.problem; small: true; Layout.alignment: Qt.AlignHCenter
                     text: "Try again"; glyph: "refresh"
-                    onClicked: { desk.scene.refresh(); redraw.restart() }
+                    onClicked: desk.scene.refresh()
                 }
             }
         }
         RowLayout {
+            visible: !root.setup && !root.scene.problem
+            enabled: !!root.scene.frame
+            opacity: enabled ? 1 : 0
+            Layout.preferredHeight: 35
             Layout.fillWidth: true; spacing: 7
+            Rectangle {
+                width: 7; height: 7; radius: 4
+                color: root.scene.live ? S.accent : S.amber
+            }
             Copy {
                 objectName: "sceneHint"
-                Layout.fillWidth: true; size: 13; color: S.sub
-                wrapMode: Text.Wrap; maximumLineCount: 2
-                text: root.shell.msg.kind === "error" ? root.shell.feedback :
-                    root.playing ? "Live depth  ·  Pause to inspect a frame." :
-                    root.working && root.scene.frame ? "Updating depth…" :
-                    root.layout ? monitors.description || (root.scene.following ?
-                        "Move your head to orbit. Drag to stop." : root.compact ?
-                        "Drag to orbit." : "Drag to orbit. Select a display for details.") :
-                    root.selected ? "Focus  ·  " + (root.scene.focus < 0.33 ? "Far" : root.scene.focus > 0.67 ? "Near" : "Middle") + " layer" :
-                    root.spatial ? "Drag to orbit. Click a layer to focus." :
-                    "Still frame  ·  Click a layer to focus."
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                size: 13; color: S.sub
+                text: root.selected ? "Focus  ·  " + (root.scene.focus < 0.33 ? "Far" : root.scene.focus > 0.67 ? "Near" : "Middle") + " layer" :
+                    (root.frozen ? "Captured pose" : root.scene.live ? "Live" : "Paused") +
+                    (root.compact && root.scene.anchors.length > 1 ? "" :
+                        root.spatial ? "  ·  Drag to orbit" : "  ·  Click to focus")
             }
             Repeater {
-                model: !root.layout && !root.spatial && !root.playing ? root.scene.anchors : []
+                // Keep the buttons alive across live updates and pointer presses.
+                model: root.scene.anchors.length
                 ActionButton {
-                    required property var modelData
+                    required property int index
+                    readonly property var modelData: root.scene.anchors[index] || {}
                     objectName: "focus-" + modelData.label
                     text: modelData.label; small: true; quiet: true
-                    enabled: !root.scene.phase
                     selected: Math.abs(root.scene.focus - modelData.near) < 0.001
+                    help: "Pause and focus at this depth"
                     onClicked: desk.scene.focusAt(modelData.near)
                 }
             }
             ActionButton {
                 objectName: "clearSceneFocus"
-                visible: root.selected && !root.playing; small: true; glyph: "undo"
-                enabled: !root.scene.phase
-                text: "All depths"
+                visible: root.selected; small: true; glyph: "undo"
+                text: root.compact ? "" : "All depths"
+                help: "Show all depths"
                 onClicked: desk.scene.focusAt(-1)
             }
             RowLayout {
@@ -317,7 +314,7 @@ Rectangle {
                 spacing: 6
                 Copy { text: "Far"; size: 12; color: S.sub }
                 Rectangle {
-                    width: root.compact ? 76 : 120; height: 7; radius: 3
+                    width: root.compact ? 60 : 120; height: 7; radius: 3
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: "#252053" }
@@ -337,15 +334,14 @@ Rectangle {
             RowLayout {
                 visible: root.spatial; spacing: 2
                 Copy {
-                    visible: !root.compact && root.mode === "splats" && root.scene.count > 0
+                    visible: root.width > 820 && root.scene.count > 0 && root.scene.anchors.length < 2
                     text: Math.round(root.scene.count / 1000) + "k splats"
-                    size: 12; color: S.dim
-                    Layout.rightMargin: 9
+                    size: 12; color: S.dim; Layout.rightMargin: 9
                 }
                 ActionButton { objectName: "sceneOut"; glyph: "minus"; small: true; quiet: true; help: "Zoom out"; enabled: root.zoom > 0.75; onClicked: root.magnify(-0.1) }
                 Copy { text: Math.round(root.zoom * 100) + "%"; size: 13; Layout.minimumWidth: 40; horizontalAlignment: Text.AlignHCenter }
                 ActionButton { objectName: "sceneIn"; glyph: "plus"; small: true; quiet: true; help: "Zoom in"; enabled: root.zoom < 2.5; onClicked: root.magnify(0.1) }
-                ActionButton { objectName: "sceneReset"; glyph: "undo"; text: root.compact ? "" : "Reset"; small: true; quiet: true; help: "Reset view   ·   Home"; onClicked: root.reset() }
+                ActionButton { objectName: "sceneReset"; glyph: "undo"; text: root.compact ? "" : "Front"; small: true; quiet: true; help: "Face the camera and reset zoom   ·   Home"; onClicked: root.reset() }
             }
         }
     }

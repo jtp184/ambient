@@ -27,7 +27,7 @@ PageScroll {
         name.forceActiveFocus()
     })
     readonly property var fingers: ["Thumb", "Index", "Middle", "Ring", "Little"]
-    readonly property var colors: [S.amber, S.accent, "#96caff", "#c6b5ff", "#ffaac7"]
+    readonly property var colors: S.fingertips
     readonly property var scopes: ["auto", "either", "left", "right", "both"]
     onVisibleChanged: {
         if (!visible && running) desk.hands.practice(false)
@@ -52,9 +52,9 @@ PageScroll {
             ActionButton {
                 objectName: "handDepth"
                 visible: root.tracking && root.sample.frame > 0 && !root.sample.recording
-                small: true; glyph: "depth"
-                text: root.prefs.download === "depth" ? "Cancel" : "Depth"
-                help: "Inspect the depth of this mirrored frame"
+                small: true; glyph: "scene"
+                text: root.prefs.download === "depth" ? "Cancel" : "3D scene"
+                help: "Explore this hand pose and its joints in the camera scene"
                 onClicked: root.shell.inspectDepth("hands")
             }
             ActionButton {

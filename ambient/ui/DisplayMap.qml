@@ -5,6 +5,7 @@ import "Style.js" as S
 Rectangle {
     id: root
     required property var shell
+    property real leading: 0
     readonly property var screens: shell.prefs.screens
     readonly property var live: shell.live
     readonly property var marker: live.marker
@@ -42,17 +43,12 @@ Rectangle {
     }
     RowLayout {
         anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
-        anchors.margins: root.compact ? 13 : 20
+        anchors.margins: 12
+        anchors.leftMargin: 12 + root.leading
+        height: 35
         spacing: 8
         Glyph { name: "display"; width: 17; color: S.sub; visible: !root.selection || root.width > 695 }
         Copy { visible: !root.selection || root.width > 695; text: root.screens.length === 1 ? "1 display" : root.screens.length + " displays"; size: 13; color: S.sub; strong: true }
-        ActionButton {
-            objectName: "workspaceScene"
-            visible: root.shell.canInspect
-            text: "3D scene"; glyph: "scene"; small: true
-            help: "Explore your display layout in 3D without capturing the desktop"
-            onClicked: desk.scene.open("desk")
-        }
         Item { Layout.fillWidth: true }
         ActionButton {
             objectName: "workspaceTour"

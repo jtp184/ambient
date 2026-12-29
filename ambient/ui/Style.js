@@ -22,7 +22,11 @@ function needsReview(status) { return status === "mismatch" || status === "unrea
 
 function tune(value) { return value ? value.split("-").map(label).join(" · ") : "" }
 
+const fingertips = [amber, accent, "#96caff", "#c6b5ff", "#ffaac7"]
+const handChains = [[0,1,2,3,4], [0,5,6,7,8], [5,9,10,11,12], [9,13,14,15,16], [13,17,18,19,20], [17,0]]
+
 const icons = ({
+        "back": "M20 12H4M10 6l-6 6 6 6",
         "scene": "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
         "depth": "M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5",
         "minus": "M5 12h14",

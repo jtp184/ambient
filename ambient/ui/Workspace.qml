@@ -9,6 +9,9 @@ Flickable {
     readonly property var prefs: shell.prefs
     readonly property var step: shell.cameraStep
     readonly property bool ready: prefs.canRequest
+    readonly property bool sceneOpen: desk.scene.state.source === "camera"
+    onSceneOpenChanged: contentY = 0
+    interactive: !sceneOpen
     readonly property bool demoPlaying: demo.visible && demo.playing
     readonly property string demoPhase: demo.phase
     function demoEnter() { demo.advance() }
@@ -31,15 +34,38 @@ Flickable {
             visible: root.shell.showDemo
             Layout.fillWidth: true; Layout.fillHeight: true
         }
-        DisplayMap {
+        Item {
             visible: !demo.visible
-            shell: root.shell
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.minimumHeight: root.height < 480 ? 131 : 165
+            Layout.minimumHeight: root.sceneOpen ? 200 : root.height < 480 ? 131 : 165
+
+            DisplayMap {
+                anchors.fill: parent
+                visible: !root.sceneOpen
+                shell: root.shell
+                leading: toggle.visible ? toggle.width + 12 : 0
+            }
+            Loader {
+                anchors.fill: parent
+                active: root.sceneOpen
+                sourceComponent: SceneView { shell: root.shell; leading: toggle.width }
+            }
+            // One persistent control, including during setup and inference.
+            ActionButton {
+                id: toggle
+                objectName: "workspaceScene"
+                anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 12
+                visible: root.shell.canInspect || root.sceneOpen
+                text: "3D scene"; glyph: "scene"; small: true
+                checkable: true; checked: root.sceneOpen; selected: checked
+                help: checked ? "Hide the camera scene   ·   Esc" :
+                    "Show the full camera view in 3D, including outside the gaze crop"
+                onClicked: if (root.sceneOpen) desk.scene.close(); else desk.scene.open("camera")
+            }
         }
 
         RowLayout {
-            visible: !demo.visible && !root.shell.requesting && !root.prefs.control &&
+            visible: !root.sceneOpen && !demo.visible && !root.shell.requesting && !root.prefs.control &&
                 (!root.shell.guided || !root.ready || !!root.shell.msg.text) &&
                 (root.step.action !== "camera" || !!root.shell.msg.text)
             Layout.fillWidth: true

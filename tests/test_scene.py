@@ -1,10 +1,9 @@
-"""Exercise actual QML, one spawned desk worker and simulated camera boundaries."""
+"""Exercise the camera scene in the actual Workspace and calibration panes."""
 
-import time
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, QSize, Qt
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtTest import QTest
 
 from ambient.desktop import splats, workers
@@ -13,76 +12,26 @@ from tests.test_desktop import POINT
 from tests.test_hands import LEFT
 
 SAMPLE = ((4, 2, bytes([0, 120, 248]) * 8), {"Eyes": [(0.20, 0.6), (0.30, 0.6)]})
-ANCHORS = [{"label": "Eyes", "x": 0.25, "y": 0.6, "near": 0.85}]
+EYES = {
+    "label": "Eyes",
+    "kind": "eyes",
+    "x": 0.25,
+    "y": 0.6,
+    "near": 0.85,
+    "points": [[0.2, 0.6, 0.85], [0.3, 0.6, 0.84]],
+}
+PALM = {
+    "label": "Left palm",
+    "kind": "hand",
+    "x": 0.5,
+    "y": 0.4,
+    "near": 0.85,
+    "points": [[0.5, 0.4, 0.85]] * 20 + [None],
+}
 
 
-def wait_for_render(d):
-    deadline = time.monotonic() + 10
-    QTest.qWait(50)
-    while d.scene.phase and time.monotonic() < deadline:
-        QTest.qWait(15)
-    assert not d.scene.phase and not d.scene.problem, d.scene.state
-    assert d.images.scene and d.scene.state["frame"]
-    assert not d.scene.clock.isActive()
-    QTest.qWait(35)
-
-
-def test_desk_real_worker_no_camera_and_keyboard_navigation(workspace):
-    d = workspace
-    screen = mock_calibration(d)
-    d.navigate.emit("Workspace")
-    d.stop()
-    d.window.requestActivate()
-    QTest.qWait(50)
-    click_control(d, "workspaceScene")
-    wait_for_render(d)
-    assert not d.devices.active and not d.devices.root.exists()
-    assert d.scene.source == "desk" and d.scene.count > 0
-    assert d.images.scene.width() <= 1120 and d.images.scene.height() <= 760
-    assert d.scene.state["frame"] and d.scene.quads[screen.name]
-    stage = item(d.window, "sceneStage")
-    monitors = item(d.window, "sceneDisplays")
-    QTest.mouseMove(d.window, QPoint(3, 3))
-    QTest.keyClick(d.window, Qt.Key_Space)
-    QTest.qWait(25)
-    assert monitors.property("pinned") == screen.name
-    assert "5/5 hits" in item(d.window, "sceneHint").property("text")
-    QTest.keyClick(d.window, Qt.Key_Right)
-    QTest.keyClick(d.window, Qt.Key_Plus)
-    wait_for_render(d)
-    assert d.scene.sent[3:] == (-14, 21, 1.1)
-    click_control(d, "scene-depth")
-    wait_for_render(d)
-    assert d.scene.sent[0] == "depth"
-    QTest.keyClick(d.window, Qt.Key_Home)
-    wait_for_render(d)
-    assert d.scene.sent[3:] == (-18, 21, 1) and not monitors.property("pinned")
-    corners = d.scene.quads[screen.name]
-    pos = monitors.mapToScene(
-        QPointF(
-            sum(c[0] for c in corners) / 4 * monitors.width(),
-            sum(c[1] for c in corners) / 4 * monitors.height(),
-        )
-    ).toPoint()
-    QTest.mouseClick(d.window, Qt.LeftButton, Qt.NoModifier, pos)
-    QTest.mouseMove(d.window, QPoint(3, 3))
-    assert monitors.property("pinned") == screen.name
-    center = stage.mapToScene(stage.boundingRect().center()).toPoint()
-    QTest.mousePress(d.window, Qt.LeftButton, Qt.NoModifier, center)
-    QTest.mouseMove(d.window, center - QPoint(130, 35))
-    QTest.mouseRelease(d.window, Qt.LeftButton, Qt.NoModifier, center - QPoint(130, 35))
-    wait_for_render(d)
-    assert d.scene.sent[3] > -18 and d.scene.sent[4] < 21
-    assert monitors.property("pinned") == screen.name
-    d.window.resize(480, 340)
-    wait_for_render(d)
-    assert stage.height() > 90
-    version = d.scene.state["frame"]
-    QTest.keyClick(d.window, Qt.Key_Escape)
-    QTest.qWait(40)
-    assert not d.scene.source and not d.scene.worker and not d.images.scene
-    assert d.images.requestImage(f"scene/{version}", QSize(), QSize()).isNull()
-    assert not d.devices.active and not d.devices.root.exists()
+def center(control):
+    return control.mapToScene(control.boundingRect().center()).toPoint()
 
 
 class Renderer(StubWorker):
@@ -96,11 +45,18 @@ class Renderer(StubWorker):
         assert immediate
         super().close()
 
-    def rendered(self, scene, *, quads=None, marks=(), focus=None):
+    def built(self, scene):
+        self.events_to_send.append(("estimated", scene.serial))
+        scene.poll()
+
+    def rendered(self, scene, *, marks=(), focus=None):
+        assert self.messages[-1][0] == "render"
+        _, serial, view, _ = self.messages[-1]
         width, height = 200, 100
-        picture = (width, height, bytes([15, 75, 150, 255]) * (width * height))
+        picture = (width, height, bytes([serial, 75, 150, 255]) * (width * height))
+        count = 38000 if view[0] == "splats" else 0
         self.events_to_send.append(
-            ("rendered", picture, quads or {}, list(marks), 38000, focus)
+            ("rendered", serial, picture, list(marks), count, focus)
         )
         scene.poll()
 
@@ -114,39 +70,73 @@ def camera(workspace, monkeypatch):
     d.devices.models.update(gaze="ready", hands="ready", depth="ready")
     d.devices.hands = True
     d.stateChanged.emit()
+    d.window.requestActivate()
     QTest.qWait(35)
 
-    def start(target, directory, screens):
+    def start(target, directory):
         assert target is splats.preview and directory == d.devices.root
-        assert screens == (d.screens if d.scene.source == "desk" else [])
         return Renderer(("ready",))
 
     monkeypatch.setattr(workers, "Worker", start)
     return d
 
 
-def test_camera_view_suspends_control_and_only_projects_gaze_into_the_diagram(
-    camera, monkeypatch
-):
+def open_camera_scene(d):
+    click_control(d, "workspaceScene")
+    scene = d.scene
+    assert scene.source == "camera" and scene.phase == "camera"
+    assert scene.live.isActive()
+    # Advance live updates explicitly to avoid depending on wall-clock speed.
+    scene.live.setInterval(60000)
+    scene.accept(scene.serial, workers.now_ms(), SAMPLE)
+    worker = scene.worker
+    assert worker.messages == [("estimate", scene.serial, None, SAMPLE, True)]
+    worker.built(scene)
+    assert scene.sent[0] == "splats"
+    worker.rendered(scene, marks=[EYES, PALM])
+    QTest.qWait(30)
+    assert scene.current == scene.serial and not scene.phase
+    assert scene.count and not scene.clock.isActive()
+    return worker
+
+
+@pytest.mark.parametrize("size", [(480, 340), (540, 960), (1112, 820)])
+def test_same_workspace_toggle_opens_live_splats_and_restores_map(camera, size):
     d = camera
+    d.window.resize(*size)
+    QTest.qWait(45)
+    toggle = item(d.window, "workspaceScene")
+    monitor = item(d.window, "monitor-" + d.screens[0].name)
+    assert toggle.property("checkable") and not toggle.property("checked")
+    at = center(toggle)
+    worker = open_camera_scene(d)
+    assert item(d.window, "workspaceScene") == toggle and toggle.property("checked")
+    assert center(toggle) == at and not monitor.isVisible()
+    assert item(d.window, "sceneStage").height() > 90
+    assert item(d.window, "scene-splats").property("selected")
+    assert item(d.window, "sceneLive").property("text") == "Pause"
+    assert item(d.window, "sceneLandmarks").property("tracks") == [EYES, PALM]
+    version = d.images.scene_version
+    QTest.mouseClick(d.window, Qt.LeftButton, Qt.NoModifier, at)
+    QTest.qWait(30)
+    assert not toggle.property("checked") and monitor.isVisible()
+    assert not d.scene.source and worker.closed and not d.images.scene
+    assert not d.scene.live.isActive() and not d.scene.clock.isActive()
+    assert d.images.requestImage(f"scene/{version}", QSize(), QSize()).isNull()
+    assert d.devices.camera and not d.devices.active["camera"].closed
+    assert d.can_request and not d.session.history
+
+
+def test_scene_suspends_action_evidence_and_desktop_reticle(camera, monkeypatch):
+    d = camera
+    open_camera_scene(d)
     (screen,) = d.screens
-    d.scene.open("desk")
-    d.scene.poll()
-    quads = {
-        screen.name: [[0.1, 0.2, 2], [0.85, 0.3, 1], [0.1, 0.8, 2], [0.85, 0.7, 1]]
-    }
-    d.scene.worker.rendered(d.scene, quads=quads)
     now = workers.now_ms()
     point = replace(
         POINT, screen=screen, ms=now, x=screen.width / 2, y=screen.height / 2
     )
     d.tracker.point = point
     d.refresh_live()
-    QTest.qWait(30)
-    ring = item(d.window, "sceneReticle")
-    center = ring.property("center")
-    assert center.x() == pytest.approx(ring.parentItem().width() * 0.35)
-    assert center.y() == pytest.approx(ring.parentItem().height() * 0.5)
     assert not overlay("marker").isVisible() and not d.can_request
     monkeypatch.setattr(d.tracker, "push", lambda *args: point)
     monkeypatch.setattr(d.session, "hand_command", lambda *args: pytest.fail("command"))
@@ -157,96 +147,136 @@ def test_camera_view_suspends_control_and_only_projects_gaze_into_the_diagram(
     for action in ("control", "mic", "lens", "point", "arm", "calibrate"):
         d.action(action)
     assert not d.session.enabled and not d.session.armed and not d.guide and not d.lens
-    assert (
-        list(d.devices.active) == ["camera"] and not d.devices.active["camera"].messages
-    )
+    assert list(d.devices.active) == ["camera"]
+    assert d.devices.active["camera"].messages == [("scene", 1)]
     d.scene.close()
     assert not d.live["marker"] and not d.session.history
     assert d.ignore_until > now
 
 
-def test_head_parallax_is_opt_in_bounded_and_coalesces_slow_renders(camera):
+def test_orbit_zoom_and_live_modes_keep_the_same_camera(camera):
     d, scene = camera, camera.scene
-    click_control(d, "workspaceScene")
-    render = scene.worker
-    render.rendered(scene)
-    assert scene.sent[3:] == (-18, 21, 1)
-    assert len(render.messages) == 1 and not scene.following
+    worker = open_camera_scene(d)
+    stage = item(d.window, "sceneStage")
+    stage.forceActiveFocus()
+    assert scene.sent[3:] == (-6, 3, 1)
+    QTest.keyClick(d.window, Qt.Key_Right)
+    QTest.keyClick(d.window, Qt.Key_Plus)
+    QTest.qWait(25)
+    assert scene.view[3:] == (-2, 3, 1.1)
+    worker.rendered(scene)
+    if scene.drawing:
+        worker.rendered(scene)
+    assert scene.presented == scene.view
+    QTest.keyClick(d.window, Qt.Key_Home)
+    QTest.qWait(25)
+    assert scene.sent[3:] == (0, 0, 1)
+    worker.rendered(scene)
+    pos = center(stage)
+    QTest.mousePress(d.window, Qt.LeftButton, Qt.NoModifier, pos)
+    QTest.mouseMove(d.window, pos - QPoint(95, 35))
+    QTest.mouseRelease(d.window, Qt.LeftButton, Qt.NoModifier, pos - QPoint(95, 35))
+    QTest.qWait(30)
+    assert scene.sent[3] > 0 and scene.sent[4] < 0
+    worker.rendered(scene)
+    for mode in ("depth", "color", "splats"):
+        click_control(d, "scene-" + mode)
+        assert scene.sent[0] == mode
+        worker.rendered(scene)
+        assert scene.worker is worker and scene.live.isActive()
+    assert d.devices.active["camera"].messages == [("scene", 1)]
+    QTest.keyClick(d.window, Qt.Key_Space)
+    assert not scene.live.isActive()
+    QTest.keyClick(d.window, Qt.Key_Escape)
+    assert worker.closed and not scene.source and not d.images.scene
 
-    def move(stamp, x, y):
-        d.frame(stamp, (0, 0, 0, 0, x, y, *([0.1] * 7)), "", None)
 
-    now = workers.now_ms()
-    move(now, 0.1, 0.8)
-    assert not scene.origin and len(render.messages) == 1
-    click_control(d, "sceneFollow")
-    assert scene.following
-    move(now + 60, 0.5, 0.5)
-    move(now + 95, 0.499, 0.501)
-    assert len(render.messages) == 1
-    move(now + 125, 0.25, 1)
-    assert scene.phase == "drawing" and len(render.messages) == 2
-    for i in range(1, 18):
-        move(now + 125 + i * 40, 0.15, 1)
-    assert len(render.messages) == 2
-    render.rendered(scene)
-    assert scene.sent[3:] == (-6, 13, 1)
-    render.rendered(scene)
-    assert not scene.phase
-    d.frame(now + 950, None, "Blink", None)
-    assert scene.origin
-    d.frame(now + 1650, None, "No face", None)
-    assert scene.following and scene.origin is None and scene.sent[3:] == (-18, 21, 1)
-    scene.pause()
-    assert not scene.following and not d.devices.active["camera"].messages
-
-
-def test_still_focus_live_pause_and_switching_to_another_mode(camera):
+def test_focus_freezes_the_displayed_frame_and_live_updates_clear_it(camera):
     d, scene = camera, camera.scene
     cam = d.devices.active["camera"]
-    scene.open("camera")
-    scene.poll()
-    render = scene.worker
-    assert cam.messages == [("scene", 1)]
-    assert scene.phase == "camera"
-    scene.refresh()
-    d.handle("scene", (0, workers.now_ms(), SAMPLE))
-    assert not render.messages and len(cam.messages) == 1
-    d.handle("scene", (1, workers.now_ms(), SAMPLE))
-    assert scene.phase == "estimating" and render.messages[-1][1] == SAMPLE
-    render.rendered(scene, marks=ANCHORS)
-    QTest.qWait(30)
-    assert not scene.state["live"]
+    render = open_camera_scene(d)
     click_control(d, "focus-Eyes")
-    assert render.messages[-1][2] == 0.85
-    render.rendered(scene, marks=ANCHORS, focus=0.85)
+    assert not scene.live.isActive() and render.messages[-1][-1] == 0.85
+    render.rendered(scene, marks=[EYES], focus=0.85)
     QTest.qWait(30)
     assert "Near" in item(d.window, "sceneHint").property("text")
     click_control(d, "sceneLive")
     assert scene.state["live"] and cam.messages[-1] == ("scene", 2)
     for _ in range(5):
         scene.live.timeout.emit()
-        scene.pick(0.1, 0.1)
     assert len(cam.messages) == 2
+    d.handle("scene", (1, workers.now_ms(), SAMPLE))
+    assert scene.phase == "camera"
     d.handle("scene", (2, workers.now_ms(), SAMPLE))
+    assert render.messages[-1] == ("estimate", 2, 1, SAMPLE, True)
     scene.live.timeout.emit()
     assert len(cam.messages) == 2
-    click_control(d, "sceneLive")
-    render.rendered(scene, marks=ANCHORS)
-    assert not scene.live.isActive() and scene.focus is None
-    click_control(d, "sceneLive")
-    assert cam.messages[-1] == ("scene", 3)
-    click_control(d, "scene-splats")
-    assert not scene.state["live"] and scene.phase == "camera"
-    d.handle("scene", (3, workers.now_ms(), SAMPLE))
-    assert render.messages[-1][0][0] == "splats"
-    assert len(cam.messages) == 3
+    render.built(scene)
     render.rendered(scene)
-    click_control(d, "sceneDesk")
-    assert render.closed and not d.images.scene and scene.source == "desk"
-    assert not scene.anchors and scene.focus is None and not cam.closed
+    assert scene.current == 2 and scene.focus is None and not scene.anchors
+    stage = item(d.window, "sceneStage")
+    QTest.mouseClick(d.window, Qt.LeftButton, Qt.NoModifier, center(stage))
+    assert not scene.live.isActive()
+    assert render.messages[-1][-1][0] == scene.presented
+    assert render.messages[-1][-1][1:] == pytest.approx((0.5, 0.5), abs=0.01)
+    render.rendered(scene, focus=0.25)
+    click_control(d, "clearSceneFocus")
+    assert render.messages[-1][-1] == -1
+    render.rendered(scene)
+    click_control(d, "sceneRefresh")
+    assert cam.messages[-1] == ("scene", 3)
     d.action("stop")
     assert cam.closed and not scene.worker and not scene.clock.isActive()
+
+
+@pytest.mark.parametrize("during", ["camera", "estimating", "drawing"])
+def test_pause_excludes_a_late_replacement_and_orbit_still_works(camera, during):
+    d, scene = camera, camera.scene
+    worker = open_camera_scene(d)
+    scene.live.timeout.emit()
+    if during != "camera":
+        scene.accept(2, workers.now_ms(), SAMPLE)
+    if during == "drawing":
+        worker.built(scene)
+    assert scene.phase == during
+    click_control(d, "sceneLive")
+    assert not scene.live.isActive()
+    if during == "camera":
+        assert d.devices.active["camera"].messages[-1] == ("scene",)
+        scene.accept(2, workers.now_ms(), SAMPLE)
+    if during == "estimating":
+        scene.configure("splats", 300, 200, 8, 1, 1)
+        assert scene.drawing and worker.messages[-1][1] == 1
+        worker.rendered(scene, marks=[EYES])
+        worker.built(scene)
+    if during == "drawing":
+        version = d.images.scene_version
+        worker.rendered(scene, marks=[PALM])
+        assert d.images.scene_version == version
+    assert scene.current == 1 and d.images.scene.pixelColor(0, 0).red() == 1
+    assert scene.anchors[0] == EYES and not scene.clock.isActive()
+    click_control(d, "sceneLive")
+    assert d.devices.active["camera"].messages[-1] == ("scene", 3)
+
+
+def test_pick_during_redraw_uses_the_visible_pose_even_if_the_next_frame_is_ready(
+    camera,
+):
+    d, scene = camera, camera.scene
+    worker = open_camera_scene(d)
+    displayed = scene.presented
+    scene.refresh()
+    scene.accept(2, workers.now_ms(), SAMPLE)
+    scene.configure("splats", 450, 300, 12, -1, 1.2)
+    worker.built(scene)
+    assert scene.wanted == 2 and scene.drawing
+    scene.pick(0.6, 0.35)
+    assert not scene.live.isActive() and scene.wanted == 1
+    worker.rendered(scene)
+    assert worker.messages[-1] == ("render", 1, scene.view, (displayed, 0.6, 0.35))
+    worker.rendered(scene, focus=0.75)
+    assert scene.focus == 0.75 and scene.presented == scene.view
+    assert not scene.clock.isActive()
 
 
 def test_mirror_crop_late_requests_and_worker_loss_are_recoverable(camera):
@@ -316,17 +346,19 @@ def test_no_download_or_input_activation_without_separate_consent(
         return Renderer(("ready",)) if target is splats.preview else StubWorker()
 
     monkeypatch.setattr(workers, "Worker", start)
-    d.scene.open("camera")
-    assert not d.scene.source and not starts
     click_control(d, "workspaceScene")
-    assert len(starts) == 1 and starts[0][0] is splats.preview
-    click_control(d, "sceneCamera")
-    assert len(starts) == 1 and not d.devices.active
+    assert d.scene.source == "camera" and not d.scene.worker and not starts
+    assert item(d.window, "sceneSetup")
+    click_control(d, "workspaceScene")
+    assert not d.scene.source and not starts and not d.devices.root.exists()
+    click_control(d, "workspaceScene")
+    click_control(d, "sceneGetModel")
+    assert not starts and not d.devices.active
     assert "27.3 MB" in item(d.window, "allowDownload").property("text")
     click_control(d, "allowDownload")
     assert starts[-1] == (workers.fetch, (d.devices.root, "depth"))
     assert d.devices.download == "depth" and list(d.devices.active) == ["models"]
-    click_control(d, "sceneCamera")
+    click_control(d, "sceneGetModel")
     assert not d.devices.download and not d.devices.active
     click_control(d, "navSettings")
     assert not d.scene.source and not d.scene.worker
@@ -335,7 +367,7 @@ def test_no_download_or_input_activation_without_separate_consent(
 def test_inspection_rejects_mic_control_and_inactive_mirrors(camera):
     d = camera
     d.devices.active["mic"] = StubWorker()
-    d.scene.open("desk")
+    d.scene.open("camera")
     assert not d.scene.source
     d.devices.stop("mic")
     d.session.enabled = True
@@ -348,12 +380,12 @@ def test_inspection_rejects_mic_control_and_inactive_mirrors(camera):
     assert not d.scene.source  # No hand preview open.
     d.devices.models["depth"] = "mismatch"
     d.scene.open("camera")
-    assert not d.scene.source and not d.devices.active["camera"].messages
+    assert not d.scene.worker and not d.devices.active["camera"].messages
 
 
 @pytest.mark.parametrize("frozen", [True, False])
 def test_hand_inspector_copies_exact_rgb_and_palm_at_click_even_while_loading(
-    camera, frozen
+    camera, frozen, monkeypatch
 ):
     d, scene = camera, camera.scene
     cam = d.devices.active["camera"]
@@ -381,30 +413,38 @@ def test_hand_inspector_copies_exact_rgb_and_palm_at_click_even_while_loading(
     QTest.qWait(30)
     control = item(d.window, "handDepth")
     pos = control.mapToScene(control.boundingRect().center()).toPoint()
+    render = Renderer()
+    monkeypatch.setattr(workers, "Worker", lambda *args: render)
     QTest.mouseClick(d.window, Qt.LeftButton, Qt.NoModifier, pos)
-    render = scene.worker
+    assert scene.worker is render
     assert scene.source == "hands" and scene.phase == "loading"
     # After the click, the hand may leave the frame while the model starts.
     stamp += 50
     d.hands.observe(stamp, stamp, [], (w, h, bytes(w * h * 3)), d.hands.preview_serial)
+    render.events_to_send.append(("ready",))
     scene.poll()
     assert scene.phase == "estimating"
-    frame, marks = render.messages[-1][1]
+    frame, marks = render.messages[-1][3]
     assert frame == (w, h, rows)
     assert len(marks["Left palm"]) == 21
     assert marks["Left palm"][0] == pytest.approx((0.48, 0.36))
     assert marks["Left palm"][9] == pytest.approx((0.52, 0.44))
     assert all(m[0] != "scene" for m in cam.messages)
-    render.rendered(scene, marks=[dict(ANCHORS[0], label="Left palm")])
+    render.built(scene)
+    render.rendered(scene, marks=[PALM])
     QTest.qWait(30)
+    if scene.drawing:
+        render.rendered(scene, marks=[PALM])
+    assert scene.live.isActive() is not frozen
+    assert scene.sent[0] == "splats"
     click_control(d, "focus-Left palm")
-    assert render.messages[-1][2] == 0.85
+    assert render.messages[-1][-1] == 0.85
     render.rendered(scene, focus=0.85)
     scene.setLive(True)
     assert scene.live.isActive() is not frozen
     if not frozen:
-        assert render.messages[-1][1] == ((w, h, bytes(w * h * 3)), {})
-    click_control(d, "exitScene")
+        assert render.messages[-1][3] == ((w, h, bytes(w * h * 3)), {})
+    click_control(d, "backToMirror")
     assert not scene.live.isActive() and d.hands.testing and not d.images.scene
     assert bool(d.hands.captured) is frozen
     assert d.images.hands.pixelColor(0, h - 1).red() == (255 if frozen else 0)
@@ -416,6 +456,7 @@ def test_last_view_wins_without_queuing_and_old_images_are_unavailable(camera):
     scene.poll()
     worker = scene.worker
     scene.accept(1, workers.now_ms(), SAMPLE)
+    worker.built(scene)
     initial = scene.view
     scene.configure("splats", 1200, 900, 10, float("nan"), 1)
     scene.configure("unknown", 400, 800, 0, 0, 1)
@@ -423,10 +464,10 @@ def test_last_view_wins_without_queuing_and_old_images_are_unavailable(camera):
     assert initial == scene.view
     for i in range(100):
         scene.configure("splats", i * 100, i * 100, i, -i, i)
-    assert len(worker.messages) == 1
+    assert len(worker.messages) == 2
     worker.rendered(scene)
     version = scene.state["frame"]
-    assert len(worker.messages) == 2 and scene.sent == (
+    assert len(worker.messages) == 3 and scene.sent == (
         "splats",
         760,
         760,
@@ -435,7 +476,7 @@ def test_last_view_wins_without_queuing_and_old_images_are_unavailable(camera):
         2.5,
     )
     worker.rendered(scene)
-    assert len(worker.messages) == 2 and not scene.clock.isActive()
+    assert len(worker.messages) == 3 and not scene.clock.isActive()
     assert camera.images.requestImage(f"scene/{version}", QSize(), QSize()).isNull()
     assert not camera.images.requestImage(
         f"scene/{version + 1}", QSize(), QSize()

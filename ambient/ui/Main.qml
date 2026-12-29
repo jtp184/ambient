@@ -133,6 +133,7 @@ ApplicationWindow {
         if (handTesting && !camera) cameraAction()
     }
     function calibrate(index) {
+        if (viewingScene) desk.scene.close()
         if (index === 0) welcome.follow("Calibration")
         if (index !== 0 && prefs.mirror) desk.action("mirror")
         calibrationIndex = index
@@ -185,7 +186,6 @@ ApplicationWindow {
         else cameraAction(true)
     }
     function cameraAction(explicitDownload = false) {
-        if (viewingScene) desk.scene.close()
         const action = cameraStep.action
         if (camera) desk.action("stop")
         else if (action === "tracking") settings(1, "attention")
@@ -450,21 +450,14 @@ ApplicationWindow {
                 }
             }
             Welcome { id: welcome; shell: root }
-            Item {
+            StackLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumHeight: 0
-                StackLayout {
-                    anchors.fill: parent
-                    // Keep a frozen hand pose and the mirror alive under the inspector.
-                    enabled: !root.viewingScene
-                    opacity: enabled ? 1 : 0
-                    currentIndex: root.pages.indexOf(root.page)
-                    Workspace { id: workspace; shell: root }
-                    Calibration { id: calibration; shell: root }
-                    Commands { id: commands; shell: root }
-                    SettingsPage { id: settingsPage; shell: root }
-                }
-                SceneView { anchors.fill: parent; shell: root; visible: root.viewingScene }
+                currentIndex: root.pages.indexOf(root.page)
+                Workspace { id: workspace; shell: root }
+                Calibration { id: calibration; shell: root }
+                Commands { id: commands; shell: root }
+                SettingsPage { id: settingsPage; shell: root }
             }
         }
 
