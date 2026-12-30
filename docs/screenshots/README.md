@@ -26,7 +26,7 @@ Choose **Try demo**, then **Point**. With the ring closed, press **Enter** to ch
 
 ## Scene previews
 
-In Preview with the mic off, press **3D scene** in Workspace. Press the same button again to return to the display map. The example shows the [full camera reconstruction](../configuration.md#3d-scene-and-camera-depth) on a [public test photo](https://storage.googleapis.com/mediapipe-assets/cats_and_dogs.jpg). Each Gaussian splat carries color from the mirrored image. The gaps behind the animals show where the camera has no information. Drag to orbit or choose **Front** to look straight ahead.
+In Preview with the mic off, press **3D scene** in Workspace. Press the same button again to return to the display map. The example shows the [full camera reconstruction](../configuration.md#3d-scene-and-camera-depth) on a [public test photo](https://storage.googleapis.com/mediapipe-assets/cats_and_dogs.jpg). Each Gaussian splat carries color from the mirrored image. Subtle shading and soft background fill help show the depth change around the animals. Drag to orbit or choose **Front** to look straight ahead.
 
 ![Live camera scene with four animals in front of a pink backdrop](scene.png)
 
@@ -38,7 +38,11 @@ In Preview with the mic off, press **3D scene** in Workspace. Press the same but
 
 ## Calibration and control
 
-The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.png) to tell you when to adjust, hold still or bring your eyes back into view. Keep looking at the center as you turn or tilt. If the [shoulder tilt](head-turn.png) stays amber when you’re in position, press **Enter** to accept the angle and hold still as the ring closes. For [nearby dots](close-pair.png), move just your eyes and follow the filled one.
+[Gaze calibration](../live-validation.md) uses [color and shape](reticles.png) to tell you when to adjust, hold still or bring your eyes back into view. [Follow the light](follow-light.png) around each screen. Keep looking at the center as you [turn your head](head-turn.png). If the brackets stay amber when you’re in position, press **Enter** to accept the angle and hold still as the ring closes. For [nearby dots](close-pair.png), move just your eyes and follow the filled one. **Mute** or **M** toggles spoken guidance and taps.
+
+| Follow the light | Keep watching the center | Follow the filled dot |
+| --- | --- | --- |
+| [![Moving light with a short trail](follow-light.png)](follow-light.png) | [![Small head turn to the left](head-turn.png)](head-turn.png) | [![A pair of nearby targets](close-pair.png)](close-pair.png) |
 
 [Accuracy review](calibration.png) compares the gaze estimates with five check targets per display. Here the portrait displays qualify for window actions and the center display qualifies for direct pointing. **Shifts** and **Both dots** show how well the map distinguished four fresh pairs on each display.
 
@@ -58,15 +62,15 @@ The [detailed gaze pass](../live-validation.md) uses [color and shape](reticles.
 
 [Voice calibration](test-voice.png) compares your example with the transcript, matched action and reply. [Keyboard calibration](test-keys.png) checks a shortcut without running it.
 
-[Whistle calibration](../whistles.md#calibrate-your-whistles) starts with your low and high notes. Then whistle two groups of three at any comfortable pitch. Watch the volume strip for dark gaps between notes. Match each [highlighted shape](whistle-check.png) before you [review the changes](whistle-review.png).
+[Whistle calibration](../whistles.md#calibrate-your-whistles) starts with your low and high notes. Then whistle two groups of three at any comfortable pitch. Louder notes have taller bars. Look for gaps between them. Match each [highlighted shape](whistle-check.png) before you [review the changes](whistle-review.png).
 
 | An exact voice match | A pause between groups |
 | --- | --- |
 | ![Voice test for Take five](test-voice.png) | ![Three notes detected, waiting for the second group](test-whistle.png) |
 
-[Hand calibration](hand-idle.png) shows examples before you turn on the camera. **Preview hands** draws the joints over the full mirrored frame. This example uses the [MediaPipe thumb test image](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) and its reflection. “Double lift” is a custom two-hand pose. Reassign, re-record or switch off either preset just as you would a recorded pose in [Commands → Hands](gestures.png).
+[Hand calibration](hand-idle.png) shows examples before you turn on the camera. The [alignment mirror](hand-ready.png) uses the full camera view. **Preview hands** draws joints over the image and shows recognized or capturable gestures alongside it. **Capture pose** freezes [the completed hold](hand-capture.png). These captures use the [MediaPipe thumb test image](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg). Reassign, re-record or switch off either preset just as you would a recorded pose in [Commands → Hands](gestures.png).
 
-![Mirrored hands with numbered fingertips, wrist labels and the Double lift gesture detected](hands.png)
+![A right hand with colored fingertips and an illustration marked Ready to capture](hands.png)
 
 ## Commands and settings
 
@@ -98,7 +102,7 @@ The [phrase editor](shortcuts.png) pairs “Save draft” with **Ctrl+Shift+S**.
 
 ## Sound
 
-[Sound → Speech](../configuration.md#spoken-replies) offers system and neural voices, a sample, speaker selection, speed, volume and optional replies. In [Sound → Cues](cues.png), choose a tone or a short WAV for each event. The play buttons work with cues switched off.
+[Sound → Speech](../configuration.md#spoken-replies) offers system and neural voices, a sample, speaker selection, speed, volume and optional replies. In [Sound → Cues](cues.png), choose a style for the built-in sounds and pick a tone or a short WAV for each event. The play buttons work with cues switched off.
 
 ![Sound cues with individual switches, sound choices and preview buttons](cues.png)
 

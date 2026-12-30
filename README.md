@@ -2,7 +2,7 @@
 
 Look at a window and say **“focus here.”** Or look at a small target, magnify it and put the pointer there with a shortcut. Ambient learns where you look across your displays using a regular webcam. Gaze selects a target. You decide when to act.
 
-**Alpha 0.4.0a2 · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
+**Alpha 0.4.0a3 · Linux, X11 and i3.** Try the camera-free demo first. The [alpha test guide](docs/alpha-testing.md) walks through setup, safe exits, known limits and what to report.
 
 ![A settled gaze point on the ultrawide center display, flanked by two portrait displays](docs/screenshots/tracking.png)
 
@@ -47,12 +47,12 @@ Keep that environment if you use its menu entry. `ambient launcher remove` remov
 Choose **Try demo** in the welcome tour. In the [simulated Workspace](docs/screenshots/tour-demo.png), choose **Point** and watch the mint ring close. Press **Enter** to select the target and **Enter** again to confirm, or **Esc** to cancel. Only the example pointer moves. To replay the tour, choose **Setup tour** in Workspace with inputs off or **Settings → Appearance → Replay tour**.
 
 1. Choose **Set up gaze** in the tour. The mint outline marks the next control. Download the gaze model if needed, then choose **Start camera** at the top of the panel. Check for a marker over each eye. Use **Close** if your face is small or **Wide** if you turn out of view. Choose a specific camera in **Settings → Devices** if needed.
-2. In **Calibration → Gaze**, choose **Begin calibration**. Allow about 75 seconds per display. Look at the filled dot. Amber brackets mean adjust, a mint ring fills during a hold, and a red cross means tracking was lost. If a [head movement](docs/screenshots/head-turn.png) stays amber when you’re in position, press **Enter** or choose **Use this pose** and keep still until the ring closes. **Space** skips the remaining movements on this display. Follow nearby dots with just your eyes. **P** pauses, **Backspace** repeats a target and **Esc** exits.
+2. In **Calibration → Gaze**, choose **Begin calibration**. Follow [one moving light](docs/screenshots/follow-light.png). Allow about 45 seconds for one display. When it stops, keep looking until the mint ring closes and you hear a tap. Press **M** to mute the instructions and taps. Keep looking at the center during [head movements](docs/screenshots/head-turn.png). **Enter** accepts a difficult pose and **Space** skips the remaining movements. When two dots appear, move just your eyes to the filled one. **P** pauses, **Backspace** repeats a target and **Esc** exits.
 3. Inspect the five accuracy checks and the separate results for nearby dots. Save a useful calibration. With the camera off, hover over a display in Workspace to see its last checks. In **Calibration → Gaze → Practice pointing**, compare direct pointing and the lens on 24 and 44 px squares. Try to hit both neighbors in each pair.
 4. Open **Calibration → Actions → Start practice**. Choose Point, look at a target and press **Enter** once the mint ring closes. Look back at the target and press Enter again to confirm, or **Esc** to cancel. Confirming here leaves your desktop unchanged.
 5. Select **Control** when the results look right. Read which actions take effect immediately. **Ctrl+Alt+R** returns to Preview. **Ctrl+Alt+P** or **Stop all** releases both inputs and returns to Preview.
 
-The gaze ring glides between camera frames and briefly anticipates steady movement. Only the ring uses prediction. Gaze-based commands keep the same hold and targeting checks. Adjust **Settings → Tracking → Smoothing** to trade steadiness for response time.
+The gaze ring steadies as you settle and dims during fast glides, including moves between displays. Only the ring uses prediction. Gaze-based commands keep their hold and targeting checks. Adjust **Settings → Tracking → Smoothing** to trade steadiness for response time. When more than one face is visible, Ambient prefers the nearest by estimated depth. A change of subject interrupts the hold.
 
 Each display earns its own level of control. **Pointer** allows a direct pointer move. **Window** requires the precision lens for pointing. **Preview** withholds actions. Ambient never clicks automatically. Webcam accuracy varies with position and lighting. Use **Check again** after a break or **Recenter** for a small consistent offset. See [Getting accurate gaze](docs/live-validation.md).
 
@@ -70,7 +70,7 @@ In **Preview** with the mic off, select **3D scene** in Workspace. The same butt
 
 Drag to orbit the **Splats** view and scroll to zoom. Click a subject to pause and highlight its depth. Switch to **Depth** or **Color** to compare the same frame. The [Gaze and Hands mirrors](docs/configuration.md#3d-scene-and-camera-depth) open the same viewer, with markers attached to the detected eyes and hand joints.
 
-The optional 27.3 MB model runs locally. [Depth](docs/research/scene-depth.md) is relative within each image. Rotating can expose gaps behind objects the camera can’t see. Frames stay in memory and never determine desktop targets. **Esc** closes the view. **Stop all** also turns off the camera.
+The optional 27.3 MB model runs locally. [Depth](docs/research/scene-depth.md) is relative within each image. As you drag, the viewer lowers render resolution, shades curved surfaces and softly fills some hidden edges using nearby background colors. Release to see full detail. A single camera can still leave gaps. Scene frames stay in memory and never determine desktop targets. **Esc** closes the view. **Stop all** also turns off the camera.
 
 ## Everyday controls
 
@@ -102,7 +102,7 @@ In the lens, look at the enlarged target, wait for the ring to settle and press 
 
 Try “take five” with **Pause media** and the reply “Enjoy your break.” Or use **Reply only**. Enable **Spoken replies** in **Settings → Sound → Speech**. Both the system voice and optional [23 MB neural voice](docs/configuration.md#spoken-replies) need eSpeak NG and either `paplay` or `aplay`.
 
-**Sound cues.** In **Settings → Sound → Cues**, preview any sound, choose a built-in tone or a short local WAV file, and switch individual events on or off. [Cue volume](docs/configuration.md#sound-cues) is independent of speech.
+**Sound cues.** In **Settings → Sound → Cues**, choose Classic, Mellow, Wood or Glass. Preview any event and pick from nine built-in sounds or a short local WAV. [Cue volume](docs/configuration.md#sound-cues) is independent of speech.
 
 **Custom actions.** In the [voice editor](docs/screenshots/shortcuts.png), record or type a hotkey, choose an application, or save a shell or Python snippet. These actions always require explicit confirmation in Control. Scripts run as your user. Review any configuration you import.
 
@@ -110,9 +110,9 @@ Try “take five” with **Pause media** and the reply “Enjoy your break.” O
 
 **Approvals.** In **Settings → Safety**, you can independently allow a mapped whistle or hand pose to approve typing, closing windows, sending hotkeys, launching apps and running scripts. Both permissions start off. Try a harmless command first. A false match can approve a real action.
 
-**Whistles.** Choose **Calibration → Whistles → Start calibration**. [Measure your range and pauses](docs/whistles.md), match the highlighted patterns, then review and save. Pitch can vary while measuring pauses. Dark gaps in the volume strip show quiet breaks. In **Commands → Whistles**, check what each pattern does and the outcome of the last match. Try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
+**Whistles.** Choose **Calibration → Whistles → Start calibration**. [Measure your range and pauses](docs/whistles.md), match the highlighted patterns, then review and save. Pitch can vary while measuring pauses. Taller, brighter [bars](docs/screenshots/test-whistle.png) mean louder sound. Leave a clear gap between notes. An amber dash means the detector is unsure of the pitch. In **Commands → Whistles**, check what each pattern does and the outcome of the last match. Try mapping a rising glide to **Move pointer** and a falling glide to **Confirm**. Enable **Live whistles**. In **Calibration → Actions**, start practice and use the mic button in the footer for **Whistles only**. Then look at a target, whistle up, wait for the prompt and whistle down. You can also use bends or three to seven separate notes. Direct whistled actions ask first by default.
 
-**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off. Get the hand model, then choose **Preview hands**. Raise one or both hands and watch the [joints and colored fingertips](docs/screenshots/hands.png) follow your hands in the camera mirror. Record a pose for either hand, a specific side or both hands together. **End preview** leaves the camera on. **Stop all** turns it off. In **Commands → Hands**, search, assign, disable or replace a pose. Open palm starts with Cancel and closed fist starts off. Lower both hands between gestures. [See the hand setup guide](docs/configuration.md#hand-gestures).
+**Hands.** **Calibration → Hands** shows [labeled examples](docs/screenshots/hand-idle.png) with the camera off and a [full camera mirror](docs/screenshots/hand-ready.png) when it’s on. Get the hand model, then choose **Preview hands**. Watch the [illustrations](docs/screenshots/hands.png) show the nearest hands, recognized gestures and capture readiness. Record a pose for either hand, a specific side or both hands together. **End preview** leaves the camera on. **Stop all** turns it off. In **Commands → Hands**, search, assign, disable or replace a pose. Open palm starts with Cancel and closed fist starts off. Lower both hands between gestures. [See the hand setup guide](docs/configuration.md#hand-gestures).
 
 | Keep working with the panel hidden | Follow a tune through its closing pause |
 | --- | --- |

@@ -6,7 +6,7 @@ Open **Settings** in the desktop app. Changes save to the profile selected in th
 
 - **Devices** selects the camera, capture size, rate and microphone. Automatic looks for the first camera that returns a color frame. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
-- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The ring glides between frames and briefly predicts steady movement. Set smoothing to **0 ms** to disable both effects. Prediction never advances a hold or changes a command target. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
+- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The ring glides between frames, steadies on small corrections and becomes translucent during fast sweeps. It briefly predicts consistent movement. Set smoothing to **0 ms** to disable both effects. Prediction never advances a hold or changes a command target. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
 - **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Command speech always needs arming. Changing attention level or hand tracking returns to Preview. Switching between Watching and Attentive reuses the camera and keeps a continuous mic session. The Workspace indicator shows the active level, so a missing or unavailable hand model leaves it at Watching. Off stops both inputs.
 - **Safety** controls confirmation and permissions. **Calibration → Voice → Timing** adjusts time to start speaking, pause after speaking and time to confirm. The last setting applies to every input.
 - **Sound** has separate controls for [spoken replies](#spoken-replies) and [sound cues](#sound-cues).
@@ -30,10 +30,10 @@ If the camera is off, choose **Start camera** when you’re ready. Ambient needs
 Try holding one hand in front of the background. In **Splats**, drag or use the arrow keys to orbit. Scroll or press **+** or **−** to zoom. **Front** or **Home** faces the camera at 100% zoom. Toggle **Markers** to see the underlying image. **Depth** colors nearby areas amber and distant areas purple. **Color** shows the mirrored camera frame.
 
 - **Pause** freezes the image you see, even if a new frame is being processed. Click a surface or choose **Eyes** or a palm to pause and highlight that depth. Other layers dim and **Color** blurs them. **All depths** clears the highlight.
-- **Live** updates at up to five frames per second, depending on the CPU. You can change views or orbit while it runs. With the image focused, **Space** toggles playback. Switching to another window pauses updates.
+- **Live** updates at about three new exposures per second or fewer, depending on the CPU. You can orbit between exposures. While dragging, the viewer uses a smaller image and restores full detail on release. With the image focused, **Space** toggles playback. Switching to another window pauses updates.
 - **New frame** takes a fresh sample while paused and clears focus. A captured pose has no live or refresh controls.
 
-[Depth](research/scene-depth.md) is relative to the current image. Reflections and thin edges can confuse the model. Orbiting exposes gaps where the camera had no view. The scene cannot measure physical distances, identify objects or supply action targets.
+[Depth](research/scene-depth.md) is relative to the current image. Reflections and thin edges can confuse the model. Subtle shading follows surface contours. Soft background color fills some newly exposed areas. These areas cannot be picked, and larger turns can still show gaps. The scene cannot measure physical distances, identify objects or supply action targets.
 
 **Esc** closes the scene and returns to the display map or mirror. Closing the scene leaves the camera running if it was on. **Stop camera** or **Stop all** releases it. Ambient keeps the images in memory. The preview is visible to anyone viewing your shared screen.
 
@@ -97,7 +97,11 @@ Voice and whistle tests stop other inputs and leave desktop control off. Voice w
 
 ## Hand gestures
 
-Get the hand model in **Settings → Devices** or **Calibration → Hands**. Choose **Preview hands** to enable Attentive tracking. The mirror pauses gaze and turns off desktop commands and the mic. **End preview** or leaving the tab clears the image and resumes gaze with the camera on in Preview. Use **Stop all** to release it. You can turn hand tracking off in **Commands → Hands**.
+Get the hand model in **Settings → Devices** or **Calibration → Hands**. With the camera off, Hands shows a preview box and two labeled examples. With it on, use **Show mirror** or **Hide mirror** to check [full-frame alignment](screenshots/hand-ready.png). Opening this page alone leaves a stopped camera off.
+
+Choose **Preview hands** to enable Attentive tracking. This pauses gaze and turns off desktop commands and the mic. The illustrations update from your hand joints. They show recognized poses, capture readiness for the selected side and [the captured shape](screenshots/hand-capture.png). **End preview** resumes gaze and the alignment mirror. Leaving the tab clears the hand images. Use **Stop all** to release the camera. You can turn hand tracking off in **Commands → Hands**.
+
+When several hands appear, Ambient estimates relative distance from palm proportions. It favors the closest hand and keeps a nearby left and right hand together. It can confuse hands at similar distances or with different actual sizes. **Side unclear** prevents a pair from matching. Test with helpers in Preview only.
 
 The mirror shows the entire camera view, including areas outside the gaze crop. Raise your hands with your wrists in view. Left and Right refer to your own hands. If you see **Side unclear**, separate your hands and turn your palms toward the camera. The fps counter shows how often the preview receives a processed frame. If it stays low, try a smaller capture size in **Settings → Devices**. Changing resolution selects a different gaze map.
 
@@ -125,6 +129,8 @@ The capture editor writes `[hands.poses]` and `[hands.bindings]`. For a left-onl
 
 ## Spoken replies
 
+**Calibration → Gaze** has a separate **Mute** button. By default, setup speaks local instructions and plays a tap at each successful hold, even with spoken replies and command cues off. **M** toggles both during the guide. Speech uses the selected voice and volume. Taps follow the built-in cue style at 70% of the cue volume. Install `espeak-ng` for speech and either `paplay` or `aplay` for playback. If only the player is available, taps still work. The visual instructions always remain available.
+
 **Settings → Sound → Speech** works with the camera and microphone off. Install `espeak-ng` and either `paplay` or `aplay`. Use **Listen** to audition the system voice. For more voices choose **Neural** and **Get model** or run `ambient models get speech`. Try one of the five presets or enter any speaker ID from 0 to 903. Both engines use English pronunciation.
 
 Spoken replies take priority over tones. By default they announce action types and outcomes without reading transcripts or window titles. A phrase can have its own reply. A confirmation prompt still describes the proposed action. Ambient uses your reply after success or in a labeled preview. Failed and cancelled actions skip it. **Reply only** speaks the configured response directly. With replies off, messages still appear on screen. The mic stays open during playback and discards input until 240 ms after the player finishes. Press the speaker icon to silence it, or use the arm shortcut to interrupt a reply and listen with the command mic. A pending confirmation keeps its original deadline. Increase **Time to confirm** under **Calibration → Voice** if you need longer.
@@ -132,6 +138,7 @@ Spoken replies take priority over tones. By default they announce action types a
 ```toml
 [feedback]
 voice = "silent"   # "verbal" enables replies
+calibration_audio = true
 engine = "system"  # or "neural"
 speaker = 21
 speed = 100        # 75 to 150 percent
@@ -142,11 +149,11 @@ New configurations set Quiet to silent. Existing profiles inherit shared setting
 
 ## Sound cues
 
-Open **Settings → Sound → Cues**. Use the play button to hear an event even with automatic cues off. Pick a sound for each event, toggle individual events and adjust cue volume separately from speech. The main switch mutes every automatic cue without changing the assignments. Spoken replies take priority when both apply. Cues use `paplay` or `aplay` and work without a speech engine.
+Open **Settings → Sound → Cues**. Use the play button to hear an event even with automatic cues off. Pick a sound for each event, toggle individual events and adjust cue volume separately from speech. The main switch mutes every automatic command cue without changing the assignments. Spoken replies take priority when both apply. Cues use `paplay` or `aplay` and work without a speech engine.
 
 If you approve commands by whistle, choose a short confirmation cue. The mic ignores input during playback. For more time, increase **Calibration → Voice → Time to confirm**.
 
-Each picker offers six built-in sounds and **Choose WAV…**. Choose a local uncompressed PCM WAV file up to three seconds long, mono or stereo, at 8–96 kHz. The profile stores the absolute path. Keep the file there or choose it again if it moves. Missing files silence that event and display a message in Cues. **Restore default cues** resets Base. **Use Base cues** removes the current profile’s overrides. Both preserve the main switch.
+Choose **Classic**, **Mellow**, **Wood** or **Glass** for all built-in sounds in this profile. The style leaves custom WAVs unchanged. Each picker offers nine built-in sounds and **Choose WAV…**. Choose a local uncompressed PCM WAV file up to three seconds long, mono or stereo, at 8–96 kHz. The profile stores the absolute path. Keep the file there or choose it again if it moves. Missing files silence that event and display a message in Cues. **Restore default cues** resets Base. **Use Base cues** removes the current profile’s overrides. Both preserve the main switch.
 
 ```toml
 [desktop]
@@ -154,6 +161,7 @@ cues = true
 
 [cues]
 volume = 75
+style = "wood"   # classic, mellow, wood or glass
 
 [cues.sounds]
 confirm = "confirm"    # Double tap
@@ -161,7 +169,7 @@ done = "armed"         # Rise
 cancel = "cancel"      # Fall
 preview = "tap"
 error = "low"          # Low pulse
-# Use "approval" for Chime or an absolute path such as "/home/me/alert.wav".
+# Also available are "approval", "tick", "knock", "bounce" or an absolute WAV path.
 
 [cues.enabled]
 confirm = true

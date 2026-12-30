@@ -19,7 +19,11 @@ python -m pytest -q
 
 Replay and scoring need no hardware or downloaded models. The Linux example proposes moving a window from center to left using the gaze at speech onset, even though gaze changes mid-command. Try `--platform mac` for the empty platform plan, `--format hud` for a text view or `--format i3bar` for a finite status stream. The HUD and bar omit payloads. Default JSON can contain transcripts and other private data.
 
-`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.4.0a2`. It receives the wheel, source archive and `SHA256SUMS` after verification.
+`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.4.0a3`. It receives the wheel, source archive and `SHA256SUMS` after verification.
+
+## Gaze calibration paths
+
+Run `OPENBLAS_NUM_THREADS=1 python -m bench.pursuit --seeds 64` to [compare the moving light, a nine-point grid, a spiral, a figure eight and the previous routine](../docs/live-validation.md#choosing-the-path). The simulator exercises the desktop guide and fit without opening a camera or reading personal calibrations. Each method is evaluated at the same 300 unseen positions per run. The continuous paths try a delay estimated from head and iris motion (`auto`) and a missed 1.2-second section (`miss`). The spiral also tries fixed corrections of 0 and 160 ms. The loop run with blinks tests its own recovery. These are experiments with synthetic observations.
 
 ## Fixture and configuration tools
 
