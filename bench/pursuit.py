@@ -1,9 +1,9 @@
 """Synthetic gaze calibration comparison, independent of any camera or saved map.
 
 Run with python -m bench.pursuit --seeds 64. All methods see the same test
-positions. The loop and spiral use the same compensated head turns. The spiral experiments are
-deliberately separate from the desktop. They assume a clock offset between
-the displayed stimulus and the measured response, in milliseconds.
+positions. The animated loop and continuous paths share four head turns.
+The spiral and figure eight are experiments only. Compare fixed and measured
+response delays, then hold the eyes still through part of the moving path.
 """
 
 import argparse
@@ -16,6 +16,7 @@ from ambient.desktop.tracking import NINE, POSES, Guide
 SCREEN = Screen("desk", 0, 0, 1920, 1080)
 SIGMA = (0.38, 0.38, 0.005, 0.004, 0.002, 0.002, 0.001, 0.35, *([0.003] * 5))
 SIZE = (SCREEN.width, SCREEN.height)
+PATH_MS = 9000
 
 
 def features(xy, head):
@@ -39,26 +40,56 @@ def features(xy, head):
 
 def spiral(t):
     angle = t * 3.5 * np.pi
-    return 0.5 + 0.45 * t * np.array([np.cos(angle), np.sin(angle)])
+    return 0.5 + np.expand_dims(0.45 * t, -1) * np.stack(
+        (np.cos(angle), np.sin(angle)), axis=-1
+    )
 
 
-def spiral_holds(seed, delay, correction):
-    """Use 20 short observations along a nine-second expanding spiral."""
+def figure_eight(t):
+    angle = 2 * np.pi * t
+    return 0.5 + 0.4 * np.stack((np.sin(angle), np.sin(2 * angle)), axis=-1)
+
+
+def estimate_lag(path, times, data):
+    """Align the two axes of head and iris motion with the displayed path.
+
+    Use only the training stream. Neither the imposed response delay nor the
+    coordinates of any independent checks are available to the estimator.
+    """
+    raw = data[:, :4]
+    normalized = (raw - raw.mean(axis=0)) / np.maximum(raw.std(axis=0), 0.0001)
+    motion = (normalized[:, :2] + normalized[:, 2:]) * (-1, 1)
+    candidates = np.arange(0, 460, 10)
+    positions = path(np.clip((times - candidates[:, None]) / PATH_MS, 0, 1))
+    centered = positions - positions.mean(axis=1, keepdims=True)
+    scores = np.mean(
+        centered / positions.std(axis=1, keepdims=True) * motion, axis=(1, 2)
+    )
+    return candidates[scores.argmax()]
+
+
+def moving_holds(path, seed, delay, correction=None, *, miss=False):
+    """Sample 20 short windows of a continuous nine-second trajectory."""
     rng = np.random.default_rng(seed)
-    times = np.arange(0, 9300, 50)
+    times = np.arange(0, PATH_MS + 300, 50)
     head = np.linspace(*rng.normal(0, 0.4, (2, 3)), len(times))
     lag = times - delay + rng.normal(0, 12, len(times))
+    if miss:
+        # The camera still sees the eyes, but they linger at one spot.
+        lag = np.where((times >= 3100) & (times < 4300), 3100, lag)
+    target = path(np.clip(lag / PATH_MS, 0, 1)) * SIZE
     observed = [
-        features(rng.normal(spiral(t) * SIZE, 9), p)
-        for t, p in zip(np.clip(lag / 9000, 0, 1), head, strict=True)
+        features(rng.normal(xy, 9), p) for xy, p in zip(target, head, strict=True)
     ]
     data = rng.normal(observed, SIGMA)
-    times = (times - correction) / 9000
+    if correction is None:
+        correction = estimate_lag(path, times, data)
+    times = (times - correction) / PATH_MS
     for start in np.linspace(0.02, 0.95, 20):
         keep = (times >= start) & (times <= start + 0.03)
         yield Fixation(
             SCREEN,
-            *spiral(np.median(times[keep])),
+            *path(np.median(times[keep])),
             tuple(np.median(data[keep], axis=0)),
             tuple(data[keep]),
         )
@@ -155,8 +186,14 @@ def comparison(seed, delay, blink):
         "nine": GazeMap.fit(grid),
     }
     for correction in (0, 160):
-        samples = list(spiral_holds(seed + 1000, delay, correction))
+        samples = list(moving_holds(spiral, seed + 1000, delay, correction))
         models[f"spiral-{correction}"] = GazeMap.fit(samples + poses)
+
+    for name, path in (("spiral", spiral), ("eight", figure_eight)):
+        for miss in (False, True):
+            key = f"{name}-miss" if miss else f"{name}-auto"
+            samples = list(moving_holds(path, seed + 1000, delay, miss=miss))
+            models[key] = GazeMap.fit(samples + poses)
 
     # Scores here are independent of the five single-target checks in the app.
     rng = np.random.default_rng(seed + 2000)
@@ -181,6 +218,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, default=32)
     args = parser.parse_args()
+    if args.seeds < 1:
+        parser.error("Use at least one seed.")
+    print("auto estimates delay from motion. miss also skips 1.2 s of pursuit.")
     print("Mean pixel error percentiles across runs · typical p50 p90 · turned p50 p90")
     for delay, blink in ((180, False), (310, False), (180, True)):
         rows = [comparison(seed, delay, blink) for seed in range(args.seeds)]

@@ -1,21 +1,43 @@
 # Getting accurate gaze
 
-Allow about 75 seconds per display for calibration, plus time for pauses, blinks and head movements. Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
+Allow about 45 seconds for one display with spoken guidance, or 35 seconds muted. Add roughly 30 seconds for each extra display and allow time for blinks, pauses and adjustments. Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
 
 ## Align once
 
 1. Choose **Start camera** at the top of the panel and open **Calibration → Gaze**. In the mirror, look for two green eye markers and **Both eyes in view**. Turn toward the furthest corners of your workspace. Check that your eyes remain in view.
 2. Use **Center** for a typical widescreen webcam. Choose **Close** if the face is distant or **Wide** for more room to turn. These change the crop before detection. They cannot restore detail that the camera missed. If your eyes look blurred, improve the light or try a higher capture size in Settings.
-3. Choose **Begin calibration**. Follow the filled dot and the arrows between displays. Amber brackets mean the target is settling or you need to adjust. A mint ring fills while Ambient measures a hold. It should close completely before the dot moves, even on a repeat calibration. A red cross means it lost the eye signal. Blink as needed. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** exits without replacing your saved calibration.
-4. Look at 17 positions on each display. Each hold takes at least 900 ms after settling. At the center, [follow the instructions](screenshots/head-turn.png) to turn, raise and lower your chin, tilt toward each shoulder and return to your usual position. Keep your eyes on the center. If the dot stays amber while you’re already in position, press **Enter** or click **Use this pose**. It accepts the head angle for this target and measures a fresh hold. **Space** skips the remaining head movements on this display.
-5. When [two dots appear](screenshots/close-pair.png), look at the filled one. When they swap, move just your eyes. The app repeats the pair if your head turns between holds. Each display has four training pairs, one in each direction.
-6. Finish **Checking accuracy** and **Checking close pairs**. These use five single targets and four new pairs per display. Inspect the [plot](screenshots/calibration.png). Longer lines mean larger errors. **Save calibration** applies the results to all displays. **Keep previous** leaves your stored map alone.
+3. Choose **Begin calibration** and [follow the light](screenshots/follow-light.png). When it stops, keep watching until the mint ring closes. A tap marks each capture, including the last one. Arrows and spoken directions guide you between displays. The **Mute** button or **M** silences both taps and speech. Unmute to hear the current instruction again. [Set up local audio](configuration.md#spoken-replies) if needed.
+4. Keep looking at the center during the four [small movements](screenshots/head-turn.png) on the largest display. Turn left and right, then raise and lower your chin. If the brackets stay amber when you’re in position, press **Enter** or click **Use this pose**. Hold still while Ambient measures your gaze. **Space** skips the remaining head movements.
+5. When [two dots appear](screenshots/close-pair.png), watch the filled one. Move just your eyes when it changes sides. The pair repeats if your head turns between holds. A red cross means the signal was lost. Blink as needed. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** leaves your saved calibration intact.
+6. Inspect the [plot](screenshots/calibration.png) after the last hold. Longer lines indicate larger errors. **Save calibration** applies the results to all displays. **Keep previous** leaves your stored map alone.
 
 With the camera off, hover over the simulated displays in Workspace to [see the saved calibration](screenshots/saved-map.png). An older map may show only hit counts. Use **Check again** and **Save checks** for individual points.
 
 The reticle reports whether Ambient can measure your pose and a steady gaze. The independent checks tell you how closely the finished map predicts the targets. Adjust everyday dwell time separately under **Settings → Tracking → Hold time**.
 
 Use **Check again** to repeat just the checks with your existing fit. New maps include the fresh pair tests. Older maps saved without pairs still use the five single targets. The [comparison](screenshots/recheck.png) puts saved numbers below fresh ones and flags a drop in grade. **Save checks** updates the measurements without changing the fit. **Keep previous** discards the new results.
+
+## Choosing the path
+
+The guide visits each display once. Nine locations cover the center, corners and edge midpoints. Four more holds at the same center teach the model how the eyes compensate for head movement. The fit spans the desktop, so these four holds happen just once. The guide interleaves five additional test locations on each display. Four also start a 52 px eye movement. This totals 22 holds on one screen or 58 on three, down from 46 and 138. All test locations and their neighbors stay out of training.
+
+We compared an expanding spiral, a figure eight and an animated path with short stops. The continuous paths cover a lot of ground in nine seconds, but a person may lead or trail the light. In the shipped loop, camera observations during travel help decide when the eyes have settled. Only stationary holds supply target coordinates. A single light also gives a less ambiguous point to follow than a scene with several moving objects.
+
+The [replay](../bench/README.md#gaze-calibration-paths) compares 64 simulated runs at 20 Hz on a 1920 × 1080 display with a 180 ms response delay. Each row shows the mean of the per-run median and 90th percentile pixel errors on 300 unseen targets. The second column of scores uses more variation in head position. This simulation assumes the head follows part of the gaze movement.
+
+| Calibration data | Usual posture, median / p90 | More head motion, median / p90 |
+| --- | ---: | ---: |
+| Previous routine, 33 fitting holds | 24.4 / 44.4 | 25.6 / 46.8 |
+| Moving light, nine locations and four turns | 25.1 / 45.8 | 27.4 / 49.5 |
+| Nine locations alone | 26.2 / 47.8 | 48.1 / 98.6 |
+| Continuous spiral and four turns | 113.5 / 178.1 | 114.2 / 180.4 |
+| Same spiral with a 160 ms timing correction | 29.1 / 52.8 | 31.5 / 57.2 |
+| Spiral with estimated delay | 27.3 / 49.7 | 29.8 / 54.2 |
+| Figure eight with estimated delay | 25.7 / 46.9 | 28.1 / 51.2 |
+
+At 310 ms response delay, the fixed correction gave 94.7 px median error for the spiral, compared with 25.2 px for the moving light. Estimating the delay from the correlation between the displayed path and the head and iris measurements brought the spiral back to 27.3 px. The figure eight looks promising when the eyes follow it closely. In a separate trial at 180 ms, the simulated eyes lingered at one spot for 1.2 seconds while the target continued. Median error rose to 36.5 px for the figure eight and 31.3 px for the spiral. The guide uses short stops so the viewer can catch up.
+
+A full simulated single-display run took about 34 seconds without speech and 45 seconds with eSpeak NG and a timed local audio sink. A simulated three-display run in X11 and i3 finished in 106 seconds with all 58 taps and one review. These trials measure the timing tradeoff in a model. Actual accuracy, fatigue and responsiveness still need checking with a person and a webcam.
 
 ## Interpret your result
 
@@ -27,7 +49,7 @@ Hover over a score heading for a short explanation. Errors are distances in logi
 | Window | All five hits and 90th percentile up to 25% of the shorter dimension | Window actions and pointing through the lens |
 | Preview | Below the Window threshold | Tracking and accuracy feedback only |
 
-The grade uses only the five single targets. The separate **close pair** results measure two different things on dots spaced 52 logical pixels apart.
+The grade uses only the five test locations. The **close pair** results use four of these locations and one neighbor each, spaced 52 logical pixels apart.
 
 - **Shifts** counts how often the estimated movement followed the intended direction and distance with less than 26 px of error. A consistent offset can still give a good shift.
 - **Both dots** counts pairs where each gaze estimate landed less than 26 px from its target. A good shift with few accurate landings suggests checking for an offset. Try **Recenter** if the errors point the same way across the screen.
@@ -42,13 +64,13 @@ For a repeatable edge check, hold your gaze at the center, then near each outer 
 
 The [reticle tests](../tests/test_reticle.py) replay independent camera and display clocks. A synthetic 20 Hz camera supplies coordinates with 12 px of noise per axis. The display runs at 60 Hz. The two columns below use the same observations and the same command tracker. The first repeats the latest tracker coordinates until the next camera frame arrives. The second samples the animated ring. Run `python -m pytest -q tests/test_reticle.py` to check the motion limits.
 
-| Synthetic check in 0.4.0a2 | Tracker coordinates | Visible ring |
+| Synthetic check in 0.4.0a3 | Tracker coordinates | Visible ring |
 | --- | ---: | ---: |
-| Stationary hold, 95th percentile of movement per display tick | 2.24 px | 1.41 px |
-| Circular sweep, largest movement per display tick | 139.82 px | 28.79 px |
-| Circular sweep, 95th percentile distance from the moving test point | 113.62 px | 45.64 px |
+| Stationary hold, 95th percentile of movement per display tick | 1.41 px | 1.00 px |
+| Circular sweep, largest movement per display tick | 151.34 px | 28.79 px |
+| Circular sweep, 95th percentile distance from the moving test point | 124.22 px | 45.64 px |
 
-The hold uses seed 452. The sweep uses seed 1 on a circle of radius 430 px, one turn in three seconds. Both omit the initial half-second. These checks describe visual motion with synthetic inputs. They cannot establish real webcam accuracy. The ring’s short prediction never contributes to a command or dwell timer. Try **Settings → Tracking → Smoothing** at 0 ms and 140 ms to compare the response on your camera.
+The ring dims on fast motion and brightens when it slows. The hold uses seed 452. The sweep uses seed 1 on a circle of radius 430 px, one turn in three seconds. Both omit the initial half-second. These checks describe visual motion with synthetic inputs. They cannot establish real webcam accuracy. The ring’s short prediction never contributes to a command or dwell timer. Try **Settings → Tracking → Smoothing** at 0 ms and 140 ms to compare the response on your camera.
 
 #### Earlier tracker comparison
 
@@ -105,7 +127,8 @@ The lens shows a frozen image. Leave it and start again if the content changes. 
 | Symptom | What to try |
 | --- | --- |
 | The marker consistently lands to one side | Choose **Recenter**. Look at each display center and repeat the checks for your map. Save if the offsets improve. |
-| The left shoulder movement stays amber | Tilt your left ear gently toward your shoulder. Keep your face toward the display. Check the cue below the dot. If you’re already there, use Enter and hold still. |
+| A head turn stays amber | Make a small turn while keeping your eyes on the center. Use Enter to accept your current angle and hold still. |
+| Another person enters the frame | Check the alignment mirror. Ambient favors the nearer face. It cannot identify the person a saved map belongs to. Calibrate with just yourself in view. |
 | The reticle turns red | Bring both eyes back into view. For frequent losses near a side screen, check the mirror while turning and try Wide framing. |
 | Accuracy varies across a display | Calibrate from your usual seat. Keep looking at the center during head movements. Compare both the plot and the close pairs before saving. |
 | Accuracy falls after returning to your seat | Use **Check again**. This measures the existing map without refitting it. Recenter for a small shift. Recalibrate after moving the camera. |
