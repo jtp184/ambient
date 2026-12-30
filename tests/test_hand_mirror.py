@@ -15,7 +15,7 @@ from tests.qt_helpers import StubWorker, click_control, item, mock_calibration
 from tests.test_hands import LEFT, RIGHT, result
 
 
-def test_hand_reader_uses_video_with_a_pair(monkeypatch, tmp_path):
+def test_hand_reader_uses_video_with_two_candidate_pairs(monkeypatch, tmp_path):
     import mediapipe as mp
 
     vision = mp.tasks.vision
@@ -25,7 +25,7 @@ def test_hand_reader_uses_video_with_a_pair(monkeypatch, tmp_path):
     )
     opts = workers.hand_reader(tmp_path)
     assert opts.running_mode == vision.RunningMode.VIDEO
-    assert opts.num_hands == 2
+    assert opts.num_hands == 4
     assert opts.min_tracking_confidence == 0.30
     assert opts.min_hand_detection_confidence >= 0.5
     assert opts.min_hand_presence_confidence >= 0.5

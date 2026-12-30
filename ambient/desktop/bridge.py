@@ -15,6 +15,7 @@ from ..settings import CHOICES
 from . import actuation, destinations, displays, launcher, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
+from .eyes import FACE_CHANGED
 from .hands import HandControls
 from .mapping import PAIR_SPACING, display_at
 from .playback import Playback
@@ -1023,6 +1024,13 @@ class Bridge(QObject):
             return
         self.frame_times.append(ms)
         self.reason = reason or "Both eyes in view"
+        if reason == FACE_CHANGED:
+            # A new subject must earn a new hold, including hand approval.
+            self.session.history.clear()
+            self.session.hand.reset()
+            self.eyes_until = 0
+            if self.aim or self.session.pending or self.session.armed or self.lens:
+                self.cancel()
         if self.mirror and picture:
             self.images.mirror(*picture)
             if features:

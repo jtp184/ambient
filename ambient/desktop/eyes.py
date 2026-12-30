@@ -10,6 +10,61 @@ _ROWS, _COLS = np.mgrid[0:32, 0:64]
 _X = _COLS / 64 - 0.5
 _Y = _ROWS / 64 - 0.25
 _WEIGHT_X = (_X / 0.35) ** 2
+FACE_CHANGED = "Tracking a different face. Hold still."
+
+
+class FaceSelector:
+    """Rank face poses by camera depth, retaining a near tie across frames."""
+
+    def __init__(self):
+        self.last = None
+
+    def choose(self, result, aspect):
+        faces = result.face_landmarks
+        if not faces:
+            return None, "Bring your face into view"
+        poses = result.facial_transformation_matrixes
+        if (
+            len(faces) != len(poses)
+            or any(len(face) < 478 for face in faces)
+            or any(np.shape(pose) != (4, 4) for pose in poses)
+        ):
+            return None, "Keep both eyes in view"
+
+        centers = []
+        depths = []
+        for face, pose in zip(faces, poses, strict=True):
+            # The translation of each canonical face is relative to the
+            # same camera. Individual landmark z values are face-relative.
+            a, b = face[33], face[263]
+            span = math.hypot((a.x - b.x) * aspect, a.y - b.y)
+            centers.append(((a.x + b.x) * aspect / 2, (a.y + b.y) / 2, span))
+            depths.append(abs(float(pose[2][3])))
+        if not all(math.isfinite(v) for p in centers for v in p):
+            return None, "Keep both eyes in view"
+        if not all(math.isfinite(z) and z > 0 for z in depths):
+            # Compare the same quantity for every candidate if a pose
+            # lacks translation. Angular span scales with inverse depth.
+            depths = [1 / max(0.001, span) for _, _, span in centers]
+
+        closest = min(depths)
+        near = [i for i, z in enumerate(depths) if z <= closest * 1.05]
+        same = []
+        if self.last:
+            x, y, span = self.last
+            same = [
+                i
+                for i in near
+                if math.dist((x, y), centers[i][:2]) <= max(0.05, span * 0.65)
+            ]
+            if len(same) == 1:
+                near = same
+        if len(near) != 1:
+            return None, "Move closer than the other face"
+        index = near[0]
+        changed = self.last is not None and not same
+        self.last = centers[index]
+        return (None, FACE_CHANGED) if changed else (index, "")
 
 
 def dark_center(gray, basis, center, lid_midpoint, fallback):
@@ -34,23 +89,22 @@ def dark_center(gray, basis, center, lid_midpoint, fallback):
     return np.array([(_X * weight).sum(), (_Y * weight).sum()]) / total
 
 
-def features(result, rgb):
+def features(result, rgb, selector=None):
     """Return an observation or a reason to discard this frame.
 
     Express each iris in the basis of its own eye corners before averaging
     the eyes. Work in pixels so portrait and landscape frames give the same
     angles. The screen map learns the signs, gain and personal resting offsets.
     """
-    if not result.face_landmarks:
-        return None, "Bring your face into view"
-    if len(result.face_landmarks) != 1:
-        return None, "More than one face in view"
-    points = result.face_landmarks[0]
-    if len(points) < 478 or len(result.facial_transformation_matrixes) != 1:
-        return None, "Keep both eyes in view"
+    height, width = rgb.shape[:2]
+    index, problem = (selector or FaceSelector()).choose(result, width / height)
+    if index is None:
+        return None, problem
+    # Check the selected person's eyes only. A blink must never transfer
+    # control to a farther face whose eyes happen to be open.
+    points = result.face_landmarks[index]
     import cv2
 
-    height, width = rgb.shape[:2]
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
 
     def xy(i):
@@ -84,7 +138,7 @@ def features(result, rgb):
     eye = np.mean(measurements, axis=0)
     midpoint = (centers[0] + centers[1]) / 2
     dx, dy = centers[1] - centers[0]
-    m = result.facial_transformation_matrixes[0]
+    m = np.asarray(result.facial_transformation_matrixes[index])
     values = (
         math.degrees(math.atan2(m[0, 2], m[2, 2])),
         math.degrees(math.atan2(-m[1, 2], math.hypot(m[0, 2], m[2, 2]))),
@@ -109,12 +163,13 @@ def face_reader(path):
     options = vision.FaceLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=str(path)),
         output_facial_transformation_matrixes=True,
-        num_faces=2,
+        num_faces=4,
     )
     with vision.FaceLandmarker.create_from_options(options) as model:
+        selector = FaceSelector()
 
         def read(rgb):
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            return features(model.detect(image), rgb)
+            return features(model.detect(image), rgb, selector)
 
         yield read

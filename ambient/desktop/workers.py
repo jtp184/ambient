@@ -100,7 +100,8 @@ def hand_reader(root):
     opts = vision.GestureRecognizerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=str(root / "gesture.task")),
         running_mode=vision.RunningMode.VIDEO,
-        num_hands=2,
+        # Rank candidates before reducing them to one foreground pair.
+        num_hands=4,
         # Keep following a smaller hand when its tracking region shifts.
         # Re-detecting it too often can report the same hand twice.
         min_tracking_confidence=0.30,
@@ -334,6 +335,60 @@ def stream_camera(
         scene = None
 
 
+def palm_depth(wire, world=None):
+    """Estimate Z / focal length from the palm's projected scale.
+
+    Image coordinates are in frame heights. World landmarks are relative
+    to each palm, so their absolute z coordinates cannot rank hands. Compare
+    widths and lengths in the image plane to compensate for a turned wrist.
+    """
+    from statistics import median
+
+    if len(wire) != 21 or (world is not None and len(world) != 21):
+        return None
+    estimates = []
+    for a, b in ((0, 5), (0, 9), (0, 13), (0, 17), (5, 17)):
+        projected = math.dist(wire[a], wire[b])
+        span = (
+            math.hypot(world[a].x - world[b].x, world[a].y - world[b].y)
+            if world is not None
+            else 1
+        )
+        if projected > 1e-4 and math.isfinite(span) and span > 1e-5:
+            estimates.append(span / projected)
+    return median(estimates) if len(estimates) >= 3 else None
+
+
+def foreground_hands(hands, depths):
+    """Keep a close left/right pair together. Never invent a handedness."""
+    from dataclasses import replace
+
+    if len(hands) <= 1:
+        return hands
+    if not all(depths):
+        # Fall back to apparent palm size for *all* candidates so the
+        # comparisons still use the same units.
+        depths = [palm_depth(h.wire) for h in hands]
+    if all(depths):
+        closest = min(depths)
+        # Allow natural depth differences between a person's two hands.
+        # Duplicate detections of the same side compete more directly.
+        candidates = list(zip(hands, depths, strict=True))
+        best = {}
+        for hand, z in candidates:
+            best[hand.side] = min(best.get(hand.side, z), z)
+        hands = [
+            hand
+            for hand, z in candidates
+            if z <= closest * 1.30 and z <= best[hand.side] * 1.12
+        ]
+    if len(hands) > 2 or (len(hands) == 2 and hands[0].side == hands[1].side):
+        # An unresolved crowd must neither trigger a pose nor count as a
+        # release. Keep two wires for the "side unclear" preview.
+        return [replace(hand, side="") for hand in hands[:2]]
+    return hands
+
+
 def hand_sample(result, aspect):
     from itertools import zip_longest
 
@@ -341,6 +396,7 @@ def hand_sample(result, aspect):
 
     # Keep the model's subject-relative handedness. Only the wire is mirrored.
     hands = []
+    depths = []
     for gestures, sides, points, world in zip_longest(
         result.gestures,
         result.handedness,
@@ -367,9 +423,8 @@ def hand_sample(result, aspect):
                 label = top.category_name
         shape = signature([(p.x, p.y, p.z) for p in world]) if wire else []
         hands.append(Hand(side, label, wire, shape))
-    if len(hands) == 2 and hands[0].side == hands[1].side:
-        hands[0].side = hands[1].side = ""
-    return hands
+        depths.append(palm_depth(wire, world))
+    return foreground_hands(hands, depths)
 
 
 def microphones(pipe):

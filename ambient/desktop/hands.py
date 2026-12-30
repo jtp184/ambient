@@ -1,6 +1,7 @@
 """Translate hand landmarks into a live command or an isolated pose rehearsal."""
 
 import json
+from math import dist
 from statistics import median
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -42,6 +43,7 @@ class HandControls(QObject):
         self.captured = []
         self.last = -1
         self.hands = []
+        self.palms = {}
         self.side = ""
         self.scope = "auto"
         self.hint = ""
@@ -308,10 +310,25 @@ class HandControls(QObject):
             return
         side, label, shape = observation(hands)
         matched = identify(label, shape, session.hands.poses, side, session.hands.sides)
+        # Two people can show the same pose with the same hand. A jump
+        # between their palms must interrupt a hold or a template recording.
+        palms = {
+            h.side: (h.wire[9], dist(h.wire[0], h.wire[9]))
+            for h in hands
+            if len(h.wire) == 21
+        }
+        switched = any(
+            dist(point, self.palms[key][0]) > max(0.12, length, self.palms[key][1])
+            for key, (point, length) in palms.items()
+            if key in self.palms
+        )
+        self.palms = palms
         if self.testing:
             d.images.mirror(*picture, hands=True)
             elapsed = stamp - self.last
-            if elapsed <= session.controls.hand_gap_ms:
+            if switched:
+                self.frames.clear()
+            elif elapsed <= session.controls.hand_gap_ms:
                 hands = [smooth_rig(h, self.hands, elapsed) for h in hands]
             else:
                 d.frame_times.clear()
@@ -334,7 +351,9 @@ class HandControls(QObject):
             or not d.devices.camera
         ):
             return
-        command = session.hand_command(now, stamp, matched, side)
+        command = session.hand_command(
+            now, stamp, "Unknown" if switched else matched, side
+        )
         busy = d.aim or session.armed or session.pending or session.router.speech
         if command == "cancel" and (busy or d.lens):
             d.action("cancel")

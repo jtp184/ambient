@@ -332,3 +332,12 @@ def test_side_scoped_preset_filters_classifier_and_accepts_user_shape():
     assert identify("Open_Palm", shape, {}, "right", sides) == "Unknown"
     assert identify("Open_Palm", shape, {}, "left", sides) == "Open_Palm"
     assert identify("Open_Palm", shape, {"Five": shape}, "right", sides) == "Five"
+
+
+def test_a_different_palm_interrupted_capture(demo):
+    d, frame = demo
+    d.hands.record("auto")
+    frame(LEFT, steps=6)
+    moved = replace(LEFT, wire=[[x + 0.9, y] for x, y in LEFT.wire])
+    frame(moved)
+    assert not d.hands.captured and len(d.hands.frames) == 1
