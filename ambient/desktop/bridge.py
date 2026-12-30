@@ -82,6 +82,7 @@ class Bridge(QObject):
         self.guide = self.proposal = self.lens = None
         self.captured_dot = None
         self.capture_until = 0
+        self.guide_help_at = 0
         self.calibration_mode = ""
         self.practice = self.practice_path = None
         self.rounds = {}
@@ -775,7 +776,31 @@ class Bridge(QObject):
             previous=self.model if mode in ("recenter", "check") else None,
             check_only=mode == "check",
         )
+        self.playback.guide_start()
+        self.instruct()
         self.guideChanged.emit()
+
+    def instruct(self, repeat=False):
+        self.playback.stop_guide()
+        self.guide_help_at = 0
+        if self.guide and not self.captured_dot:
+            self.playback.guide_prompt(self.guide.prompt(repeat))
+
+    def guide_help(self, now):
+        """Give a correction for sustained trouble, never for a brief blink."""
+        g = self.guide
+        if not g or self.captured_dot or g.paused or self.playback.busy:
+            return
+        if g.status not in ("adjust", "lost"):
+            self.guide_help_at = 0
+        elif not self.guide_help_at:
+            self.guide_help_at = now + 1800
+        elif now >= self.guide_help_at:
+            hint = g.hint + "." if g.status == "adjust" else "Keep both eyes in view."
+            if g.status == "adjust":
+                hint += " Press Enter to use this pose, or Space to skip."
+            self.playback.guide_prompt(hint)
+            self.guide_help_at = now + 12000
 
     @Slot(str)
     def startPractice(self, name):
@@ -832,6 +857,7 @@ class Bridge(QObject):
 
     def finish_setup(self):
         self.overlay_focus.release()
+        self.playback.stop_guide()
         self.captured_dot = None
         self.guide = None
         self.guideChanged.emit()
@@ -842,14 +868,18 @@ class Bridge(QObject):
 
     def advance_guide(self, now):
         if self.captured_dot and now >= self.capture_until:
+            if self.playback.kind == "guide-tap" and now < self.capture_until + 450:
+                return
             self.captured_dot = None
             if self.guide.result:
                 self.proposal = self.guide.result
                 self.finish_setup()
+                self.playback.guide_prompt("Calibration complete. Review the results.")
             else:
                 # Give the next dot time to appear even after a slow fit or
                 # a queue of frames belonging to the previous target.
                 self.guide.reveal(now)
+                self.instruct()
                 self.guideChanged.emit()
         elif (
             self.guide
@@ -1058,7 +1088,9 @@ class Bridge(QObject):
                 return
             current = self.guideState
             try:
-                self.guide.push(ms, features, reason)
+                self.guide.push(
+                    ms, features, reason, allow_capture=self.playback.kind != "guide"
+                )
             except (ValueError, ArithmeticError) as exc:
                 self.finish_setup()
                 self.error(exc)
@@ -1070,6 +1102,9 @@ class Bridge(QObject):
                     current, progress=1.0, status="hold", hint="Captured"
                 )
                 self.capture_until = now_ms() + CAPTURE_MS
+                self.playback.guide_tap()
+            elif len(self.guide.samples) < current["number"] - 1:
+                self.playback.guide_prompt("Keep your head still. Repeat this pair.")
             self.guideChanged.emit()
         elif self.tracker and ms >= self.ignore_until and not self.capturing:
             point = self.tracker.push(ms, features, reason)
@@ -1307,6 +1342,7 @@ class Bridge(QObject):
             self.advance_guide(now)
             if self.guide and self.guide.expire(now):
                 self.guideChanged.emit()
+            self.guide_help(now)
             if self.aim and now >= self.aim_until:
                 self.aim = ""
                 self.show(
@@ -1457,7 +1493,7 @@ class Bridge(QObject):
                 self.clear_message()
             return
         elif action == "cancel":
-            playing = self.playback.busy
+            playing = self.playback.busy or bool(self.guide)
             self.cancel()
             if self.guide:
                 self.finish_setup()
@@ -1491,6 +1527,10 @@ class Bridge(QObject):
                 self.guide.confirm_pose(now_ms())
             else:
                 return
+            if action == "confirm-pose":
+                self.playback.stop_guide()
+            else:
+                self.instruct(repeat=True)
             self.guideChanged.emit()
             return
         elif action == "dismiss":
@@ -1519,6 +1559,7 @@ class Bridge(QObject):
         elif action in ("calibrate", "detailed", "recenter", "check"):
             self.setup(action)
         elif action == "accept" and self.proposal:
+            self.playback.stop_guide()
             store_map(self.map_path, self.proposal)
             remember_map(self.prefs, self.screens, self.map_path)
             self.model, self.proposal = self.proposal, None
@@ -1527,6 +1568,7 @@ class Bridge(QObject):
             self.show(Result("Calibration saved for this camera and layout."))
             self.navigate.emit("Workspace")
         elif action == "discard":
+            self.playback.stop_guide()
             self.proposal = None
             self.use_map()
         elif action == "forget" and self.map_path:
@@ -1805,7 +1847,12 @@ class Bridge(QObject):
                 key.startswith(("appearance.", "feedback.", "cues."))
                 or key == "desktop.cues"
             ):
-                if key.startswith("feedback."):
+                if key == "feedback.calibration_audio":
+                    if self.guide:
+                        self.instruct(repeat=True)
+                    elif not value:
+                        self.playback.stop_guide()
+                elif key.startswith("feedback."):
                     self.playback.stop()
                 elif key.startswith("cues.") or key == "desktop.cues":
                     self.playback.cues_changed()

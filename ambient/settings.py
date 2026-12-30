@@ -68,6 +68,7 @@ class Controls:
 @dataclass(frozen=True)
 class Feedback:
     voice: str = "silent"
+    calibration_audio: bool = True
     target: str = "os"
     engine: str = "system"
     speaker: int = 21

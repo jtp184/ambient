@@ -37,7 +37,7 @@ PageScroll {
         return cells.concat(check.grade)
     }
     function duration() {
-        const seconds = 10 + 25 * screens
+        const seconds = (root.prefs.feedback.calibration_audio ? 20 : 10) + 25 * screens
         const min = Math.floor(seconds / 60)
         const sec = seconds % 60
         return (min ? min + " min " : "") + (sec ? sec + " sec" : "")
@@ -226,6 +226,14 @@ PageScroll {
         description: "Follow the light. When it stops, watch until the ring closes. Keep looking at the center during head movements. For pairs, look at the filled dot." +
             (root.shell.micOn ? " Starting calibration turns off the mic." : "")
         gap: 12
+        OptionRow {
+            title: "Calibration audio"
+            detail: !root.prefs.feedback.calibration_audio ? "Muted. On-screen guidance stays visible." :
+                !root.shell.audio.player ? "Install paplay or aplay for audio feedback." :
+                !root.shell.audio.espeak ? "Taps only. Install eSpeak NG for instructions." :
+                root.shell.audio.guideProblem || "Spoken instructions and a tap for each hold. Press M during calibration to mute."
+            GuideAudio { audible: root.prefs.feedback.calibration_audio }
+        }
         ReticleKey {}
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; size: 13; color: S.sub

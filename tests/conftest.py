@@ -47,6 +47,9 @@ def workspace(desktop, tmp_path, monkeypatch, request):
     images = Images()
     engine.addImageProvider("session", images)
     bridge = Bridge(tmp_path / "prefs.toml", None, images)
+    # Device-free journeys never play on the developer's speakers. Audio
+    # tests select an explicit stub player or a private recording sink.
+    bridge.playback.player = None
     # Most journeys start after onboarding. Exercise first launch separately.
     if getattr(request, "param", None) != "first-visit":
         bridge.welcome = False

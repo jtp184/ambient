@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, QUrl, Signal, Slot
 
-from ..feedback import EVENTS, SOUNDS, STYLES, cue
+from ..feedback import EVENTS, SOUNDS, STYLES, cue, tone
 from . import workers
 from .session import Result
 from .synthesis import phrases, synthesize
@@ -56,6 +56,9 @@ class Playback(QObject):
         self.reader = self.process = None
         self.engine = self.kind = self.problem = ""
         self.cue_problem = ""
+        self.guide_problem = ""
+        self.guide_cue_failed = False
+        self.guide_deadline = 0
         self.queue = deque()
         self.total = self.index = 0
         self.peaks = []
@@ -109,12 +112,12 @@ class Playback(QObject):
             for key, (name, sound, enabled) in EVENTS.items()
         ]
 
-    def unavailable(self):
+    def unavailable(self, engine=None):
         if not self.player:
             return "Install paplay or aplay to play audio."
         if not self.espeak:
             return "Install eSpeak NG to read aloud."
-        if self.settings.engine == "neural":
+        if (engine or self.settings.engine) == "neural":
             if self.desk.devices.models["speech"] != "ready":
                 return "Get the neural speech model in Settings."
         return ""
@@ -132,6 +135,7 @@ class Playback(QObject):
             "duration": self.duration,
             "problem": self.problem,
             "cueProblem": self.cue_problem,
+            "guideProblem": self.guide_problem,
             "espeak": self.espeak,
             "player": bool(self.player),
         }
@@ -165,7 +169,7 @@ class Playback(QObject):
             self.desk.action("arm")
 
     def feedback(self, result):
-        if self.desk.devices.testing or self.kind == "reading":
+        if self.desk.guide or self.desk.devices.testing or self.kind == "reading":
             return
         settings = self.desk.prefs.router.settings
         if self.settings.voice == "verbal" and (line := reply(result)):
@@ -177,6 +181,38 @@ class Playback(QObject):
             and self.player
         ):
             self.play_cue(result.kind, "cue")
+
+    def guide_start(self):
+        self.guide_problem = ""
+        self.guide_cue_failed = False
+        self.changed.emit()
+
+    def guide_prompt(self, text):
+        if (
+            text
+            and self.settings.calibration_audio
+            and self.player
+            and self.espeak
+            and not self.guide_problem
+        ):
+            self.guide_deadline = now_ms() + 8500
+            self.speak(text, "guide")
+
+    def guide_tap(self):
+        if (
+            self.settings.calibration_audio
+            and self.player
+            and not self.guide_cue_failed
+        ):
+            cues = self.desk.prefs.router.settings.cues
+            self.guide_deadline = now_ms() + 600
+            self.play(
+                tone("tap", max(1, round(cues.volume * 0.7)), cues.style), "guide-tap"
+            )
+
+    def stop_guide(self):
+        if self.kind in ("guide", "guide-tap"):
+            self.stop()
 
     def play_cue(self, event, kind):
         settings = self.desk.prefs.router.settings.cues
@@ -235,13 +271,16 @@ class Playback(QObject):
 
     def speak(self, text, kind):
         try:
-            if reason := self.unavailable():
+            engine = self.settings.engine
+            if kind == "guide" and self.desk.devices.models["speech"] != "ready":
+                engine = "system"
+            if reason := self.unavailable(engine):
                 raise ValueError(reason)
             lines = deque(phrases(text))
             self.begin(kind)
-            if not self.reader or self.engine != self.settings.engine:
+            if not self.reader or self.engine != engine:
                 self.unload()
-                self.engine = self.settings.engine
+                self.engine = engine
                 self.reader = workers.Worker(
                     synthesize, self.desk.devices.root, self.engine
                 )
@@ -259,6 +298,9 @@ class Playback(QObject):
             self.changed.emit()
 
     def tick(self):
+        if self.kind in ("guide", "guide-tap") and now_ms() > self.guide_deadline:
+            self.fail("Calibration audio timed out. Check the output device.")
+            return
         # Keep at most one synthesized phrase ahead of the audio device.
         if self.waiting:
             try:
@@ -315,7 +357,10 @@ class Playback(QObject):
     def fail(self, message, alert=None):
         if alert is None:
             alert = self.kind in ("reading", "example")
-        if self.playing_cue:
+        if self.kind in ("guide", "guide-tap"):
+            self.guide_problem = message
+            self.guide_cue_failed = self.kind == "guide-tap"
+        elif self.playing_cue:
             self.cue_problem = message
         else:
             self.problem = message

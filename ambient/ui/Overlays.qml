@@ -90,10 +90,15 @@ Item {
             RowLayout {
                 visible: !curtain.practicing
                 anchors.left: parent.left; anchors.leftMargin: 24
-                y: curtain.low ? 30 : parent.height - height - 35
+                y: curtain.low ? 24 : parent.height - height - 28
                 spacing: 8
                 Glyph { name: "camera"; color: S.accent; width: 18 }
-                Copy { text: "Camera on"; size: 13; color: S.accent }
+                Copy { visible: curtain.width > 560; text: "Camera on"; size: 13; color: S.accent }
+                GuideAudio {
+                    audible: root.prefs.feedback.calibration_audio
+                    compact: curtain.width < 690
+                    shortcutActive: curtain.here && !curtain.practicing
+                }
             }
         }
     }

@@ -168,6 +168,57 @@ class Guide:
             return "Return to your usual position and look at the dot"
         return "Look at the dot"
 
+    def first_screen(self):
+        """Locate the first light without reading connector names aloud."""
+        if len(self.screens) == 1:
+            return ""
+        first = self.target[0]
+        others = [s for s in self.screens if s != first]
+        if all(first.x + first.width <= s.x for s in others):
+            return " on the left screen"
+        if all(first.x >= s.x + s.width for s in others):
+            return " on the right screen"
+        if all(first.y + first.height <= s.y for s in others):
+            return " on the upper screen"
+        if all(first.y >= s.y + s.height for s in others):
+            return " on the lower screen"
+        if len(others) == 2:
+            for axis, center in enumerate(first.point(0.5, 0.5)):
+                a, b = sorted(s.point(0.5, 0.5)[axis] for s in others)
+                if a < center < b:
+                    return " on the middle screen"
+        return ""
+
+    def prompt(self, repeat=False):
+        """Speak changes in the task, leaving routine movements quiet."""
+        if self.paused or self.result:
+            return ""
+        screen = self.target[0]
+        last = self.samples[-1] if self.samples else None
+        if self.step.pose == 1:
+            return "Keep looking at the light. " + self.instruction + "."
+        if self.step.pose:
+            return self.instruction + "."
+        if not last:
+            if self.step.pair:
+                return (
+                    f"Keep your head still. Follow the filled dot{self.first_screen()}."
+                )
+            return f"Follow the light{self.first_screen()}. Hold your gaze until you hear a tap."
+        if screen != last.screen:
+            x, y = screen.point(0.5, 0.5)
+            u, v = last.screen.point(0.5, 0.5)
+            if abs(x - u) >= abs(y - v):
+                direction = "to your right" if x > u else "to your left"
+            else:
+                direction = "above" if y < v else "below"
+            return f"Follow the light on the screen {direction}."
+        if self.steps[len(self.samples) - 1].pose:
+            return "Face forward and follow the light."
+        if self.step.pair and (repeat or not any(p.pair for p in self.samples)):
+            return "Keep your head still. Follow the filled dot with your eyes."
+        return "Follow the light and hold until the tap." if repeat else ""
+
     def report(self):
         return self.result.targets
 
@@ -329,7 +380,7 @@ class Guide:
             return "Keep your eyes still on the dot"
         return ""
 
-    def push(self, ms, features, reason=""):
+    def push(self, ms, features, reason="", *, allow_capture=True):
         if self.result or self.paused or ms <= self.last_ms:
             return
         if ms < self.ready and not self.flight:
@@ -349,10 +400,18 @@ class Guide:
         if not self.manual and (hint := self.pose_hint(features)):
             return self.reset_hold(hint, "adjust")
         self.frames.append((ms, features))
+        # A long spoken instruction must not weight the beginning of a
+        # movement more heavily than the user's settled position.
+        while (
+            len(self.frames) > self.minimum and ms - self.frames[1][0] >= self.hold_ms
+        ):
+            self.frames.popleft()
         self.status = "hold"
         elapsed = ms - self.frames[0][0]
         self.progress = min(
-            elapsed / self.hold_ms, len(self.frames) / self.minimum, 1.0
+            elapsed / self.hold_ms,
+            len(self.frames) / self.minimum,
+            1.0 if allow_capture else 0.95,
         )
         if self.step.pose is not None:
             self.hint = "Hold this pose until the ring closes"
