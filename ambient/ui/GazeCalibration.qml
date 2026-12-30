@@ -158,30 +158,11 @@ PageScroll {
         gap: 14
         RowLayout {
             Layout.fillWidth: true; spacing: 24
-            Rectangle {
+            CameraPreview {
+                shell: root.shell
                 Layout.fillWidth: true
                 Layout.preferredWidth: 370
                 Layout.preferredHeight: Math.max(165, Math.min(240, width * 0.60, root.height - 395))
-                radius: 11
-                color: "#101518"; border.color: S.line
-                Image {
-                    anchors.fill: parent; anchors.margins: 4
-                    fillMode: Image.PreserveAspectFit
-                    cache: false
-                    visible: root.prefs.mirror && root.shell.live.frame > 0
-                    source: visible ? "image://session/camera/" + root.shell.live.frame : ""
-                }
-                ColumnLayout {
-                    visible: !root.prefs.mirror || !root.shell.live.frame
-                    anchors.centerIn: parent
-                    spacing: 13
-                    Glyph { Layout.alignment: Qt.AlignHCenter; name: "camera"; width: 32; color: S.dim }
-                    Copy {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.on ? root.prefs.mirror ? "Aligning camera…" : "Mirror hidden" : root.shell.busy ? "Starting camera…" : "Camera off"
-                        color: S.dim; size: 14
-                    }
-                }
             }
             ColumnLayout {
                 Layout.fillWidth: true; Layout.preferredWidth: 355; spacing: 12

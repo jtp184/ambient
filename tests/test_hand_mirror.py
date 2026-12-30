@@ -292,7 +292,7 @@ def test_hand_reader_failure_exits_preview_and_clears_image(mirror):
     assert not d.hands.testing and d.images.hands is None
     assert d.devices.camera and not d.devices.hands
     assert d.message["text"] == "Check the hand model."
-    assert worker.messages[-1] == ("hand-preview", 0)
+    assert worker.messages[-1] == "hand-camera" and d.mirror
 
 
 def test_installing_hand_model_during_gaze_uses_the_existing_camera(workspace):
@@ -306,7 +306,12 @@ def test_installing_hand_model_during_gaze_uses_the_existing_camera(workspace):
     d.handle("installed", ("hands",))
     click_control(d, "previewHands")
     serial = d.hands.preview_serial
-    assert worker.messages == [("hands", 1, True), ("hand-preview", serial)]
+    assert worker.messages == [
+        "hand-camera",
+        "hide",
+        ("hands", 1, True),
+        ("hand-preview", serial),
+    ]
     worker.events_to_send.extend(
         [
             ("hands", 1, True, ""),
@@ -317,3 +322,78 @@ def test_installing_hand_model_during_gaze_uses_the_existing_camera(workspace):
     assert d.images.hands and d.hands.testing and not d.can_request
     click_control(d, "previewHands")
     assert d.can_request and not worker.closed and not d.images.hands
+
+
+def test_idle_mirror_uses_full_view_without_starting_hands():
+    frame = np.zeros((90, 160, 3), np.uint8)
+    frame[:, :10, 2] = 255
+    messages = []
+    commands = ["hand-camera"]
+
+    def send(packet):
+        messages.append(packet)
+        if packet[0] == "frame":
+            commands.append("stop")
+
+    def read_face(image):
+        assert image.shape == (63, 63, 3)
+        return None, "Waiting"
+
+    workers.stream_camera(
+        SimpleNamespace(
+            send=send, poll=lambda: bool(commands), recv=lambda: commands.pop(0)
+        ),
+        SimpleNamespace(grab=lambda: True, retrieve=lambda: (True, frame)),
+        {"id": "camera"},
+        20,
+        read_face,
+        framing="close",
+    )
+    assert [m[0] for m in messages] == ["camera", "frame"]
+    width, height, pixels = messages[-1][-1]
+    assert (width, height) == (416, 234)
+    assert pixels[-3:] == bytes([255, 0, 0])
+
+
+def test_idle_page_never_starts_the_camera_and_drops_pixels_on_exit(workspace):
+    d = workspace
+    click_control(d, "navCalibration")
+    click_control(d, "calibrateHands")
+    assert item(d.window, "handCamera").isVisible()
+    assert not d.devices.active and not d.mirror
+    d.devices.active["camera"] = worker = StubWorker()
+    d.devices.camera = ("cam", 1280, 720, "close")
+    d.handle("camera", d.devices.camera)
+    assert d.hands.on_page and worker.messages == ["hand-camera"]
+    picture = (16, 9, bytes(16 * 9 * 3))
+    d.frame(bridge.now_ms(), None, "", picture)
+    assert d.images.preview and not d.hands.testing
+    click_control(d, "handCameraToggle")
+    assert not d.images.preview and worker.messages[-1] == "hide"
+    click_control(d, "handCameraToggle")
+    assert worker.messages[-1] == "hand-camera"
+    d.frame(bridge.now_ms(), None, "", picture)
+    click_control(d, "calibrateGaze")
+    assert not d.hands.on_page and not d.mirror and not d.images.preview
+    assert worker.messages[-1] == "hide"
+
+
+def test_cards_identify_recognized_and_capturable_poses(mirror):
+    d, _, feed = mirror
+    feed([RIGHT])
+    right = item(d.window, "rightPose")
+    left = item(d.window, "leftPose")
+    assert right.property("title") == "Closed fist"
+    assert "Recognized" in right.property("status")
+    assert left.property("status") == "Waiting"
+    assert feed([LEFT])["capturable"] == ["auto", "either", "left"]
+    assert left.property("status") == "Ready to capture"
+    item(d.window, "poseHands").setProperty("currentIndex", 4)
+    assert left.property("status") == "Check hand choice"
+    assert feed([LEFT, RIGHT])["capturable"] == ["auto", "both"]
+    assert left.property("title") == "Two-hand pose"
+    assert left.property("status") == "Ready to capture"
+    assert not feed([LEFT, replace(RIGHT, side="")])["capturable"]
+    assert right.property("status") == "Side unclear"
+    assert not feed([replace(LEFT, shape=[])])["capturable"]
+    assert left.property("status") == "Show whole hand"

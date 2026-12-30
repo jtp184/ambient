@@ -135,7 +135,7 @@ ApplicationWindow {
     function calibrate(index) {
         if (viewingScene) desk.scene.close()
         if (index === 0) welcome.follow("Calibration")
-        if (index !== 0 && prefs.mirror) desk.action("mirror")
+        if (index !== 0 && index !== calibrationIndex && prefs.mirror) desk.action("mirror")
         calibrationIndex = index
         go("Calibration")
     }

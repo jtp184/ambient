@@ -32,6 +32,7 @@ class HandControls(QObject):
         self.desk = desk
         self.frames = []
         self.preview_serial = 0
+        self.on_page = False
         self.testing = False
         self.last_saved = ""
         self.reset()
@@ -90,6 +91,8 @@ class HandControls(QObject):
     def preview(self):
         images = self.desk.images
         camera = self.desk.devices.camera
+        side, _, shape = observation(self.hands)
+        matched = self.label in self.desk.session.bindings
         panels = {}
         for hand in sorted(self.hands, key=lambda h: (not h.side, h.wire[:1])):
             # Place ambiguous detections for display only. Never infer an action
@@ -98,9 +101,7 @@ class HandControls(QObject):
             panels[panel] = {
                 "wire": hand.wire,
                 "side": hand.side,
-                "label": POSES.get(self.label, self.label)
-                if len(self.hands) == 1 and self.label in self.desk.session.bindings
-                else "Tracking",
+                "label": POSES.get(self.label, self.label) if matched else "",
             }
         return {
             "frame": images.hand_version if images.hands else 0,
@@ -109,6 +110,11 @@ class HandControls(QObject):
             "count": len(self.hands),
             "valid": all(h.wire for h in self.hands),
             "uncertain": any(not h.side for h in self.hands),
+            "capturable": [
+                scope
+                for scope in ("auto", *SIDES)
+                if not self.capture_hint(scope, side, shape)
+            ],
             "hint": self.hint,
             "group": SIDES.get(self.scope, ""),
             "label": POSES.get(self.label, self.label),
@@ -117,6 +123,18 @@ class HandControls(QObject):
             "captured": bool(self.captured),
             "progress": self.capture_progress,
         }
+
+    @Slot(bool)
+    def cameraPage(self, visible):
+        """Allow only the visible Hands page to request uncropped thumbnails."""
+        if self.on_page == visible:
+            return
+        self.on_page = visible
+        d = self.desk
+        if visible and d.devices.camera and not (self.testing or d.guide or d.proposal):
+            d.set_mirror(True)
+        elif not visible and d.mirror:
+            d.set_mirror(False)
 
     @property
     def capture_progress(self):
@@ -170,7 +188,10 @@ class HandControls(QObject):
         self.testing = active
         self.reset()
         if d.devices.camera:
-            self.sync_preview()
+            if not active and self.on_page:
+                d.set_mirror(True)
+            else:
+                self.sync_preview()
         d.frame_times.clear()
         d.session.hand.reset()
         d.reset_gaze()
@@ -188,6 +209,22 @@ class HandControls(QObject):
         self.scope = scope if self.recording else "auto"
         self.changed.emit()
 
+    @staticmethod
+    def capture_hint(scope, side, shape):
+        if scope == "both" and side != "both":
+            return "Bring both hands into view together."
+        if scope in ("left", "right") and side != scope:
+            return f"Show only your {scope} hand."
+        if scope == "either" and side == "both":
+            return "Show just one hand to use the pose on either side."
+        if not shape:
+            return (
+                "Keep both hands apart and fully visible."
+                if side == "both"
+                else "Keep your whole hand in view."
+            )
+        return ""
+
     def collect(self, stamp, side, shape):
         controls = self.desk.session.controls
         if (
@@ -197,19 +234,7 @@ class HandControls(QObject):
             and difference(shape, self.frames[0][1]) > MATCH
         ):
             self.frames.clear()
-        self.hint = ""
-        if self.scope == "both" and side != "both":
-            self.hint = "Bring both hands into view together."
-        elif self.scope in ("left", "right") and side != self.scope:
-            self.hint = f"Show only your {self.scope} hand."
-        elif self.scope == "either" and side == "both":
-            self.hint = "Show just one hand to use the pose on either side."
-        elif not shape:
-            self.hint = (
-                "Keep both hands apart and fully visible."
-                if side == "both"
-                else "Keep your whole hand in view."
-            )
+        self.hint = self.capture_hint(self.scope, side, shape)
         if self.hint:
             self.frames.clear()
             return

@@ -166,7 +166,7 @@ def demo(workspace, monkeypatch):
     d.stateChanged.emit()
     click_control(d, "calibrateHands")
     assert all(
-        item(d.window, s + "HandView").property("status") == "Example"
+        item(d.window, s + "Pose").property("status") == "Example"
         for s in ("left", "right")
     )
     click_control(d, "previewHands")

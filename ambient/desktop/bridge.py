@@ -743,7 +743,9 @@ class Bridge(QObject):
         self.mirror = bool(enabled and self.devices.camera)
         self.images.preview = None
         self.eyes_until = 0
-        self.devices.send("camera", "preview" if self.mirror else "hide")
+        mode = "hand-camera" if self.hands.on_page else "preview"
+        self.devices.send("camera", mode if self.mirror else "hide")
+        self.refresh_live()
         self.stateChanged.emit()
 
     def prepare_guide(self):
@@ -1178,6 +1180,8 @@ class Bridge(QObject):
                 self.scene.start_if_ready()
             elif self.hands.testing:
                 self.hands.sync_preview()
+            elif self.hands.on_page:
+                self.set_mirror(True)
             elif not self.model:
                 if self.compact:
                     self.operate("show")

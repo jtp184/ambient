@@ -29,7 +29,10 @@ PageScroll {
     readonly property var fingers: ["Thumb", "Index", "Middle", "Ring", "Little"]
     readonly property var colors: S.fingertips
     readonly property var scopes: ["auto", "either", "left", "right", "both"]
+    readonly property bool wide: width >= 685
+    readonly property bool capturable: sample.capturable.includes(scopes[scope.currentIndex])
     onVisibleChanged: {
+        desk.hands.cameraPage(visible)
         if (!visible && running) desk.hands.practice(false)
         contentY = 0
     }
@@ -58,6 +61,14 @@ PageScroll {
                 onClicked: root.shell.inspectDepth("hands")
             }
             ActionButton {
+                objectName: "handCameraToggle"
+                visible: !root.running && root.shell.camera
+                enabled: !root.prefs.review && !root.shell.busy
+                small: true; quiet: true
+                text: root.prefs.mirror ? "Hide mirror" : "Show mirror"
+                onClicked: desk.action("mirror")
+            }
+            ActionButton {
                 objectName: "previewHands"
                 guided: root.shell.tourTarget === objectName
                 text: root.running ? "End preview" : !root.ready ? "Get hand model" :
@@ -67,44 +78,71 @@ PageScroll {
                 onClicked: if (root.running) desk.hands.practice(false); else root.shell.handSetup()
             }
         }
-        Rectangle {
-            id: stage
-            objectName: "handWire"
+        GridLayout {
             Layout.fillWidth: true
-            readonly property int spaceForControls: (root.compact ? 152 : 198) + (root.captured ? 44 : 0)
-            Layout.preferredHeight: root.running ? Math.max(148, Math.min(width * 0.63, 480, root.height - spaceForControls)) :
-                root.compact ? 154 : Math.max(205, Math.min(280, root.height-285))
-            color: root.running ? S.base : "transparent"; radius: 10
-            border.color: root.running ? S.line : "transparent"
-            Image {
-                id: mirror
-                objectName: "handMirror"
-                anchors.fill: parent; anchors.margins: 2
-                visible: root.tracking && root.sample.frame > 0
-                source: visible ? "image://session/hands/" + root.sample.frame : ""
-                fillMode: Image.PreserveAspectFit
-                cache: false
-                Accessible.name: "Mirrored camera with detected hand joints"
+            columns: root.wide ? 2 : 1
+            rowSpacing: 8; columnSpacing: 10
+            Rectangle {
+                id: stage
+                objectName: "handWire"
+                Layout.fillWidth: true
+                readonly property int spaceForControls: (root.compact ? 152 : 198) +
+                    (root.captured ? 44 : 0) + (root.wide ? 0 : 104)
+                Layout.preferredHeight: Math.max(root.wide ? 165 : 148,
+                    Math.min(width * 0.70, root.running ? 480 : 312, root.height - spaceForControls))
+                color: S.base; radius: 10
+                border.color: S.line
+                CameraPreview {
+                    objectName: "handCamera"
+                    visible: !root.running
+                    anchors.fill: parent
+                    shell: root.shell
+                }
+                Image {
+                    id: mirror
+                    objectName: "handMirror"
+                    anchors.fill: parent; anchors.margins: 2
+                    visible: root.tracking && root.sample.frame > 0
+                    source: visible ? "image://session/hands/" + root.sample.frame : ""
+                    fillMode: Image.PreserveAspectFit
+                    cache: false
+                    Accessible.name: "Mirrored camera with detected hand joints"
+                }
+                Copy {
+                    visible: root.running && !mirror.visible
+                    anchors.centerIn: parent; color: S.sub
+                    text: root.tracking ? "Waiting for a camera frame…" : "Starting hand tracking…"
+                }
+                Repeater {
+                    model: root.running ? ["left", "right"] : []
+                    HandView {
+                        required property string modelData
+                        width: mirror.paintedWidth
+                        height: mirror.paintedHeight
+                        anchors.centerIn: parent
+                        side: modelData
+                        hand: root.tracking ? root.sample.panels[side] || null : null
+                        colors: root.colors
+                        running: root.running
+                        aspect: root.sample.aspect
+                    }
+                }
             }
-            Copy {
-                visible: root.running && !mirror.visible
-                anchors.centerIn: parent; color: S.sub
-                text: root.tracking ? "Waiting for a camera frame…" : "Starting hand tracking…"
-            }
-            Repeater {
-                model: ["left", "right"]
-                HandView {
-                    required property string modelData
-                    required property int index
-                    width: root.running ? mirror.paintedWidth : (stage.width - 10) / 2
-                    height: root.running ? mirror.paintedHeight : stage.height
-                    x: root.running ? (stage.width - width) / 2 : index * (width + 10)
-                    y: (stage.height - height) / 2
-                    side: modelData
-                    hand: root.tracking ? root.sample.panels[side] || null : null
-                    colors: root.colors
-                    running: root.running
-                    aspect: root.sample.aspect
+            GridLayout {
+                Layout.preferredWidth: root.wide ? Math.min(274, root.width * 0.30) : 1
+                Layout.fillWidth: !root.wide
+                Layout.preferredHeight: root.wide ? stage.height : 94
+                columns: root.wide ? 1 : 2
+                rowSpacing: 8; columnSpacing: 8
+                Repeater {
+                    model: ["left", "right"]
+                    PoseCard {
+                        required property string modelData
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        Layout.preferredWidth: 1; Layout.preferredHeight: 1
+                        side: modelData; sample: root.sample
+                        running: root.running; capturable: root.capturable
+                    }
                 }
             }
         }

@@ -280,7 +280,7 @@ def stream_camera(
             elif isinstance(cmd, tuple) and cmd[0] == "scene":
                 scene = cmd[1] if len(cmd) > 1 else None
             else:
-                preview = cmd == "preview"
+                preview = cmd if cmd in ("preview", "hand-camera") else False
                 hand_preview = 0
                 scene = None
         if not cap.grab():
@@ -315,7 +315,12 @@ def stream_camera(
             picture = None
             if preview and ms >= next_image:
                 next_image = ms + 100
-                picture = mirror_frame(rgb, features)
+                if preview == "hand-camera":
+                    if full is None:
+                        full = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    picture = mirror_frame(full, None)
+                else:
+                    picture = mirror_frame(rgb, features)
             pipe.send(("frame", ms, features, reason, picture))
         if full is None and (scene or recognizer):
             full = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
