@@ -164,6 +164,8 @@ def face_reader(path):
         base_options=mp.tasks.BaseOptions(model_asset_path=str(path)),
         output_facial_transformation_matrixes=True,
         num_faces=4,
+        # Reject weak candidates before a spurious near pose can take priority.
+        min_face_detection_confidence=0.8,
     )
     with vision.FaceLandmarker.create_from_options(options) as model:
         selector = FaceSelector()
