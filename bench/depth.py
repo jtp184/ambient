@@ -48,7 +48,7 @@ def timings(operation, runs, *, orbit=False):
 
 def build_layers(rgb, near):
     scene = Reconstruction(rgb, near)
-    _ = scene.cloud  # Include the lazy first projection data in the build time.
+    _ = scene.backing, scene.cloud.light  # Include the work done before orbit.
     return scene
 
 

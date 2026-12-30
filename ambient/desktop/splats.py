@@ -149,6 +149,44 @@ class Cloud:
         return (x, y, z), scale / max(self.size), sigma
 
 
+@dataclass
+class Surface(Cloud):
+    """One sample per camera ray, with shallow relief for the orbit view."""
+
+    detail: np.ndarray
+
+    @cached_property
+    def light(self):
+        """Local surface slopes for a subtle sidelight as the view turns."""
+        import cv2
+
+        smooth = cv2.GaussianBlur(self.detail, (0, 0), 2.2)
+        return tuple(
+            cv2.Sobel(smooth, -1, dx, dy, scale=max(self.size) * 0.05)
+            .ravel()
+            .clip(-1, 1)
+            * self.near
+            for dx, dy in ((1, 0), (0, 1))
+        )
+
+    @cached_property
+    def clean(self):
+        """Remove foreground fringes from the receding side of depth edges."""
+        import cv2
+
+        w, h = self.size
+        near = self.near.reshape(h, w)
+        mask = cv2.dilate(near, np.ones((9, 9), np.uint8)) - near > 0.22
+        rgb = self.rgb.reshape(h, w, 3)
+        weight = np.exp(-12 * near)
+        valid = weight * ~mask
+        sums = cv2.GaussianBlur(np.dstack((rgb * valid[..., None], valid)), (19, 19), 4)
+        replace = mask & (sums[..., 3] > 0.015 * weight)
+        colors = rgb.copy()
+        colors[replace] = np.rint(sums[replace, :3] / sums[replace, 3:])
+        return colors.reshape(-1, 3)
+
+
 def emphasis(near, focus):
     """Dim layers outside the selected band without changing the depth map."""
     return 0.18 + 0.82 * np.exp(-0.5 * ((near - focus) / 0.095) ** 2)
@@ -182,6 +220,65 @@ def separate_edges(colors, near):
     return np.where(edges, np.where(closer, high, low), near)
 
 
+def relief(near):
+    """Strengthen shallow curves without pulling silhouettes into the background."""
+    import cv2
+
+    # A single global disparity scale gives most of its range to the jump
+    # from a face to the room. Boost small, coherent variations *within*
+    # a surface separately. Keep the original map for picking and focus.
+    broad = cv2.bilateralFilter(near, 19, 0.075, 7)
+    detail = cv2.GaussianBlur(near - broad, (9, 9), 2).clip(-0.035, 0.035) * near
+    return (near + detail).clip(0, 1), detail
+
+
+def background(cloud):
+    """Extend far colors a short way behind a nearer surface, on a coarse grid."""
+    import cv2
+
+    w, h = cloud.size
+    size = max(1, w // 2), max(1, h // 2)
+    near = cv2.resize(cloud.near.reshape(h, w), size)
+    rgb = cv2.resize(cloud.clean.reshape(h, w, 3), size)
+    # A normalized blur biased toward *far* samples avoids stretching
+    # foreground colors across the opening when the camera orbits.
+    weight = np.exp(-14 * near)
+    field = np.dstack((rgb * weight[..., None], near * weight, weight))
+    blur = cv2.GaussianBlur(field, (0, 0), max(1, max(size) * 0.046))
+    far = blur[..., 3] / blur[..., 4]
+    hidden = (near - far) > 0.06
+    colors = blur[..., :3] / blur[..., 4:]
+    return Cloud(backproject(far)[hidden], colors[hidden], far[hidden], size)
+
+
+def fill_gaps(image, layer, view, focus, outline):
+    """Composite a soft, translucent backing only under uncovered splats."""
+    import cv2
+
+    small = View(
+        max(1, view.width // 4),
+        max(1, view.height // 4),
+        view.yaw,
+        view.pitch,
+        view.zoom,
+    )
+    projected, spacing, _ = layer.project(small)
+    colors = layer.rgb
+    if focus is not None:
+        colors = colors * emphasis(layer.near, focus)[:, None]
+    back = splat(small, projected, colors, max(1.2, spacing))
+    back = cv2.resize(back, (view.width, view.height))
+    inside = cv2.fillPoly(np.zeros(image.shape[:2], np.uint8), [outline], 1)
+    holes = (image[..., 3] < 255) & (back[..., 3] > 0) & (inside > 0)
+    front = image[holes].astype(np.float32)
+    behind = back[holes].astype(np.float32)
+    a = front[:, 3:]
+    b = behind[:, 3:] * (1 - a / 255) * 0.985
+    front[:, :3] = (front[:, :3] * a + behind[:, :3] * b) / (a + b)
+    front[:, 3:] = a + b
+    image[holes] = front
+
+
 class Reconstruction:
     def __init__(self, rgb, near, marks=None):
         self.rgb, self.near = rgb, near
@@ -202,12 +299,28 @@ class Reconstruction:
         )
         colors = cv2.resize(self.rgb, self.size, interpolation=cv2.INTER_AREA)
         samples = separate_edges(colors, samples)
-        return Cloud(
-            backproject(samples).reshape(-1, 3),
+        surface, detail = relief(samples)
+        return Surface(
+            backproject(surface).reshape(-1, 3),
             colors.reshape(-1, 3),
             samples.ravel(),
             self.size,
+            detail,
         )
+
+    @cached_property
+    def backing(self):
+        # Never part of the depth buffer, picking, focus or landmarks.
+        return background(self.cloud)
+
+    def outline(self, projected):
+        """Clip the fill to the actual projected camera perimeter."""
+        w, h = self.size
+        edges = []
+        for axis in projected[:2]:
+            p = axis.reshape(h, w)
+            edges.append(np.concatenate((p[0], p[:, -1], p[-1, ::-1], p[::-1, 0])))
+        return np.column_stack(edges).astype(np.int32)
 
     def project(self, view):
         """Use the exact same projected centers for pixels, landmarks and picking."""
@@ -291,9 +404,21 @@ class Reconstruction:
         if mode == "splats":
             projected, _, sigma = self.project(view)
             colors = self.cloud.rgb
+            orbit = view.yaw != 0 or view.pitch != 0
+            if orbit:
+                # Gentle view-dependent light on the local relief. Preserve
+                # the camera colors straight on and on flat surfaces.
+                dx, dy = self.cloud.light
+                shade = 1 + 0.36 * (
+                    sin(radians(view.yaw)) * dx - sin(radians(view.pitch)) * dy
+                )
+                colors = self.cloud.clean * shade[:, None]
             if focus is not None:
                 colors = colors * emphasis(self.cloud.near, focus)[:, None]
-            return splat(view, projected, colors, sigma, self.visible)
+            image = splat(view, projected, colors, sigma, self.visible)
+            if orbit and len(self.backing.points):
+                fill_gaps(image, self.backing, view, focus, self.outline(projected))
+            return image
         image = self.rgb if mode == "color" else depth_color(self.near)
         if focus is not None:
             amount = emphasis(self.near, focus)[:, :, None]
@@ -312,7 +437,7 @@ def reconstruct(sample, estimator, spatial=False):
     rgb = np.frombuffer(pixels, np.uint8).reshape(height, width, 3)
     scene = Reconstruction(rgb, estimator(rgb), marks)
     if spatial:
-        _ = scene.cloud
+        _ = scene.backing, scene.cloud.light
     return scene
 
 

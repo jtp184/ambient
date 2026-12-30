@@ -17,8 +17,8 @@ Rectangle {
     readonly property bool hasModel: shell.prefs.models.depth === "ready"
     readonly property bool setup: !shell.camera || !hasModel
     property string mode: "splats"
-    property real yaw: -3
-    property real pitch: 1.5
+    property real yaw: -7
+    property real pitch: 3
     property real zoom: 1
     radius: 16; color: "#141b20"; border.color: S.line
     clip: true

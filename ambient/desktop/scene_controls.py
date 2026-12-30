@@ -118,7 +118,7 @@ class SceneControls(QObject):
         self.release()
         self.source = source
         self.autoplay = not d.hands.captured
-        self.view = ("splats", 800, 450, -3, 1.5, 1)
+        self.view = ("splats", 800, 450, -7, 3, 1)
         d.clear_message()
         d.reset_gaze()
         d.session.hand.reset()

@@ -134,14 +134,37 @@ def test_layered_reconstruction_bounds_and_picking():
     assert z.min() > 0 and x.min() > 0 and y.min() > 0
     for i in (0, 50 * 160 + 80):
         assert model.pick("splats", view, x[i] / 640, y[i] / 400) == near.ravel()[i]
-    # No duplicated background or selectable evidence behind the foreground.
+    # The backing fills the opening with the far blue, never the red
+    # foreground. It cannot supply evidence for picking or landmarks.
     gap = int((x[50 * 160 + 109] + x[50 * 160 + 110]) / 2)
     assert model.pick("splats", view, gap / 640, 0.5) is None
-    assert model.render("splats", view)[200, gap, 3] == 0
+    image = model.render("splats", view)
+    assert 215 < image[200, gap, 3] < 255
+    assert image[200, gap, :3] == pytest.approx(rgb[0, 0], abs=2)
+    assert not image[0, 0, 3] and not model.landmarks(view)
+    assert model.pick("splats", view, gap / 640, 0.5) is None
+    assert model.render("splats", view, focus=1)[200, gap, 2] < 60
     assert model.pick("splats", view, 0, 0) is None
     for mode in ("color", "depth", "splats"):
         assert model.pick(mode, view, 1, 0.2) is None
         assert model.pick(mode, view, 0.2, -0.01) is None
+
+
+def test_relief_strengthens_local_curves_without_moving_flat_surfaces_or_focus():
+    y, x = np.mgrid[0:100, 0:160]
+    bump = np.exp(-((x - 80) ** 2 + (y - 50) ** 2) / 78)
+    near = (0.70 + 0.07 * bump).astype(np.float32)
+    surface, detail = splats.relief(near)
+    assert surface[50, 80] > near[50, 80] + 0.01
+    assert abs(detail).max() <= 0.035
+    assert np.allclose(surface[:, :20], near[:, :20])
+    rgb = np.full((*near.shape, 3), 130, np.uint8)
+    scene = Reconstruction(rgb, near)
+    view = View(640, 400, 17, 0, 1)
+    u, v, picked = scene.locate(0.5, 0.5, view)
+    assert picked == near[50, 80]
+    assert scene.pick("splats", view, u, v) == picked
+    assert np.ptp(scene.render("splats", view)[170:230, 290:350, 0]) > 0
 
 
 def test_rendering_focus_does_not_change_original_or_invent_anchors():
