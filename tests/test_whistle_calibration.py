@@ -253,3 +253,54 @@ def test_can_test_one_shape_and_redo_pauses_without_losing_range(
     assert not d.prefs.saved
     d.profile("quiet", False)
     assert not d.whistles.draft
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_weak_residual_and_reopening_threshold_match_live_and_calibration(quick):
+    options = Whistle(mode="melodies", quick_notes=quick)
+    # The residual is loud enough to pass the old absolute pitch threshold.
+    # Once closed, a slightly louder tail must not reopen the note.
+    samples = []
+    for hz, rest in zip((1600, 1900, 1600) * 2, (4, 4, 17, 5, 4, 12), strict=True):
+        samples.extend((tone(hz, 6) * 2, tone(hz, 1) * 0.22, tone(hz, rest - 1) * 0.36))
+    coach = CalibrationCoach(options, {"band": [1000, 2500]})
+    play(coach, *samples, gap())
+    assert coach.stage == "patterns"
+    assert coach.pause == closing_pause([128, 128, 544, 160, 128])
+    test = Coach(options)
+    result = play(test, *samples[:9], gap())
+    assert result["pattern"] == "up-down"
+    scale = 2 if quick else 1
+    assert result["trace"][6 * scale : 10 * scale] == [0] * (4 * scale)
+    assert all(result["releases"][6 * scale : 10 * scale])
+    assert min(result["levels"][6 * scale : 10 * scale]) > 0
+    # A real quiet gap lets a much softer whistle begin a new phrase.
+    result = play(test, example("down-up", options) * 0.25, gap())
+    assert result["pattern"] == "down-up"
+
+
+@pytest.mark.parametrize("quick", [False, True])
+def test_competing_tones_never_supply_a_release_or_finish_a_prefix(quick):
+    options = Whistle(mode="melodies", quick_notes=quick)
+    bridge = (tone(1310, 4) + tone(2210, 4)) * 0.5
+    joined = np.concatenate([np.r_[tone(hz, 6), bridge] for hz in (1600, 1900, 1600)])
+    result = play(Coach(options), joined, gap())
+    assert not result["pattern"] and not result["notes"]
+    assert not any(result["releases"][: 30 * (2 if quick else 1)])
+    coach = CalibrationCoach(options, {"band": [1000, 2500]})
+    play(coach, joined, gap(16), joined, gap())
+    assert not coach.timing.count and not coach.pause
+    assert coach.retry and "fade" in coach.feedback
+    play(coach, triplets())
+    assert coach.stage == "patterns"
+    result = play(Coach(options), example("up-down", options), bridge, gap())
+    assert not result["pattern"]
+
+
+def test_guided_beat_sizes_show_the_peak_levels_that_passed_the_gate():
+    coach = CalibrationCoach(Whistle(), {"band": [1000, 2500]})
+    result = play(coach, tone(1600, 6), gap(4), tone(1900, 6) / 3, gap(4))
+    draft = result["calibration"]
+    assert draft["count"] == 2 and draft["currentLevel"] == 0
+    assert draft["volumes"] == [max(result["levels"][:6]), max(result["levels"][10:16])]
+    assert draft["volumes"][0] > draft["volumes"][1] > 0

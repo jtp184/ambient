@@ -8,7 +8,7 @@ Rectangle {
     readonly property var levels: result.levels || []
     readonly property bool volume: levels.length > 0 && levels.length === points.length
     readonly property int inset: height < 100 ? 12 : 19
-    readonly property int strip: volume ? 22 : 0
+    readonly property var releases: result.releases || []
     readonly property int margin: Math.max(60, (result.high - result.low || 0) * 0.18)
     readonly property int topHz: Math.ceil(((result.high || 0) + margin) / 25) * 25
     readonly property int bottomHz: Math.max(0, Math.floor(((result.low || 0) - margin) / 25) * 25)
@@ -19,7 +19,7 @@ Rectangle {
     Accessible.role: Accessible.Graphic
     Accessible.name: points.length ? "Pitch over time. " + result.low + " to " + result.high +
         " hertz in " + result.duration + " milliseconds. " + S.tune(result.pattern) +
-        (volume ? ". Brighter sections are louder." : "") : "No pitch detected"
+        (volume ? ". Taller bars are louder. Gaps mark releases." : "") : "No pitch detected"
 
     Repeater {
         model: 3
@@ -27,7 +27,7 @@ Rectangle {
             required property int index
             readonly property int hz: Math.round(root.topHz + (root.bottomHz - root.topHz) * index / 2)
             x: 14
-            y: Math.round(root.inset + (root.height - root.strip - 2 * root.inset) * index/2 - height/2)
+            y: Math.round(root.inset + (root.height - 2 * root.inset) * index/2 - height/2)
             spacing: 10
             Copy {
                 width: 55; size: 11; color: S.dim
@@ -40,16 +40,11 @@ Rectangle {
             }
         }
     }
-    Copy {
-        visible: root.volume
-        x: 14; y: parent.height - 16 - height/2
-        text: "Volume"; size: 11; color: S.sub
-    }
     Canvas {
         id: graph
         anchors.fill: parent
         anchors.leftMargin: 83; anchors.rightMargin: 23
-        anchors.topMargin: root.inset; anchors.bottomMargin: 8
+        objectName: "pitchBars"
         antialiasing: true
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -59,47 +54,49 @@ Rectangle {
             ctx.reset()
             const values = root.points
             if (!values.length) return
-            const dx = (width - 14) / Math.max(8, values.length - 1)
-            const dy = (height + 8 - root.inset - root.strip) / Math.max(1, root.topHz - root.bottomHz)
-            let pitchColor = S.accent
-            if (root.volume) {
-                // Keep the level strip continuous where pitch drops out.
-                // A dark break is silence. A glow in a gap is still audible.
-                const end = 7 + Math.max(1, values.length - 1) * dx
-                const levelColor = ctx.createLinearGradient(7, 0, end, 0)
-                pitchColor = ctx.createLinearGradient(7, 0, end, 0)
-                for (let i = 0; i < values.length; ++i) {
-                    const t = i / Math.max(1, values.length - 1)
-                    const v = root.levels[i]
-                    levelColor.addColorStop(t, Qt.alpha(S.accent, v))
-                    pitchColor.addColorStop(t, Qt.alpha(S.accent, 0.33 + 0.67*v))
-                }
-                ctx.fillStyle = "#223134"
-                ctx.fillRect(7, height-12, width-14, 8)
-                ctx.fillStyle = levelColor
-                ctx.fillRect(7, height-12, end-7, 8)
-            }
-            ctx.lineJoin = "round"
+            const dx = (width - 16) / Math.max(8, values.length - 1)
+            const dy = (height - 2 * root.inset) / Math.max(1, root.topHz - root.bottomHz)
+            const bar = Math.max(1, Math.min(8, dx * 0.65))
+            const span = Math.min(30, 2 * root.inset - 6)
+            const y = hz => root.inset + (root.topHz - hz) * dy
+            const released = i => root.releases.length ? root.releases[i] : !values[i]
             ctx.lineCap = "round"
-            ctx.lineWidth = 3
-            ctx.strokeStyle = pitchColor
-            ctx.beginPath()
-            for (let i=0; i<values.length; i++) {
-                if (!values[i]) continue
-                const x = 7 + i*dx
-                const y = (root.topHz - values[i])*dy
-                if (!i || !values[i-1]) ctx.moveTo(x, y)
-                else ctx.lineTo(x,y)
-            }
-            ctx.stroke()
-            for (let i=0; i<values.length; i++) {
-                if (!values[i] || (values[i-1] && values[i+1])) continue
+            let lastPitch = 0
+            let quiet = 0
+            for (let i = 0; i < values.length; ++i) {
+                const x = 8 + i * dx
+                const level = root.volume ? root.levels[i] : 0.65
+                if (values[i]) {
+                    lastPitch = values[i]
+                    quiet = 0
+                } else if (released(i)) {
+                    // The detector needs two quiet observations. Leave real
+                    // releases empty, bridge an isolated dropout with a dash.
+                    quiet++
+                    if (quiet > 1 || i === values.length - 1 || released(i + 1)) continue
+                } else {
+                    quiet = 0
+                }
+                if (!lastPitch) continue
+                const center = y(lastPitch)
+                // Pitch stays at the center of each bar. Its height and
+                // brightness carry level even when the pitch stays constant.
+                const length = values[i] ? 4 + span * level * level : 3
+                ctx.strokeStyle = values[i] ? Qt.alpha(S.accent, 0.35 + 0.65 * level) : S.amber
+                ctx.lineWidth = Math.min(bar, length * 0.8)
+                const reach = (length - ctx.lineWidth) / 2
                 ctx.beginPath()
-                ctx.arc(7 + i*dx, (root.topHz - values[i])*dy, 4.5, 0, Math.PI*2)
-                ctx.fillStyle = values[i+1] ? "#10191c" : pitchColor
-                ctx.fill()
-                ctx.lineWidth = 2
+                ctx.moveTo(x, center - reach)
+                ctx.lineTo(x, center + reach)
                 ctx.stroke()
+                if (values[i] && values[i - 1]) {
+                    ctx.lineWidth = 1.5
+                    ctx.strokeStyle = S.accent
+                    ctx.beginPath()
+                    ctx.moveTo(x - dx, y(values[i - 1]))
+                    ctx.lineTo(x, center)
+                    ctx.stroke()
+                }
             }
         }
     }

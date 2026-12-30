@@ -43,7 +43,10 @@ class PauseTrial:
         self.voiced = self.in_band = 0
         self.count = 0
         self.gaps = []
+        self.levels = []
+        self.peak = 0
         self.quiet = 0
+        self.unclear = 0
         self.retry = False
 
     def fail(self, message):
@@ -51,8 +54,18 @@ class PauseTrial:
         self.retry = True
         return message + " Pause, then start both groups again."
 
-    def observe(self, hz):
+    def observe(self, hz, quiet, level):
         limits = self.limits
+        if hz is None and not quiet:
+            # Preserve a completed release through a smeared attack. A
+            # partial one must start over. Never add this time to the gap.
+            if self.quiet < limits.RELEASE * limits.frame_ms:
+                self.quiet = 0
+            self.unclear += limits.frame_ms
+            if self.unclear > 64 and (self.voiced or self.count):
+                return self.fail("Let the whistle fade fully between notes.")
+            return None
+        self.unclear = 0
         if hz is not None:
             if self.retry:
                 self.quiet = 0
@@ -66,6 +79,7 @@ class PauseTrial:
                     self.gaps.append(self.quiet)
             self.quiet = 0
             self.voiced += 1
+            self.peak = max(self.peak, level)
             self.in_band += self.options.low_hz <= hz <= self.options.high_hz
             return None
         self.quiet += limits.frame_ms
@@ -81,6 +95,8 @@ class PauseTrial:
         if self.in_band * 2 < self.voiced:
             return self.fail("Whistle within your range.")
         self.count += 1
+        self.levels.append(self.peak)
+        self.peak = 0
         self.voiced = self.in_band = 0
         if self.count == 6:
             pause = closing_pause(self.gaps)
@@ -134,6 +150,8 @@ class CalibrationCoach(Coach):
             "matched": self.matched.copy(),
             "patterns": self.patterns,
             "count": self.timing.count,
+            "volumes": self.timing.levels.copy(),
+            "currentLevel": self.timing.peak,
             "gaps": self.timing.gaps.copy(),
             "feedback": self.feedback,
             "retry": self.retry,
@@ -179,8 +197,10 @@ class CalibrationCoach(Coach):
         if stage == "range" and completed:
             self.take_range()
         elif stage == "timing":
-            for hz in self.whistles.pitches:
-                value = self.timing.observe(hz)
+            for (hz, quiet), level in zip(
+                self.whistles.readings, self.block_levels, strict=True
+            ):
+                value = self.timing.observe(hz, quiet, level)
                 if self.timing.count:
                     self.retry = False
                     self.feedback = (

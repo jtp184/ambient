@@ -129,6 +129,7 @@ class Coach:
         self.last_tune = ""
         self.trace = deque(maxlen=640)
         self.levels = deque(maxlen=self.trace.maxlen)
+        self.releases = deque(maxlen=self.trace.maxlen)
         self.pattern = ""
         self.pattern_count = 0
         self.last_update = -100
@@ -137,6 +138,7 @@ class Coach:
     def clear_trace(self):
         self.trace.clear()
         self.levels.clear()
+        self.releases.clear()
 
     def cancel(self, *, gap=False):
         self.whistles.reset()
@@ -154,17 +156,18 @@ class Coach:
             self.pattern = ""
             self.pattern_count = 0
             self.hint = ""
+        # One level per pitch observation (16 or 32 ms), no audio retained.
+        readings = self.whistles.readings
+        blocks = np.asarray(frame).reshape(len(readings), -1)
+        power = np.mean(blocks**2, axis=1)
+        levels = np.clip((10 * np.log10(np.maximum(power, 1e-6)) + 60) / 44, 0, 1)
+        self.block_levels = [round(float(v), 3) for v in levels]
         if not previous or not melody.finished:
-            # Measure actual input, including noise between detected pitches.
-            # One level per pitch time slot (16 or 32 ms), no audio retained.
-            pitches = self.whistles.pitches
-            blocks = np.asarray(frame).reshape(len(pitches), -1)
-            power = np.mean(blocks**2, axis=1)
-            levels = np.clip((10 * np.log10(np.maximum(power, 1e-6)) + 60) / 44, 0, 1)
-            for hz, level in zip(pitches, levels, strict=True):
+            for (hz, quiet), level in zip(readings, self.block_levels, strict=True):
                 if hz or self.trace:
                     self.trace.append(round(hz or 0))
-                    self.levels.append(round(float(level), 3))
+                    self.levels.append(level)
+                    self.releases.append(quiet)
         if pattern:
             self.pattern = pattern
             self.pattern_count += 1
@@ -222,6 +225,7 @@ class Coach:
         return {
             "trace": trace,
             "levels": list(self.levels),
+            "releases": list(self.releases),
             "hz": hz,
             "low": min(tone, default=0),
             "high": max(tone, default=0),

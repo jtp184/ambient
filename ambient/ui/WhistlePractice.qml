@@ -99,7 +99,7 @@ PageScroll {
                     Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap; color: S.sub
                     text: root.testing ? "Mic only. Esc stops the test." :
                         (root.shell.activeCapture ? "The test stops the camera, voice and Control. " : "") +
-                        "Follow the pitch line. Brighter means louder. Aim for dark gaps between notes."
+                        "Follow the pitch line. Taller bars are louder. Gaps mark releases."
                 }
             }
             ActionButton {

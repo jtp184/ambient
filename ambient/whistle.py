@@ -61,6 +61,47 @@ def _weights(scale, low):
     return np.clip((hz / min(900, low)) ** 4, 10**-1.5, 1)
 
 
+class ToneGate:
+    """Track whistle energy independently of confidence in any one pitch."""
+
+    def __init__(self, scale=1):
+        self.scale = scale
+        self.reset()
+
+    def reset(self):
+        self.reference = 0.0
+        self.open = False
+        self.quiet_ms = 0
+
+    def read(self, power, threshold):
+        peak = _dominant(power, self.scale, threshold)
+        # A changing or doubled tone can fail the dominance test without
+        # being a release. Look for concentrated energy above the rumble.
+        i = peak
+        if i is None:
+            lo, hi = 12 // self.scale, 176 // self.scale
+            i = lo + int(power[lo : hi + 1].argmax())
+        level = power[i - 1 : i + 2].sum()
+        tonal = peak is not None or (
+            power[i] > 1 / self.scale**2 and level > 0.18 * power.sum()
+        )
+        # Hysteresis in power, relative to the recent clear whistle. Close at
+        # ~14% amplitude, then require ~22% to reopen. A consistently gentle
+        # whistle still has the same sensitivity as before.
+        limit = self.reference * (0.02 if self.open else 0.05)
+        if not tonal or level < limit:
+            self.open = False
+            self.quiet_ms = 0 if tonal else self.quiet_ms + FRAME_MS // self.scale
+            if self.quiet_ms >= 64:
+                self.reference = 0.0
+            return None, True
+        self.quiet_ms = 0
+        if peak is not None:
+            self.reference = max(level, self.reference * 0.96 ** (1 / self.scale))
+            self.open = True
+        return peak, False
+
+
 class NotePitch:
     """Distinguish an interrupted note from a break covered by another sound."""
 
@@ -114,9 +155,11 @@ class Contours:
             raise ValueError("Invalid whistle range")
         self.threshold = threshold
         self.low, self.high = low, high
+        self.gate = ToneGate()
         self.reset()
 
     def reset(self):
+        self.gate.reset()
         self.peaks = []
         self.gaps = 0
         self.locked = False
@@ -125,14 +168,20 @@ class Contours:
 
     def push(self, frame):
         try:
-            hz = pitch(frame, self.threshold)
+            power = _spectrum(frame)
         except ValueError:
             self.reset()
             raise
-        return self.observe(hz)
+        peak, quiet = self.gate.read(power, self.threshold)
+        return self.observe(_frequency(power, peak, 1), quiet=quiet)
 
-    def observe(self, hz):
+    def observe(self, hz, *, quiet=True):
         self.hz = hz
+        if not quiet and (hz is None or not self.low <= hz <= self.high):
+            self.gaps = 0
+            if not self.locked:
+                self.peaks.clear()
+            return None
         if hz is None or not self.low <= hz <= self.high:
             self.gaps += 1
             # Brief masking in a sustained whistle can hide several peaks.
@@ -190,7 +239,9 @@ class Whistles:
             self.bend_weights = _weights(2, options.low_hz)
         self.use_glides = not self.bends and (practice or options.mode != "melodies")
         self.quick = options.quick_notes
-        self.pitches = ()
+        self.half_gate = ToneGate(2)
+        self.readings = ()
+        self.unclear_ms = 0
         self.melody = (
             Melody(options.pause_ms, quick=self.quick)
             if practice or options.mode != "glides"
@@ -202,13 +253,18 @@ class Whistles:
         self.glides.reset()
         if self.bends:
             self.bends.reset()
-        self.pitches = ()
+        self.half_gate.reset()
+        self.readings = ()
+        self.unclear_ms = 0
         if self.melody:
             self.reader.reset()
             self.melody.reset()
 
     def interrupt(self, *, gap=False):
         """Forget partial input at a session boundary, keeping the release latch."""
+        self.half_gate.reset()
+        self.unclear_ms = 0
+        self.readings = ()
         glide = self.glides
         if gap or (glide.peaks and not glide.locked):
             glide.reset()
@@ -234,8 +290,8 @@ class Whistles:
         except ValueError:
             self.reset()
             raise
-        peak = _dominant(power, 1, self.glides.threshold)
-        glide = self.glides.observe(_frequency(power, peak, 1))
+        peak, quiet = self.glides.gate.read(power, self.glides.threshold)
+        glide = self.glides.observe(_frequency(power, peak, 1), quiet=quiet)
         if not self.use_glides:
             glide = None
         if not self.melody:
@@ -247,11 +303,11 @@ class Whistles:
                 abs(np.fft.rfft(frame[: SIZE // 2] * HALF_WINDOW)) ** 2,
                 abs(np.fft.rfft(frame[SIZE // 2 :] * HALF_WINDOW)) ** 2,
             )
-            peaks = [_dominant(s, 2, HALF_THRESHOLD) for s in halves]
+            peaks = [self.half_gate.read(s, HALF_THRESHOLD) for s in halves]
             if self.bends:
                 # A bend cannot be a suffix of an unfinished melody. Inspect
                 # both half frames before the note reader advances this block.
-                for spectrum, half_peak in zip(halves, peaks, strict=True):
+                for spectrum, (half_peak, released) in zip(halves, peaks, strict=True):
                     if (
                         half_peak is not None
                         and not self.bends.peaks
@@ -260,23 +316,51 @@ class Whistles:
                     ):
                         self.bends.blocked = True
                     clear = half_peak is not None
-                    if not clear and self.bends.peaks and not self.bends.blocked:
+                    if (
+                        not released
+                        and not clear
+                        and self.bends.peaks
+                        and not self.bends.blocked
+                    ):
                         half_peak = _dominant(
                             spectrum * self.bend_weights, 2, HALF_THRESHOLD
                         )
+                    if not released and half_peak is None:
+                        self.bends.quiet = 0
+                        if self.bends.peaks:
+                            self.bends.blocked = True
+                        continue
                     gesture = self.bends.observe(
                         _frequency(spectrum, half_peak, 2), clear=clear
                     )
                     if gesture:
                         glide = gesture
-        spectra = zip(halves, peaks, strict=True) if self.quick else ((power, peak),)
+        spectra = (
+            zip(halves, peaks, strict=True) if self.quick else ((power, (peak, quiet)),)
+        )
         pattern = None
-        pitches = []
-        for spectrum, peak in spectra:
-            hz = self.reader.push(spectrum, peak)
-            pitches.append(hz)
-            pattern = self.note(hz) or pattern
-        self.pitches = tuple(pitches)
+        readings = []
+        for spectrum, (peak, quiet) in spectra:
+            if quiet:
+                self.reader.reset()
+                hz = None
+            else:
+                hz = self.reader.push(spectrum, peak)
+            readings.append((hz, quiet))
+            if hz is None and not quiet:
+                # No reliable pitch, but a tone is still present. This
+                # cannot start a note, split one, or close a shorter tune.
+                self.melody.quiet = 0
+                if not self.melody.finished and (
+                    self.melody.frames or self.melody.notes
+                ):
+                    self.unclear_ms += self.melody.frame_ms
+                    if self.unclear_ms > 64 and not self.melody.reason:
+                        self.melody.block("masked")
+            else:
+                self.unclear_ms = 0
+                pattern = self.note(hz) or pattern
+        self.readings = tuple(readings)
         if glide:
             self.melody.block("glide")
         return glide or pattern

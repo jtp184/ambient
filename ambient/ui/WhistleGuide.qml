@@ -32,7 +32,7 @@ Section {
     readonly property string instruction: {
         if (review) return "All shapes matched. Save to " + S.label(shell.prefs.profile) + "?"
         if (stage === 0) return "Whistle one steady " + (tones ? "high" : "low") + " note for half a second, then pause for a second."
-        if (stage === 1) return "Whistle three short notes at any pitch. Pause as you would between commands, then repeat. Look for dark gaps in the volume bar."
+        if (stage === 1) return "Whistle three short notes at any pitch. Pause as you would between commands, then repeat. Taller bars are louder. Look for gaps between notes."
         const prompt = {
             rise: "Glide up smoothly", fall: "Glide down smoothly",
             arch: "Sweep up and back down", dip: "Sweep down and back up"
@@ -123,12 +123,18 @@ Section {
             Item {
                 id: beat
                 required property int index
+                readonly property int slot: index > 3 ? index - 1 : index
+                readonly property bool done: root.beats > slot
+                readonly property real level: done ? (root.draft.volumes || [])[slot] || 0 :
+                    root.beats === slot ? root.draft.currentLevel || 0 : 0
                 Layout.fillWidth: index !== 3; Layout.preferredWidth: index === 3 ? 62 : 1
                 implicitHeight: 30
                 Rectangle {
                     visible: beat.index !== 3
-                    anchors.centerIn: parent; width: parent.width; height: 12; radius: 6
-                    color: root.beats > (beat.index > 3 ? beat.index-1 : beat.index) ? S.accent : S.line
+                    objectName: "whistleBeat" + beat.index
+                    anchors.centerIn: parent; width: parent.width
+                    height: 6 + 22 * beat.level; radius: 4
+                    color: beat.done ? S.accent : beat.level ? S.amber : S.line
                 }
                 Copy {
                     anchors.centerIn: parent; visible: beat.index === 3

@@ -138,6 +138,8 @@ class WhistleControls(QObject):
             retry=False,
             count=0,
             gaps=[],
+            volumes=[],
+            currentLevel=0,
         )
         self.clearTest()
 
@@ -224,7 +226,9 @@ class WhistleControls(QObject):
             d.devices.stop("mic")
         if self._draft.get("stage") == "timing":
             # Never join notes measured in different microphone sessions.
-            self._draft = dict(self._draft, count=0, gaps=[])
+            self._draft = dict(
+                self._draft, count=0, gaps=[], volumes=[], currentLevel=0
+            )
             self.changed.emit()
         if not d.devices.camera:
             d.timer.setInterval(100)
