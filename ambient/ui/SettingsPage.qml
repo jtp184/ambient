@@ -49,7 +49,7 @@ ColumnLayout {
             readonly property bool introduction: root.shell.guided && !root.shell.activeCapture
             heading: introduction ? "For your first session" : "Inputs"
             description: introduction ?
-                "The demo keeps your camera and mic off. For live gaze, you’ll need a webcam and about 45 seconds for one display to calibrate. Other inputs are optional." :
+                "The demo keeps your camera and mic off. For live gaze, you’ll need a webcam. Allow about 45 seconds to calibrate one display. Other inputs are optional." :
                 root.shell.activeCapture ? "Changing devices stops the affected input." : ""
             gap: 18
             OptionRow {

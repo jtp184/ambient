@@ -11,7 +11,7 @@ function camera(p) {
         if (p.review)
             return step("calibration", "Your results are ready", "Review the accuracy checks on each display before saving.", "View results", "Calibration")
         if (!p.calibrated)
-            return step("calibration", "Calibrate your gaze", "Check your eyes in the mirror, then follow the dots.", "Set up gaze", "Calibration")
+            return step("calibration", "Calibrate your gaze", "Check your eyes in the mirror, then follow the light.", "Set up gaze", "Calibration")
         if (p.feedback.target !== "os")
             return step("profiles", "Desktop commands paused", "Choose a profile with the OS target to try desktop commands.", "Profiles", "profile")
         if (!p.canRequest)
@@ -113,7 +113,7 @@ function tour(index, shell, saved, practiced) {
                     "Use Check again if you’ve moved your camera or chair. Otherwise, go straight to Practice.", "Practice", "checkMap", "Show checks")
             if (camera.action === "profiles")
                 return cue(camera.title, camera.detail, "See practice")
-            return cue("Improve your calibration", "These results only allow Preview. Check the lighting and framing, then follow the dots again.", "See practice", "beginCalibration", "Show steps")
+            return cue("Improve your calibration", "These results only allow Preview. Check the lighting and framing, then follow the light again.", "See practice", "beginCalibration", "Show steps")
         }
         if (!p.mirror)
             return cue("Line up your eyes", "Choose Show mirror. Sit in your usual position and check for a mint marker over each eye.", "See practice", "align")

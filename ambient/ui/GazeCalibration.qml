@@ -37,7 +37,8 @@ PageScroll {
         return cells.concat(check.grade)
     }
     function duration() {
-        const seconds = (root.prefs.feedback.calibration_audio ? 20 : 10) + 25 * screens
+        const spoken = root.prefs.feedback.calibration_audio && root.shell.audio.player && root.shell.audio.espeak
+        const seconds = (spoken ? 45 : 35) + 30 * Math.max(0, screens - 1)
         const min = Math.floor(seconds / 60)
         const sec = seconds % 60
         return (min ? min + " min " : "") + (sec ? sec + " sec" : "")
@@ -222,8 +223,8 @@ PageScroll {
     }
     Section {
         visible: !root.prefs.review
-        heading: (root.results ? "New calibration" : "Follow the dots") + "   ·   About " + root.duration()
-        description: "Follow the light. When it stops, watch until the ring closes. Keep looking at the center during head movements. For pairs, look at the filled dot." +
+        heading: (root.results ? "New calibration" : "Follow the light") + "   ·   About " + root.duration()
+        description: "When the light stops, watch until the ring closes. Keep looking at the center during head movements. For pairs, look at the filled dot." +
             (root.shell.micOn ? " Starting calibration turns off the mic." : "")
         gap: 12
         OptionRow {
