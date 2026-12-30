@@ -186,8 +186,8 @@ class GazeMap:
     def fit(cls, samples):
         """Choose a mapping by leaving out entire fixations, never individual frames.
 
-        A detailed pass has time for three shorter observations of each
-        target. Give every hold equal influence regardless of frame rate.
+        Use three shorter observations when enough frames are available.
+        Give every hold equal influence regardless of frame rate.
         The later accuracy check stays independent of fitting and model choice.
         """
         n = len(samples)
@@ -205,16 +205,14 @@ class GazeMap:
         z = (x - origin) / scale
         if np.linalg.matrix_rank(z[:, :4], tol=0.015) < 2:
             raise ValueError("The eye positions barely changed. Try the targets again.")
-        if len(pairs):
-            # The head exercises alone can vary both axes while the user
-            # ignores every other dot. Compare to always guessing the center.
-            center_error = {
-                s: np.linalg.norm(y[indices] - s.point(0.5, 0.5), axis=1).mean()
-                / s.short
-                for s, indices in by_screen.items()
-            }
+        # The head exercises alone can vary both axes while the user
+        # ignores every other dot. Compare to always guessing the center.
+        center_error = {
+            s: np.linalg.norm(y[indices] - s.point(0.5, 0.5), axis=1).mean() / s.short
+            for s, indices in by_screen.items()
+        }
         sections = 1
-        if len(pairs) and all(len(p.frames) >= 9 for p in samples):
+        if all(len(p.frames) >= 9 for p in samples):
             sections = 3
             parts = array(
                 [p.sections(sections) for p in samples], (n, sections, FEATURES)
@@ -240,12 +238,12 @@ class GazeMap:
                 ).reshape(n, sections, 2)
                 error = np.linalg.norm(residuals, axis=2) / short[:, None]
                 score = np.median(error) + np.quantile(error, 0.9)
+                if all(
+                    error[indices].mean() >= center_error[s]
+                    for s, indices in by_screen.items()
+                ):
+                    continue
                 if len(pairs):
-                    if all(
-                        error[indices].mean() >= center_error[s]
-                        for s, indices in by_screen.items()
-                    ):
-                        continue
                     # A constant local offset cancels. Penalize a collapsed,
                     # reversed or exaggerated step between adjacent controls.
                     a, b = pairs.T

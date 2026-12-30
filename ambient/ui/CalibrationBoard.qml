@@ -9,6 +9,7 @@ Item {
     readonly property bool posing: !!guide.pose
     readonly property bool paired: !!guide.neighbor && guide.neighbor.length === 2
     readonly property bool paused: !!guide.paused
+    readonly property bool flying: !!guide.trail && guide.trail.length > 0
 
     Shortcut { sequence: "P"; autoRepeat: false; onActivated: desk.action("pause-guide") }
     Shortcut { sequence: "Space"; enabled: root.posing && !root.paused; autoRepeat: false; onActivated: desk.action("skip") }
@@ -20,6 +21,20 @@ Item {
         onActivated: desk.action("confirm-pose")
     }
 
+    // One moving point of attention. The trail fades into the stationary
+    // ring before collection and stays off for the close eye movements.
+    Repeater {
+        model: 7
+        Rectangle {
+            required property int index
+            readonly property var point: root.flying ? root.guide.trail[index] : null
+            visible: !!point && !root.paused
+            width: 14 - 1.5 * index; height: width; radius: width / 2
+            color: Qt.alpha(dot.tint, (7 - index) * 0.07)
+            x: (point ? point[0] : 0) * root.width - radius
+            y: (point ? point[1] : 0) * root.height - radius
+        }
+    }
     // The two dot centers stay fixed as the filled one changes sides.
     Rectangle {
         objectName: "calibrationNeighbor"
@@ -37,7 +52,7 @@ Item {
         id: dot
         objectName: "calibrationDot"
         visible: !root.paused
-        width: root.paired ? 42 : 82
+        width: root.paired ? 42 : root.flying ? 60 : 82
         x: (root.guide.x || 0) * root.width - width / 2
         y: (root.guide.y || 0) * root.height - height / 2
         status: root.guide.status || "aim"

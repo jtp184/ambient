@@ -37,7 +37,7 @@ PageScroll {
         return cells.concat(check.grade)
     }
     function duration() {
-        const seconds = 75 * screens
+        const seconds = 10 + 25 * screens
         const min = Math.floor(seconds / 60)
         const sec = seconds % 60
         return (min ? min + " min " : "") + (sec ? sec + " sec" : "")
@@ -137,13 +137,13 @@ PageScroll {
             ActionButton {
                 enabled: root.on
                 objectName: "checkMap"; guided: root.shell.tourTarget === objectName; text: "Check again"; glyph: "Calibration"
-                help: root.hasPairs ? "Repeat the five checks and four close pairs per display." : "Measure the current map on five fresh targets per display."
+                help: root.hasPairs ? "Repeat five checks including four close pairs per display." : "Measure the current map on five fresh targets per display."
                 onClicked: desk.action("check")
             }
             ActionButton {
                 enabled: root.on
                 objectName: "recenter"; text: "Recenter"; glyph: "target"
-                help: root.hasPairs ? "Look at each center, then repeat the checks and close pairs." : "Look at each center, then check five fresh targets."
+                help: root.hasPairs ? "Look at each center and follow the light through the checks." : "Look at each center, then check five fresh targets."
                 onClicked: desk.action("recenter")
             }
         }
@@ -223,7 +223,7 @@ PageScroll {
     Section {
         visible: !root.prefs.review
         heading: (root.results ? "New calibration" : "Follow the dots") + "   ·   About " + root.duration()
-        description: "Watch the filled dot until the ring closes. Follow the head prompts, then switch dots with just your eyes." +
+        description: "Follow the light. When it stops, watch until the ring closes. Keep looking at the center during head movements. For pairs, look at the filled dot." +
             (root.shell.micOn ? " Starting calibration turns off the mic." : "")
         gap: 12
         ReticleKey {}

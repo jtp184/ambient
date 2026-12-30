@@ -120,7 +120,7 @@ function tour(index, shell, saved, practiced) {
         if (!shell.live.eyesInView)
             return cue("Line up your eyes", "Center your face in even light. Use Close for a small face or Wide if you turn out of view. Look for two mint eye markers.", "See practice", "", "Show steps")
         return cue("Both eyes are in view",
-            "Choose Begin calibration. Look at the filled dot until the ring closes. Follow each head prompt. Esc exits without saving.", "See practice", "beginCalibration", "Show steps")
+            "Choose Begin calibration. Follow the light and hold still at each stop. Esc exits without saving.", "See practice", "beginCalibration", "Show steps")
     }
     if (index === 3) {
         if (camera.action === "profiles")

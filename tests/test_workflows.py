@@ -433,7 +433,7 @@ def test_check_again_compares_saves_and_discards_without_refitting(ready):
 
     def finish(shift):
         guide = d.guide
-        assert guide.previous is saved and guide.split == 0
+        assert guide.previous is saved and guide.check_only
         assert len(guide.targets) == 5
         for _, u, v in guide.targets:
             u += shift

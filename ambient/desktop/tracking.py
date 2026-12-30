@@ -7,56 +7,31 @@ import numpy as np
 
 from .mapping import FEATURES, PAIR_SPACING, Fixation, GazeMap, Screen, display_at
 
-# Alternating sides reduces the chance of following a predictable sweep.
+# Follow a single clockwise loop with a brief inward turn in each quadrant.
 NINE = (
     (0.50, 0.50),
     (0.10, 0.10),
-    (0.90, 0.90),
-    (0.90, 0.10),
-    (0.10, 0.90),
     (0.50, 0.10),
+    (0.90, 0.10),
     (0.90, 0.50),
-    (0.10, 0.50),
+    (0.90, 0.90),
     (0.50, 0.90),
+    (0.10, 0.90),
+    (0.10, 0.50),
 )
-EXTRA = (
-    (0.70, 0.50),
-    (0.30, 0.50),
-    (0.50, 0.30),
-    (0.50, 0.70),
-    (0.70, 0.30),
-    (0.30, 0.70),
-    (0.30, 0.30),
-    (0.70, 0.70),
-)
-CHECKS = ((0.23, 0.37), (0.77, 0.67), (0.77, 0.22), (0.23, 0.78), (0.55, 0.45))
-
-# Midpoint and direction of travel. Test the same four movements elsewhere.
-PAIRS = (
-    (0.36, 0.35, 1, 0),
-    (0.64, 0.65, 0, -1),
-    (0.64, 0.35, -1, 0),
-    (0.36, 0.65, 0, 1),
-)
-PAIR_CHECKS = (
-    (0.68, 0.43, 0, 1),
-    (0.42, 0.60, -1, 0),
-    (0.32, 0.47, 0, -1),
-    (0.58, 0.57, 1, 0),
-)
+# Four independent accuracy targets also anchor a short eye movement.
+# All nine test holds stay out of training, even the shared anchors.
+CHECKS = ((0.77, 0.22), (0.77, 0.67), (0.23, 0.78), (0.23, 0.37), (0.55, 0.45))
+DIRECTIONS = ((0, 1), (-1, 0), (0, -1), (1, 0))
 
 # The detector receives the unmirrored frame. A turn to the user's left
-# increases yaw, lowering the chin increases pitch, left ear down increases roll.
-POSES = (
-    ("Face the dot as you normally would", None, 0),
-    ("Turn your head slightly to your left", 0, 1),
-    ("Turn your head slightly to your right", 0, -1),
-    ("Raise your chin a little", 1, -1),
-    ("Lower your chin a little", 1, 1),
-    ("Tilt your head toward your left shoulder", 7, 1),
-    ("Tilt your head toward your right shoulder", 7, -1),
-    ("Return to your usual position", None, 0),
-)
+# increases yaw, lowering the chin increases pitch.
+POSES = {
+    1: ("Turn your head slightly to your left", 0, 1),
+    2: ("Turn your head slightly to your right", 0, -1),
+    3: ("Raise your chin a little", 1, -1),
+    4: ("Lower your chin a little", 1, 1),
+}
 HEAD_AXES = (0, 1, 7)
 MIN_TURN = 3.5
 HOLD_GAP_MS = 225
@@ -67,46 +42,87 @@ class Step:
     target: tuple[Screen, float, float]
     pair: tuple = ()
     pose: int | None = None
+    check: bool = False  # Include this location in the five-point accuracy report.
 
 
-def pair_steps(screen, pairs):
-    for u, v, dx, dy in pairs:
-        for offset in (-PAIR_SPACING / 2, PAIR_SPACING / 2):
-            x = u + offset * dx / screen.width
-            y = v + offset * dy / screen.height
-            yield Step((screen, x, y), pair=(u, v))
+def display_steps(screen, *, fit, recenter, movements, pairs):
+    """Visit each display once, interleaving training and unseen targets."""
+    if fit or recenter:
+        yield Step((screen, *NINE[0]))
+    if movements:
+        # Reuse the neutral center above as the reference for both axes.
+        for i in POSES:
+            yield Step((screen, 0.5, 0.5), pose=i)
+    for i, (dx, dy) in enumerate(DIRECTIONS):
+        if fit:
+            for u, v in NINE[1 + 2 * i : 3 + 2 * i]:
+                yield Step((screen, u, v))
+        u, v = CHECKS[i]
+        if pairs:
+            du, dv = dx * PAIR_SPACING / screen.width, dy * PAIR_SPACING / screen.height
+            midpoint = (u + du / 2, v + dv / 2)
+            yield Step((screen, u, v), pair=midpoint, check=True)
+            yield Step((screen, u + du, v + dv), pair=midpoint)
+        else:
+            yield Step((screen, u, v), check=True)
+    yield Step((screen, *CHECKS[-1]), check=True)
+
+
+@dataclass(frozen=True)
+class Flight:
+    """Bow toward the screen center, easing to rest at both ends."""
+
+    start: int
+    duration: int
+    origin: tuple
+    target: tuple
+
+    @property
+    def end(self):
+        return self.start + self.duration
+
+    def at(self, ms):
+        if ms <= self.start:
+            return self.origin
+        if ms >= self.end:
+            return self.target
+        t = (ms - self.start) / self.duration
+        t = t * t * (3 - 2 * t)
+        # A convex combination keeps the entire path inside the display.
+        bend = 0.65 * t * (1 - t)
+        return tuple(
+            (a + t * (b - a)) * (1 - bend) + 0.5 * bend
+            for a, b in zip(self.origin, self.target, strict=True)
+        )
 
 
 class Guide:
     """Each target has a settling delay followed by a continuous, stable hold."""
 
     def __init__(self, screens, ms, *, previous=None, check_only=False):
-        self.previous = previous
-        self.screens = screens
-        # Only a recheck of a legacy map can have no close pairs.
-        self.detailed = not previous or any(
-            check.pairs for check in previous.checks.values()
-        )
         if check_only and previous is None:
             raise ValueError("Calibrate before checking accuracy.")
-        self.steps = []
-        if not check_only:
-            for s in screens:
-                points = NINE[:1] if previous else NINE
-                self.steps.extend(Step((s, u, v)) for u, v in points)
-                if not previous:
-                    self.steps.extend(Step((s, u, v)) for u, v in EXTRA)
-                    self.steps.extend(
-                        Step((s, 0.5, 0.5), pose=i) for i in range(len(POSES))
-                    )
-                    self.steps.extend(pair_steps(s, PAIRS))
-        self.split = len(self.steps)
-        for s in screens:
-            self.steps.extend(Step((s, u, v)) for u, v in CHECKS)
-            if self.detailed:
-                self.steps.extend(pair_steps(s, PAIR_CHECKS))
+        self.previous = previous
+        self.screens = screens
+        self.check_only = check_only
+        self.pairs = not previous or any(c.pairs for c in previous.checks.values())
+        # One map spans the whole desktop, so we only need the four
+        # compensated turns once. Use the largest display for the reference.
+        main = max(screens, key=lambda s: s.width * s.height)
+        self.steps = [
+            step
+            for s in screens
+            for step in display_steps(
+                s,
+                fit=not previous,
+                recenter=bool(previous and not check_only),
+                movements=not previous and s == main,
+                pairs=self.pairs,
+            )
+        ]
         self.samples = []
         self.frames = deque(maxlen=60)
+        self.pursuit = deque(maxlen=10)
         self.model = previous if check_only else None
         self.result = None
         self.paused = False
@@ -125,18 +141,22 @@ class Guide:
         return self.step.target
 
     @property
-    def checking(self):
-        return len(self.samples) >= self.split
-
-    @property
     def phase(self):
-        if self.step.pose is not None:
-            return "Head movement"
-        if self.step.pair:
-            return "Checking close pairs" if self.checking else "Close pairs"
-        if self.checking:
+        if self.check_only:
             return "Checking accuracy"
         return "Recenter" if self.previous else "Calibrating"
+
+    def measurements(self):
+        """A shared anchor counts once toward hits and once toward pair motion."""
+        training, checks, pairs = [], [], []
+        for step, sample in zip(self.steps, self.samples):
+            if step.check:
+                checks.append(replace(sample, pair=()))
+            elif not step.pair:
+                training.append(sample)
+            if step.pair:
+                pairs.append(sample)
+        return training, checks + pairs
 
     @property
     def instruction(self):
@@ -144,6 +164,8 @@ class Guide:
             return POSES[self.step.pose][0]
         if self.step.pair:
             return "Keep your head still and follow the filled dot"
+        if self.samples and self.steps[len(self.samples) - 1].pose is not None:
+            return "Return to your usual position and look at the dot"
         return "Look at the dot"
 
     def report(self):
@@ -151,13 +173,15 @@ class Guide:
 
     def start(self, ms):
         self.frames.clear()
+        self.flight = None
+        self.pursuit.clear()
         self.progress = 0.0
         self.status = "aim"
         self.manual = False
         self.pose_progress = 0.0
         self.hint = self.instruction
         self.last_ms = ms
-        self.hold_ms, self.minimum = (900, 10) if self.detailed else (425, 6)
+        self.hold_ms, self.minimum = (600, 9) if self.pairs else (425, 6)
         self.ready = ms + 575
         if (
             not self.samples
@@ -167,10 +191,50 @@ class Guide:
         ):
             self.ready += 475
 
+    def reveal(self, ms):
+        """Start travel when the preceding capture actually leaves the screen."""
+        self.ready = max(self.ready, ms + 425)
+        last = self.samples[-1]
+        s, u, v = self.target
+        swap = self.step.pair and self.step.pair == last.pair
+        if self.paused or last.screen != s or self.step.pose or swap or not self.pairs:
+            return
+        distance = np.hypot(u - last.u, v - last.v)
+        duration = round(245 + 1100 * distance)
+        returning = self.steps[len(self.samples) - 1].pose is not None
+        self.flight = Flight(
+            ms + (350 if returning else 0), duration, (last.u, last.v), (u, v)
+        )
+        self.ready = self.flight.end + 175
+        self.last_ms = ms
+
+    def following(self, ms, features):
+        """Use motion to time the hold, never as a known gaze coordinate.
+
+        The viewer may lag the target, anticipate it or blink. Measure the
+        tail of the movement in the original camera clock. Allow the normal
+        stable-hold test to take over after a bounded settling window.
+        """
+        if not self.flight or self.frames:
+            return False
+        if ms > self.flight.end + 550:
+            return False
+        while self.pursuit and ms - self.pursuit[0][0] > 260:
+            self.pursuit.popleft()
+        self.pursuit.append((ms, features[:4]))
+        if ms < self.ready:
+            return True
+        if len(self.pursuit) < 3:
+            return False
+        data = np.array([f for _, f in self.pursuit])
+        part = max(1, len(data) // 2)
+        change = abs(np.median(data[-part:], axis=0) - np.median(data[:part], axis=0))
+        return bool((change > (1.15, 1.15, 0.015, 0.012)).any())
+
     def back(self, ms):
         if self.samples:
             self.samples.pop()
-        if not self.checking:
+        if not self.check_only:
             self.model = None
         self.result = None
         self.start(ms)
@@ -181,7 +245,6 @@ class Guide:
             return
         while self.step.pose is not None:
             del self.steps[len(self.samples)]
-            self.split -= 1
         self.start(ms)
 
     def toggle_pause(self, ms):
@@ -192,10 +255,10 @@ class Guide:
         # Each block starts with a fresh reference facing this particular screen.
         # Repeating the reference with Backspace replaces it automatically.
         index = self.step.pose
-        if index is None or index == 0:
+        if index is None:
             return ""
         neutral = self.samples[-index].features
-        instruction, axis, direction = POSES[index]
+        _, axis, direction = POSES[index]
         # A small fluctuation near a boundary shouldn't keep restarting
         # a good hold. Spread and drift are still checked on the full hold.
         margin = 0.8 if self.frames else 0
@@ -205,26 +268,23 @@ class Guide:
         ):
             if i != axis and abs(features[i] - neutral[i]) > 7 + margin:
                 return adjustment
-        if axis is None:
-            if any(abs(features[i] - neutral[i]) > 4 + margin for i in HEAD_AXES):
-                return instruction
-        else:
-            change = direction * (features[axis] - neutral[axis])
-            if change < -1.5:
-                return "Try the other direction"
-            if change < MIN_TURN - margin:
-                self.pose_progress = max(0.0, float(change) / MIN_TURN)
-                return {
-                    0: "Turn a little farther",
-                    1: "Move your chin a little farther",
-                    7: "Tilt a little farther",
-                }[axis]
-            if change > 14 + margin:
-                return "A smaller movement is enough"
+        change = direction * (features[axis] - neutral[axis])
+        if change < -1.5:
+            return "Try the other direction"
+        if change < MIN_TURN - margin:
+            self.pose_progress = max(0.0, float(change) / MIN_TURN)
+            return (
+                "Turn a little farther"
+                if axis == 0
+                else "Move your chin a little farther"
+            )
+        if change > 14 + margin:
+            return "A smaller movement is enough"
         return ""
 
     def reset_hold(self, hint, status="aim"):
         self.frames.clear()
+        self.pursuit.clear()
         self.progress = 0.0
         self.hint = hint
         self.status = status
@@ -259,11 +319,10 @@ class Guide:
         limits = np.array([1.5, 1.5, 1.5, 0.027, 0.022])
         spread = np.median(abs(data - median), axis=0)
         moving = spread[axes] > limits
-        if self.detailed:
-            # A slow drift can have a small median absolute deviation.
-            third = len(data) // 3
-            drift = np.median(data[-third:], axis=0) - np.median(data[:third], axis=0)
-            moving |= abs(drift[axes]) > 1.5 * limits
+        # A slow drift can have a small median absolute deviation.
+        third = len(data) // 3
+        drift = np.median(data[-third:], axis=0) - np.median(data[:third], axis=0)
+        moving |= abs(drift[axes]) > 1.5 * limits
         if moving[:3].any():
             return "Hold your head still"
         if moving[3:].any():
@@ -271,7 +330,9 @@ class Guide:
         return ""
 
     def push(self, ms, features, reason=""):
-        if self.result or self.paused or ms < self.ready or ms <= self.last_ms:
+        if self.result or self.paused or ms <= self.last_ms:
+            return
+        if ms < self.ready and not self.flight:
             return
         self.expire(ms)
         self.last_ms = ms
@@ -281,6 +342,10 @@ class Guide:
             or not np.isfinite(features).all()
         ):
             return self.reset_hold(reason or "Waiting for both eyes", "lost")
+        if self.following(ms, features):
+            self.status = "aim"
+            self.hint = "Follow the light" if ms < self.flight.end else self.instruction
+            return
         if not self.manual and (hint := self.pose_hint(features)):
             return self.reset_hold(hint, "adjust")
         self.frames.append((ms, features))
@@ -304,7 +369,7 @@ class Guide:
             self.hint = hint
         if self.progress < 1:
             return
-        if self.step.pair and self.samples[-1].pair == self.step.pair:
+        if self.step.pair and not self.step.check:
             # A turn between the two steady holds can masquerade as a small
             # eye movement. Repeat both dots from the new head position.
             first = self.samples[-1].features
@@ -315,14 +380,15 @@ class Guide:
         self.samples.append(
             Fixation(*self.target, tuple(median), tuple(data), self.step.pair)
         )
-        if len(self.samples) == self.split:
-            self.model = (
-                self.previous.recentered(self.samples)
-                if self.previous
-                else GazeMap.fit(self.samples)
-            )
         if len(self.samples) == len(self.steps):
-            self.result = self.model.validate(self.samples[self.split :])
+            training, checks = self.measurements()
+            if not self.check_only:
+                self.model = (
+                    self.previous.recentered(training)
+                    if self.previous
+                    else GazeMap.fit(training)
+                )
+            self.result = self.model.validate(checks)
         else:
             self.start(ms)
 

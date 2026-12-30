@@ -462,11 +462,18 @@ class Bridge(QObject):
             return {"active": False}
         screen, u, v = g.target
         pair = g.step.pair
+        now = now_ms()
+        trail = []
+        if g.flight and now < g.flight.end:
+            u, v = g.flight.at(now)
+            trail = [list(g.flight.at(now - delta)) for delta in range(24, 169, 24)]
+            pair = ()
         return {
             "active": True,
             "screen": screen.name,
             "x": u,
             "y": v,
+            "trail": trail,
             "progress": g.progress,
             "status": g.status,
             "poseProgress": g.pose_progress,
@@ -478,8 +485,7 @@ class Bridge(QObject):
             "pose": g.step.pose is not None,
             "neighbor": [2 * pair[0] - u, 2 * pair[1] - v] if pair else [],
             "paused": g.paused,
-            "hint": g.hint,
-            "checking": g.checking,
+            "hint": "Follow the light" if trail and g.status != "lost" else g.hint,
         }
 
     def refresh_live(self):
@@ -761,7 +767,7 @@ class Bridge(QObject):
 
     def setup(self, mode):
         self.prepare_guide()
-        self.calibration_mode = "detailed" if mode == "calibrate" else mode
+        self.calibration_mode = "calibrate" if mode == "detailed" else mode
         self.tracker = self.proposal = None
         self.guide = Guide(
             self.screens,
@@ -843,8 +849,16 @@ class Bridge(QObject):
             else:
                 # Give the next dot time to appear even after a slow fit or
                 # a queue of frames belonging to the previous target.
-                self.guide.ready = max(self.guide.ready, now + 425)
+                self.guide.reveal(now)
                 self.guideChanged.emit()
+        elif (
+            self.guide
+            and not self.captured_dot
+            and self.guide.flight
+            and now <= self.guide.flight.end + 175
+        ):
+            # Follow the presentation clock, independent of camera cadence.
+            self.guideChanged.emit()
 
     def set_lens(self, lens):
         self.images.magnify(lens)
