@@ -46,6 +46,18 @@ ColumnLayout {
                 current: root.prefs.cues.volume; key: "cues.volume"
                 low: 1; high: 100; step: 1; suffix: "%"
             }
+            OptionRow {
+                title: "Built-in sound style"
+                detail: "Use the play buttons below to listen. Your WAV files keep their original sound."
+                Picker {
+                    objectName: "cueStyle"
+                    Accessible.name: "Built-in sound style"
+                    Layout.preferredWidth: Math.min(230, root.width * 0.35)
+                    model: desk.playback.styles.map(S.label)
+                    currentIndex: desk.playback.styles.indexOf(root.prefs.cues.style)
+                    onActivated: i => desk.edit("cues.style", desk.playback.styles[i])
+                }
+            }
             Copy {
                 objectName: "cueProblem"
                 visible: !!text
@@ -117,7 +129,7 @@ ColumnLayout {
                     heading: "Reset sound cues?"
                     Copy {
                         Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-                        text: "Reset sounds, volume and event switches for " + S.label(root.prefs.profile) + "?"
+                        text: "Reset sounds, style, volume and event switches for " + S.label(root.prefs.profile) + "?"
                     }
                     RowLayout {
                         Layout.fillWidth: true

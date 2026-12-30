@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from ambient.config import STARTER, Config
 from ambient.desktop.preferences import Preferences
 from ambient.desktop.session import Result
-from ambient.feedback import EVENTS, SOUNDS, cue, tone
+from ambient.feedback import EVENTS, SOUNDS, STYLES, cue, tone
 from tests.qt_helpers import click_control, fake_mic, item, mock_calibration
 
 
@@ -48,6 +48,7 @@ def test_existing_cues_and_profile_overrides():
     [
         "volume = 0",
         "volume = 101",
+        'style = "unknown"',
         "sounds.done = []",
         'sounds.error = "unknown"',
         'sounds.done = "relative.wav"',
@@ -186,10 +187,12 @@ def test_cue_preview_suspends_recognition_and_preserves_commands(
 def test_reset_cues_restores_inherited_sounds_and_leaves_master_alone(workspace):
     d = workspace
     d.edit("desktop.cues", True)
+    d.edit("cues.style", "wood")
     d.edit("cues.volume", 55)
     d.edit("cues.sounds.cancel", "low")
     d.profile("desk", True)
     assert not d.state["customCues"]
+    d.edit("cues.style", "mellow")
     d.edit("cues.volume", 87)
     d.edit("cues.enabled.confirm", False)
     d.edit("cues.sounds.cancel", "armed")
@@ -202,10 +205,20 @@ def test_reset_cues_restores_inherited_sounds_and_leaves_master_alone(workspace)
     click_control(d, "restoreCues")
     assert not d.state["customCues"]
     assert d.state["options"]["cues"]
-    assert d.state["cues"] == {"volume": 55, "enabled": {}, "sounds": {"cancel": "low"}}
+    assert d.state["cues"] == {
+        "volume": 55,
+        "style": "wood",
+        "enabled": {},
+        "sounds": {"cancel": "low"},
+    }
     d.profile("base", False)
     d.resetCues()
-    assert d.state["cues"] == {"volume": 100, "enabled": {}, "sounds": {}}
+    assert d.state["cues"] == {
+        "volume": 100,
+        "style": "classic",
+        "enabled": {},
+        "sounds": {},
+    }
     assert d.state["options"]["cues"]
 
 
@@ -230,3 +243,45 @@ def test_cancel_wav_picker_returns_to_same_sound(
     assert d.window.property("canHide")
     assert picker.property("currentText") == before
     assert not d.state["customCues"] and not d.devices.active
+
+
+def test_all_cue_styles_are_distinct_bounded_and_leave_wavs_alone(tmp_path):
+    assert set(STYLES) == {"classic", "mellow", "wood", "glass"}
+    path = tmp_path / "custom.wav"
+    path.write_bytes(tone("bounce"))
+    assert len({cue(str(path), 45, style) for style in STYLES}) == 1
+    rendered = set()
+    for name in SOUNDS:
+        for style in STYLES:
+            pcm = samples(cue(name, 50, style))
+            assert len(pcm) == len(samples(tone(name)))
+            assert pcm[0] == pcm[-1] == 0
+            assert 2500 < np.max(abs(pcm)) <= 2750
+            assert np.sqrt(np.mean(pcm.astype(float) ** 2)) > 350
+            rendered.add(pcm.tobytes())
+    assert len(rendered) == len(SOUNDS) * len(STYLES)
+
+
+def test_style_selection_previews_and_persists_without_enabling_cues(
+    workspace, monkeypatch
+):
+    d = workspace
+    p = d.playback
+    p.player = "/bin/cat"
+    p.changed.emit()
+    played = []
+    monkeypatch.setattr(p, "play", lambda data, kind: played.append((data, kind)))
+    click_control(d, "navSettings")
+    click_control(d, "tabSound")
+    click_control(d, "audioCues")
+    picker = item(d.window, "cueStyle")
+    assert picker.property("currentText") == "Classic"
+    picker.forceActiveFocus()
+    QTest.keyClick(d.window, Qt.Key_End)
+    QTest.qWait(45)
+    assert picker.property("currentText") == "Glass"
+    d.edit("cues.sounds.done", "bounce")
+    item(d.window, "cuePreview-done").click()
+    assert played == [(tone("bounce", style="glass"), "sample-done")]
+    settings = Preferences(d.prefs.path, d.screens).router.settings
+    assert settings.cues.style == "glass" and not settings.desktop.cues

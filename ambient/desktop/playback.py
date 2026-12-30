@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, QUrl, Signal, Slot
 
-from ..feedback import EVENTS, SOUNDS, cue
+from ..feedback import EVENTS, SOUNDS, STYLES, cue
 from . import workers
 from .session import Result
 from .synthesis import phrases, synthesize
@@ -99,6 +99,10 @@ class Playback(QObject):
         return [{"key": key, "name": label} for key, label in SOUNDS.items()]
 
     @Property("QVariantList", constant=True)
+    def styles(self):
+        return list(STYLES)
+
+    @Property("QVariantList", constant=True)
     def events(self):
         return [
             {"key": key, "name": name, "sound": sound, "enabled": enabled}
@@ -179,7 +183,7 @@ class Playback(QObject):
         try:
             if not self.player:
                 raise ValueError("Install paplay or aplay to play audio.")
-            data = cue(settings.sound(event), settings.volume)
+            data = cue(settings.sound(event), settings.volume, settings.style)
             self.cue_problem = ""
             self.play(data, kind)
         except ValueError as exc:

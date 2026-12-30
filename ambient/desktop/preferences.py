@@ -61,7 +61,7 @@ class Preferences:
 
     def cue_edits(self):
         cues = self.explicit.get("cues", {})
-        return (["cues.volume"] if "volume" in cues else []) + [
+        return [f"cues.{key}" for key in ("volume", "style") if key in cues] + [
             f"cues.{table}.{event}"
             for table in ("sounds", "enabled")
             for event in cues.get(table, {})

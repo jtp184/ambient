@@ -14,6 +14,9 @@ NOTES = {
     "approval": (784, 988, 784),
     "tap": (880,),
     "low": (330, 262, 262),
+    "tick": (1320,),
+    "knock": (405, 405),
+    "bounce": (735, 1200, 940),
 }
 SOUNDS = {
     "armed": "Rise",
@@ -22,7 +25,11 @@ SOUNDS = {
     "approval": "Chime",
     "tap": "Tap",
     "low": "Low pulse",
+    "tick": "High tick",
+    "knock": "Double knock",
+    "bounce": "Bounce",
 }
+STYLES = ("classic", "mellow", "wood", "glass")
 # Preserve the three sounds used by older profiles. Extra events are opt-in.
 EVENTS = {
     "confirm": ("Confirmation requested", "confirm", True),
@@ -41,23 +48,46 @@ def wav(samples, rate, channels=1):
     return buf.getvalue()
 
 
-def tone(name, volume=100):
+def tone(name, volume=100, style="classic"):
+    """Preserve the cadence of each event while changing its timbre."""
     import numpy as np
 
     rate = 24000
     t = np.arange(1920) / rate
     chunks = []
     for hz in NOTES[name]:
-        signal = np.sin(2 * np.pi * hz * t) * np.hanning(len(t))
+        phase = 2 * np.pi * hz * t
+        if style == "classic":
+            signal = np.sin(phase) * np.hanning(len(t))
+        elif style == "mellow":
+            signal = np.sin(phase * 0.65) * np.hanning(len(t)) ** 1.5
+        elif style in ("wood", "glass"):
+            # Fast attack, damped inharmonic partials and a short release.
+            if style == "wood":
+                wavelet = np.sin(phase * 0.74) + 0.38 * np.sin(phase * 1.89)
+                decay = 48
+            else:
+                wavelet = (
+                    np.sin(phase)
+                    + 0.28 * np.sin(phase * 2.71)
+                    + 0.13 * np.sin(phase * 4.16)
+                )
+                decay = 22
+            envelope = (1 - np.exp(-t * 700)) * np.exp(-t * decay)
+            envelope[-240:] *= np.hanning(480)[240:]
+            signal = wavelet * envelope
+            signal /= np.max(np.abs(signal))
+        else:
+            raise ValueError("Choose a built-in cue style.")
         chunks.append((signal * (55 * volume)).astype("<i2").tobytes())
         chunks.append(bytes(960))
     return wav(b"".join(chunks), rate)
 
 
-def cue(sound, volume):
+def cue(sound, volume, style="classic"):
     """Render short local PCM files at a peak no louder than the built-ins."""
     if sound in SOUNDS:
-        return tone(sound, volume)
+        return tone(sound, volume, style)
 
     import numpy as np
 

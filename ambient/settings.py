@@ -6,7 +6,7 @@ from difflib import get_close_matches
 from pathlib import Path
 
 from .effects import EFFECTS, SENSITIVE
-from .feedback import EVENTS, SOUNDS
+from .feedback import EVENTS, SOUNDS, STYLES
 from .gestures import (
     DEFAULT_BINDINGS,
     HAND_ACTIONS,
@@ -78,6 +78,7 @@ class Feedback:
 @dataclass(frozen=True)
 class Cues:
     volume: int = 100
+    style: str = "classic"
     sounds: dict = dataclasses.field(default_factory=dict)
     enabled: dict = dataclasses.field(default_factory=dict)
 
@@ -266,6 +267,7 @@ ACTIONS = (
     *EFFECTS,
 )
 CHOICES = {
+    "style": STYLES,
     "dock_position": (
         "free",
         "top-left",
