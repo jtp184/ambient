@@ -13,6 +13,7 @@ class Reticle:
 
     def clear(self):
         self.last = self.raw = self.step = self.pursuit = None
+        self.opacity = 1.0
         self.xy = self.goal = self.velocity = self.tick = None
 
     def position(self, tracker, now):
@@ -24,16 +25,23 @@ class Reticle:
         if (
             not tracker.smoothing_ms
             or self.last is None
-            or self.last.screen != screen
             or not 0 <= point.ms - self.last.ms <= gap
             or not 0 <= now - self.tick <= gap
         ):
+            self.opacity = 1.0
             self.xy = self.goal = measured
             self.velocity = np.zeros(2)
             self.raw = raw
             self.step = self.pursuit = None
             self.tick = now
             self.last = point
+        elif self.last.screen != screen:
+            # A confirmed display switch is still a move through desktop
+            # coordinates. Only the prediction is specific to one display.
+            self.raw, self.last = raw, point
+            self.step = self.pursuit = None
+            self.goal = measured
+            self.velocity = np.zeros(2)
         elif point.ms > self.last.ms:
             self.sample(measured, raw, point, tracker.radius(screen))
             self.last = point
@@ -55,17 +63,33 @@ class Reticle:
             (screen.x, screen.y),
             (screen.x + screen.width - 1, screen.y + screen.height - 1),
         )
-        self.glide(goal, now - self.tick, tracker.smoothing_ms)
+        dt = now - self.tick
+        previous = self.xy
+        self.glide(goal, dt, tracker.smoothing_ms)
+        if point.ready and dt:
+            # Reduce lag around the final center without snapping to it.
+            delta = measured - self.xy
+            distance = hypot(*delta)
+            if distance > 3:
+                correction = min(distance - 3, min(24, dt) * 0.10)
+                self.xy = self.xy + delta * (correction / distance)
         self.tick = now
-        # A settled ring stays within its center dot of the actionable point.
-        if point.ready:
-            error = self.xy - measured
-            self.xy = measured + error * (3 / max(3, hypot(*error)))
+        if dt:
+            speed = hypot(*(self.xy - previous)) / min(24, dt)
+            fast = max(0, min(1, (speed - 0.35) / 1.65))
+            opacity = 1 - 0.72 * fast * fast * (3 - 2 * fast)
+            # Dim on the first fast tick. Restore gently after braking.
+            self.opacity = min(opacity, 1 - (1 - self.opacity) * exp(-dt / 45))
+            if self.opacity > 0.99:
+                self.opacity = 1.0
         return tuple(round(float(v)) for v in self.xy)
 
     def glide(self, goal, dt, smoothing_ms):
         delta = goal - self.xy
         distance = hypot(*delta)
+        # Do not backdate a new destination through a whole slow camera
+        # interval. A late UI tick must still leave room for intermediate poses.
+        dt = min(dt, 24) if distance > 6 else dt
         if distance < 0.25:
             self.xy = goal
             self.velocity = np.zeros(2)
@@ -73,8 +97,12 @@ class Reticle:
             # Exact critically damped spring over this display tick. Keep the
             # velocity continuous across camera updates, brake on reversals.
             slow = min(52, smoothing_ms * 0.30)
-            scale = 8 if self.pursuit is not None else 15
+            scale = 8 if self.pursuit is not None else 18
             tau = 17 + slow / (1 + (distance / scale) ** 2)
+            if self.pursuit is None:
+                # Spread a long saccade over a few ticks without making the
+                # total crossing time proportional to the monitor width.
+                tau += 5 * distance**2 / (distance**2 + 220**2)
             velocity = np.where(self.velocity * delta > 0, self.velocity, 0)
             slope = velocity - delta / tau
             decay = exp(-dt / tau)
@@ -83,6 +111,7 @@ class Reticle:
                 move, np.minimum(0, delta), np.maximum(0, delta)
             )
             self.velocity = (velocity - slope * (dt / tau)) * decay
+            self.velocity[abs(move) >= abs(delta)] = 0
 
     def sample(self, measured, raw, point, radius):
         dt = point.ms - self.last.ms

@@ -510,11 +510,16 @@ class Tracker:
             # consistent displacement should still converge quickly, even
             # on a camera whose calibration measured substantial jitter.
             movement = np.clip((distance / radius - 0.35) / 0.65, 0, 1)
-            speed = 0.42 + 3.6 * movement**2
-            if len(self.recent) == self.recent.maxlen and all(
+            consistent = len(self.recent) == self.recent.maxlen and all(
                 np.linalg.norm(v - center) < distance * 0.45 for v in self.recent
-            ):
+            )
+            speed = 0.42 + 3.6 * movement**2
+            if consistent:
                 speed = max(speed, 2.1)
+            elif distance <= radius:
+                # Don't turn a pair of scattered samples into a large hop
+                # while the whole cluster is inside the fixation radius.
+                speed = 0.28 + 0.48 * movement**3
             alpha = 1 - np.exp(-speed * (ms - self.point.ms) / self.smoothing_ms)
             self.xy += alpha * delta
         else:

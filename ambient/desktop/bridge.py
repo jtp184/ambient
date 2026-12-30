@@ -16,7 +16,7 @@ from . import actuation, destinations, displays, launcher, workers
 from .controls import KEYS, Shortcuts
 from .devices import Devices
 from .hands import HandControls
-from .mapping import PAIR_SPACING
+from .mapping import PAIR_SPACING, display_at
 from .playback import Playback
 from .practice import Practice
 from .preferences import (
@@ -508,18 +508,22 @@ class Bridge(QObject):
         if point:
             x, y = self.reticle.position(self.tracker, now_ms())
             holding = point.trusted and point.progress > 0
+            display = display_at(self.screens, x, y)
+            # Never draw a closed hold at a point still in transit.
+            landed = (point.x - x) ** 2 + (point.y - y) ** 2 <= 16
             self.marker = {
                 "status": "hold" if holding else "aim",
-                "progress": point.progress if holding else 0,
-                "screen": point.screen.name,
+                "progress": min(point.progress, 1 if landed else 0.9) if holding else 0,
+                "screen": display.name if display else "",
                 "x": x,
                 "y": y,
+                "opacity": round(self.reticle.opacity, 2),
             }
         elif not self.tracker or self.capturing:
             self.marker = {}
         elif self.marker:
             if self.marker["status"] != "lost":
-                self.marker = dict(self.marker, status="lost", progress=0)
+                self.marker = dict(self.marker, status="lost", progress=0, opacity=1)
                 self.marker_until = now_ms() + 350
             elif now_ms() >= self.marker_until:
                 self.marker = {}

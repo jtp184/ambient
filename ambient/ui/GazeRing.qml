@@ -7,4 +7,5 @@ CalibrationReticle {
     highContrast: true
     status: marker.status || "aim"
     progress: marker.progress || 0
+    opacity: marker.opacity ?? 1
 }

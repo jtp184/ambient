@@ -110,7 +110,7 @@ def test_slowdown_counts_the_filters_lead_toward_the_prediction_limit():
     assert ring.position(tracker, ms + 160) == (468, 600)
 
 
-def test_prediction_is_short_lived_confined_to_one_display_and_reset_on_loss():
+def test_prediction_stops_at_seam_but_confirmed_display_switch_glides_until_loss():
     left = Screen("left", -1080, -300, 1080, 1920)
     tracker = synthetic_tracker(left, DISPLAY)
     ring = Reticle()
@@ -124,13 +124,52 @@ def test_prediction_is_short_lived_confined_to_one_display_and_reset_on_loss():
     assert ring.position(tracker, 450)[0] < 0
     assert ring.pursuit is None
     tracker.push(500, (220, 80))
-    assert ring.position(tracker, 500) == (220, 80)
+    switch = [ring.position(tracker, t)[0] for t in range(500, 700, 16)]
+    assert 0 < switch[0] < switch[1] < switch[2] < 220
+    assert np.all(np.diff(switch) >= 0) and switch[-1] == 220
     tracker.push(850, (940, 850))
     assert ring.position(tracker, 850) == (940, 850)
+    assert ring.opacity == 1
     ring.clear()
     tracker.push(900, None, "Blink")
     tracker.push(950, (320, 450))
     assert ring.position(tracker, 950) == (320, 450)
+
+
+@pytest.mark.parametrize("distance", [24, 36, 1000, 2200])
+def test_glide_is_bounded_for_close_settled_corrections_and_fast_crossings(distance):
+    tracker = synthetic_tracker(DISPLAY)
+    ring = Reticle()
+    positions, alphas = [], []
+    for i in range(61):
+        ms = round(1000 * i / 60)
+        if i % 3 == 0:
+            tracker.push(ms, (300 + distance * (i >= 30), 580))
+        x, y = ring.position(tracker, ms)
+        assert y == 580
+        if i >= 30:
+            positions.append(x - 300)
+            alphas.append(ring.opacity)
+    assert np.all(np.diff(positions) >= 0) and positions[-1] == distance
+    assert max(np.diff(positions)) < 0.30 * distance
+    if distance > 100:
+        assert positions[8] > distance * 0.9
+        assert 0.2 < min(alphas) < 0.4
+        assert alphas[-1] == 1
+    else:
+        assert min(alphas) == 1
+
+
+def test_slow_display_tick_does_not_skip_first_part_of_glide():
+    tracker = synthetic_tracker(DISPLAY)
+    ring = Reticle()
+    for ms in range(0, 600, 100):
+        tracker.push(ms, (300 if ms < 400 else 1700, 500))
+        x, y = ring.position(tracker, ms)
+    assert 300 < x < 1000 and y == 500
+    assert ring.opacity < 0.4
+    ring.clear()
+    assert ring.opacity == 1
 
 
 def test_zero_smoothing_bypasses_animation():

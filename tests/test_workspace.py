@@ -181,12 +181,15 @@ def test_ring_moves_between_camera_frames_without_feeding_back_into_targets(
     assert 120 < start < moving < 580
     assert window.x() == moving - window.width() // 2
     assert ring.x() > map_start
+    assert 0.2 < ring.opacity() < 0.4
+    assert ring.opacity() == item(window, "desktopReticle").opacity()
     assert d.live["x"] == 580 and not d.session.point(now)
     assert list(d.session.history) == history
     d.frame(now, None, "Blink", None)
     d.refresh_live()
     assert d.live["marker"]["status"] == "lost"
     assert d.live["marker"]["x"] == moving
+    assert ring.opacity() == 1
     now += 50
     d.frame(now, (360, 240), "", None)
     d.refresh_live()
