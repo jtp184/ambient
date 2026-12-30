@@ -269,14 +269,14 @@ def test_live_caps_the_request_rate_and_never_queues_inference(camera, monkeypat
     now = workers.now_ms()
     monkeypatch.setattr(workers, "now_ms", lambda: now)
     worker = open_camera_scene(d)
-    now += 199
+    now += 329
     scene.live.timeout.emit()
     assert scene.serial == 1
     now += 1
     scene.live.timeout.emit()
     assert scene.serial == 2
     scene.accept(2, now, SAMPLE)
-    now += 300
+    now += 350
     scene.live.timeout.emit()
     assert scene.serial == 2
     worker.built(scene)
@@ -285,6 +285,52 @@ def test_live_caps_the_request_rate_and_never_queues_inference(camera, monkeypat
     worker.rendered(scene)
     scene.live.timeout.emit()
     assert scene.serial == 3
+
+
+def test_continuous_orbit_yields_to_live_capture_between_redraws(camera, monkeypatch):
+    scene = camera.scene
+    worker = open_camera_scene(camera)
+    scene.configure("splats", 600, 340, 6, -4, 1)
+    scene.configure("splats", 600, 340, 7, -4, 1)
+    now = scene.requested + 500
+    monkeypatch.setattr(workers, "now_ms", lambda: now)
+    scene.advance()
+    assert scene.drawing and scene.serial == 1
+    worker.rendered(scene)
+    assert scene.task == "camera" and scene.serial == 2 and not scene.drawing
+    scene.accept(2, now, SAMPLE)
+    assert worker.messages[-1] == ("render", 1, scene.view, None)
+    worker.built(scene)
+    worker.rendered(scene)
+    worker.rendered(scene)
+    assert scene.current == 2 and scene.presented == scene.view
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_drag_during_capture_never_crosses_two_large_pipe_writes(camera, cancel):
+    scene = camera.scene
+    worker = open_camera_scene(camera)
+    scene.refresh()
+    assert scene.task == "camera"
+    worker.messages.clear()
+    for yaw in range(-18, 19):
+        scene.configure("splats", 1050, 590, yaw, 5, 1.2)
+    # The real worker would block sending RGBA, then the GUI would block
+    # sending the camera exposure, leaving neither side free to read.
+    assert not scene.drawing and not worker.messages
+    if cancel:
+        scene.pause()
+    sample = ((768, 432, bytes(768 * 432 * 3)), {})
+    scene.accept(scene.serial, workers.now_ms(), sample)
+    if not cancel:
+        assert worker.messages.pop(0) == ("estimate", 2, 1, sample, True)
+    assert worker.messages == [("render", 1, scene.view, None)]
+    worker.rendered(scene)
+    assert scene.presented == scene.view
+    if not cancel:
+        worker.built(scene)
+        worker.rendered(scene)
+    assert scene.current == (1 if cancel else 2) and not scene.phase
 
 
 def test_pick_during_redraw_uses_the_visible_pose_even_if_the_next_frame_is_ready(

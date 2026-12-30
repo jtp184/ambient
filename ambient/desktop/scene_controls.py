@@ -161,6 +161,7 @@ class SceneControls(QObject):
             self.cancel_frame()
             self.wanted = self.current
             self.discard = self.task == "estimating"
+            self.redraw()
             if not self.phase:
                 self.clock.stop()
         self.changed.emit()
@@ -177,9 +178,9 @@ class SceneControls(QObject):
 
     @Slot()
     def advance(self):
-        # Request at most five new exposures per second. When an estimate
-        # takes longer, pick up the next frame as soon as the worker is free.
-        if self.current is not None and workers.now_ms() - self.requested >= 200:
+        # Leave time for orbit renders on slower CPUs. A camera request
+        # always starts on an idle pipe, including during a continuous drag.
+        if self.current is not None and workers.now_ms() - self.requested >= 330:
             self.refresh()
 
     @Slot()
@@ -224,6 +225,9 @@ class SceneControls(QObject):
         self.send(
             ("estimate", self.serial, self.current, sample, self.view[0] == "splats")
         )
+        # The large RGB transfer has finished. Resume any deferred orbit
+        # immediately, while the next depth estimate runs in the background.
+        self.redraw()
 
     @Slot(str, float, float, float, float, float)
     def configure(self, mode, width, height, yaw, pitch, zoom):
@@ -260,8 +264,12 @@ class SceneControls(QObject):
             self.redraw()
 
     def redraw(self):
-        # Coalesce drags and resizes. The active reconstruction remains usable
-        # while the model runs on the next exposure.
+        # Reserve the idle pipe from refresh() until accept() transfers the
+        # exposure. Otherwise a drag can start a multi-MB RGBA reply while
+        # the UI sends RGB in the other direction. Both senders would block
+        # before either could read. Keep only the newest pose in self.view.
+        if self.task == "camera":
+            return
         if not self.worker or self.wanted is None or self.drawing:
             return
         mode = self.view[0]
@@ -298,8 +306,7 @@ class SceneControls(QObject):
                     return
                 # The renderer may have been paused for longer than its
                 # response timeout. Only poll it when it has work to do.
-                if not self.drawing:
-                    return
+                return
             for message in self.worker.events():
                 kind = message[0]
                 if kind == "ready":
@@ -318,6 +325,8 @@ class SceneControls(QObject):
                         self.presented = self.sent
                         self.anchors, self.count, self.focus = anchors, count, focus
                         self.desk.images.render_scene(*picture)
+                        if self.live.isActive() and self.view != self.presented:
+                            self.advance()
                     self.redraw()
                 if not self.phase:
                     self.clock.stop()

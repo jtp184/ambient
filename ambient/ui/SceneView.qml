@@ -30,7 +30,7 @@ Rectangle {
     function turn(x, y) {
         yaw = Math.max(-19, Math.min(19, x))
         pitch = Math.max(-14, Math.min(14, y))
-        redraw.restart()
+        if (!redraw.running) redraw.start()
     }
     function magnify(step) {
         zoom = Math.max(0.75, Math.min(2.5, Math.round((zoom + step) * 100) / 100))
@@ -42,9 +42,17 @@ Rectangle {
     }
     onModeChanged: redraw.restart()
     Timer {
-        id: redraw; interval: 0
-        onTriggered: if (root.visible)
-            desk.scene.configure(root.mode, stage.width, stage.height, root.yaw, root.pitch, root.zoom)
+        id: redraw
+        readonly property bool moving: pointer.pressed && pointer.dragged
+        interval: moving ? 32 : 0
+        onTriggered: {
+            if (!root.visible) return
+            // Bound both the convolution and the image transfer while
+            // dragging. Release always renders the final pose at full size.
+            const scale = moving ? Math.min(1, 480 / stage.width, 320 / stage.height) : 1
+            desk.scene.configure(root.mode, stage.width * scale, stage.height * scale,
+                                 root.yaw, root.pitch, root.zoom)
+        }
     }
 
     ColumnLayout {
@@ -193,6 +201,8 @@ Rectangle {
                     dragged = true
                     root.turn(angles.x - dx * 90 / width, angles.y + dy * 60 / height)
                 }
+                onReleased: if (dragged) redraw.restart()
+                onCanceled: if (dragged) redraw.restart()
                 onClicked: event => {
                     if (dragged) return
                     desk.scene.pick((event.x - width / 2) / picture.paintedWidth + 0.5,
