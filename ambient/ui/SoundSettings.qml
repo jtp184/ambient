@@ -20,6 +20,7 @@ ColumnLayout {
         onChoose: i => root.tab = i
     }
     SpeechSettings {
+        onReviewModels: root.shell.settings(0, "models")
         shell: root.shell
         visible: root.tab === 0
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0

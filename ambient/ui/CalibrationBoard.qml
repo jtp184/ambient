@@ -121,7 +121,8 @@ Item {
         }
         Copy {
             Layout.alignment: Qt.AlignHCenter; color: S.sub
-            text: root.guide.phase + "   ·   " + root.guide.number + " of " + root.guide.total
+            text: (root.guide.cue ? root.guide.cue + "   ·   " : "") +
+                root.guide.phase + "   ·   " + root.guide.number + " of " + root.guide.total
         }
     }
 }

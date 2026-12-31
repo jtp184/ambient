@@ -9,8 +9,6 @@ ColumnLayout {
     readonly property var opts: prefs.options
     readonly property int tab: shell.settingsIndex
     readonly property bool choosingSound: sound.choosingFile
-    readonly property var camIds: ["auto"].concat(prefs.cameras.map(d => d.id))
-    readonly property var micNames: ["default"].concat(prefs.microphones.filter(n => n !== "default"))
     spacing: 16
 
     function jump(section) {
@@ -24,7 +22,6 @@ ColumnLayout {
     }
 
     Tabs {
-        guided: root.shell.guided
         names: ["Devices", "Tracking", "Safety", "Profiles", "Appearance", "Sound"]
         index: root.tab
         onChoose: i => root.shell.settingsIndex = i
@@ -46,11 +43,8 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
 
         Section {
-            readonly property bool introduction: root.shell.guided && !root.shell.activeCapture
-            heading: introduction ? "For your first session" : "Inputs"
-            description: introduction ?
-                "The demo keeps your camera and mic off. For live gaze, you’ll need a webcam. Allow about 45 seconds to calibrate one display. Other inputs are optional." :
-                root.shell.activeCapture ? "Changing devices stops the affected input." : ""
+            heading: "Inputs"
+            description: root.shell.activeCapture ? "Changing devices stops the affected input." : ""
             gap: 18
             OptionRow {
                 id: readiness
@@ -62,130 +56,26 @@ ColumnLayout {
                     visible: !["camera", "devices"].includes(readiness.step.action) && !root.shell.busy
                     objectName: "cameraReadiness"
                     text: readiness.step.button
-                    primary: !root.shell.guided && !root.prefs.canRequest && readiness.step.action !== "cancel-download"
+                    primary: !root.prefs.canRequest && readiness.step.action !== "cancel-download"
                     enabled: root.shell.canTakeStep
                     small: true
                     onClicked: root.shell.followCameraStep()
                 }
             }
-            OptionRow {
-                title: "Camera"
-                detail: root.prefs.cameraName || (root.prefs.cameras.length ? "" : "Connect a camera and refresh.")
-                glyph: "camera"
-                Picker {
-                    objectName: "cameraInput"
-                    Accessible.name: "Camera"
-                    Layout.preferredWidth: Math.min(285, root.width * 0.39)
-                    model: ["Automatic"].concat(root.prefs.cameras.map(d => d.label))
-                    currentIndex: {
-                        const i = root.camIds.indexOf(root.opts.camera)
-                        if (i >= 0) return i
-                        const path = root.prefs.cameras.findIndex(c => c.path === root.opts.camera)
-                        return path < 0 ? -1 : path + 1
-                    }
-                    displayText: currentIndex < 0 ? "Disconnected camera" : currentText
-                    onActivated: i => desk.edit("desktop.camera", root.camIds[i])
-                }
-                ActionButton { glyph: "refresh"; help: "Refresh cameras"; quiet: true; small: true; onClicked: desk.action("refresh") }
-            }
-            OptionRow {
-                title: "Capture size"
-                detail: root.shell.camera ? "Receiving " + root.prefs.resolution + " at " + root.shell.live.fps + " fps" : ""
-                Picker {
-                    objectName: "resolution"
-                    Accessible.name: "Capture size"
-                    model: root.prefs.resolutions.map(s => s.replace("x"," × "))
-                    currentIndex: root.prefs.resolutions.indexOf(root.opts.resolution)
-                    onActivated: i => desk.edit("desktop.resolution", root.prefs.resolutions[i])
-                }
-            }
-            ScaleRow {
-                title: "Tracking rate"
-                key: "desktop.frame_rate"; low: 10; high: 30; step: 1
-                current: root.opts.frame_rate; suffix: " fps"
-            }
-            Rectangle { Layout.fillWidth: true; height: 1; color: S.divider }
-            OptionRow {
-                title: "Microphone"
-                detail: root.shell.micOn ? root.prefs.micName : root.prefs.microphones.length ? "" : "Refresh to list inputs."
-                glyph: "mic"
-                Picker {
-                    objectName: "microphoneInput"
-                    Accessible.name: "Microphone"
-                    Layout.preferredWidth: Math.min(285, root.width * 0.39)
-                    model: ["System default"].concat(root.micNames.slice(1))
-                    currentIndex: root.micNames.indexOf(root.opts.microphone)
-                    displayText: currentIndex < 0 ? root.opts.microphone : currentText
-                    onActivated: i => desk.edit("desktop.microphone", root.micNames[i])
-                }
-                ActionButton {
-                    objectName: "refreshMic"
-                    glyph: "refresh"; help: "Refresh microphones"; enabled: !root.prefs.searching
-                    quiet: true; small: true; onClicked: desk.action("inputs")
-                }
+            DeviceInputs { shell: root.shell }
+            ActionButton {
+                objectName: "openSetup"
+                visible: !root.shell.activeCapture
+                text: "Setup wizard"; glyph: "Settings"; small: true
+                onClicked: desk.beginSetup()
             }
         }
         Section {
             id: localModels
             heading: "Local models"
-            gap: 16
-            Repeater {
-                model: [
-                    ["gaze","Eye tracking", "MediaPipe Face Landmarker", "3.8 MB", "eye"],
-                    ["voice","English voice control","Silero and Moonshine Base · optional", "289 MB", "voice"],
-                    ["speech","Neural reading","Piper LibriTTS-R · optional", "23 MB", "speaker"],
-                    ["hands","Hand gestures","Built-in and custom poses", "8.4 MB", "stop"],
-                    ["depth","Scene depth","Depth Anything V2 Small · optional", "27.3 MB", "depth"]
-                ]
-                OptionRow {
-                    required property var modelData
-                    readonly property string group: modelData[0]
-                    readonly property string status: root.prefs.models[group]
-                    readonly property bool needsReview: S.needsReview(status)
-                    readonly property var problems: root.prefs.modelProblems[group] || {}
-                    readonly property bool fetching: group === root.prefs.download
-                    title: modelData[1]
-                    glyph: modelData[4]
-                    detail: {
-                        if (fetching) return root.prefs.progress
-                        if (!needsReview) return modelData[2]
-                        const files = Object.keys(problems).filter(k => problems[k] === status)
-                        const hint = status === "unreadable" ? "Check access, then refresh." :
-                            "Move changed files out of the model folder, then refresh."
-                        return S.label(status) + " · " + files.join(", ") + "\n" + hint
-                    }
-                    RowLayout {
-                        visible: status === "ready"
-                        Glyph { name: "check"; color: S.accent; width: 16 }
-                        Copy { text: "Ready"; color: S.accent; size: 13; strong: true }
-                    }
-                    ActionButton {
-                        objectName: "model-" + group
-                        visible: status !== "ready"
-                        enabled: !root.prefs.download || fetching
-                        text: fetching ? "Cancel" : needsReview ? "Refresh" : "Get " + modelData[3]
-                        glyph: fetching ? "close" : needsReview ? "refresh" : "download"
-                        small: true
-                        onClicked: desk.action(fetching ? "cancel-download" : needsReview ? "refresh" : "get-" + group)
-                    }
-                }
-            }
+            ModelChoices { prefs: root.prefs }
         }
-        Section {
-            id: displays
-            heading: "Displays"
-            description: root.prefs.layoutOK ? "" : "The connected displays differ from your saved configuration."
-            Repeater {
-                model: root.prefs.screens
-                OptionRow {
-                    required property var modelData
-                    title: S.label(modelData.label)
-                    glyph: "display"
-                    Copy { text: modelData.name + "   ·   " + modelData.width + " × " + modelData.height; color: S.sub }
-                }
-            }
-            ActionButton { visible: !root.prefs.layoutOK; text: "Use this layout"; onClicked: desk.action("layout") }
-        }
+        DisplaySettings { id: displays; prefs: root.prefs }
         Section {
             heading: "Desktop integration"
             OptionRow {
@@ -220,37 +110,7 @@ ColumnLayout {
         id: trackingPage
         visible: root.tab === 1
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
-        Section {
-            heading: "Gaze response"
-            gap: 16
-            OptionRow {
-                title: "Gaze marker"
-                detail: "The ring closes when your gaze settles."
-                Picker {
-                    objectName: "markerMode"; Accessible.name: "Gaze marker"
-                    model: ["While tracking", "During commands", "Off"]
-                    currentIndex: !root.opts.show_marker ? 2 : root.prefs.appearance.marker_on_demand ? 1 : 0
-                    onActivated: index => {
-                        const show = index !== 2
-                        if (show && root.prefs.appearance.marker_on_demand !== (index === 1))
-                            desk.edit("appearance.marker_on_demand", index === 1)
-                        if (root.opts.show_marker !== show) desk.edit("desktop.show_marker", show)
-                    }
-                }
-            }
-            ScaleRow {
-                title: "Hold time"
-                detail: "Increase this if glances settle too quickly."
-                key: "desktop.dwell_ms"; low: 80; high: 1500; step: 20
-                current: root.opts.dwell_ms
-            }
-            ScaleRow {
-                title: "Smoothing"
-                detail: "Higher values reduce jitter and add delay. Set to 0 to turn off glide and prediction."
-                key: "desktop.smoothing_ms"; low: 0; high: 400; step: 10
-                current: root.opts.smoothing_ms
-            }
-        }
+        GazeResponse { prefs: root.prefs }
         Section {
             id: attention
             OptionRow {

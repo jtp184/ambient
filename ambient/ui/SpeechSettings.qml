@@ -5,6 +5,8 @@ import "Style.js" as S
 PageScroll {
     id: root
     required property var shell
+    property bool setup: false
+    signal reviewModels()
     readonly property var prefs: shell.prefs
     readonly property var voice: prefs.feedback
     readonly property var audio: shell.audio
@@ -19,7 +21,8 @@ PageScroll {
 
     Section {
         edge: Qt.alpha(S.accent, 0.23)
-        gap: 16
+        gap: root.setup ? 9 : 16
+        inset: root.setup ? 12 : 21
         RowLayout {
             Layout.fillWidth: true
             spacing: 24
@@ -38,7 +41,7 @@ PageScroll {
             AudioStrip {
                 audio: root.audio
                 Layout.fillWidth: true; Layout.preferredWidth: root.width * 0.37
-                Layout.minimumWidth: 80; Layout.preferredHeight: 89
+                Layout.minimumWidth: 80; Layout.preferredHeight: root.setup ? 58 : 89
             }
             ActionButton {
                 objectName: "sampleVoice"
@@ -85,7 +88,7 @@ PageScroll {
                 small: true; glyph: root.downloading ? "close" : "download"
                 enabled: !root.prefs.download || root.downloading
                 onClicked: {
-                    if (S.needsReview(root.prefs.models.speech)) root.shell.settings(0)
+                    if (S.needsReview(root.prefs.models.speech)) root.reviewModels()
                     else desk.action(root.downloading ? "cancel-download" : "get-speech")
                 }
             }

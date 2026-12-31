@@ -2,6 +2,7 @@
 
 from collections import deque
 from dataclasses import dataclass, replace
+from math import exp, hypot, sqrt
 
 import numpy as np
 
@@ -126,6 +127,7 @@ class Guide:
         self.model = previous if check_only else None
         self.result = None
         self.paused = False
+        self.milestones = set()
         self.start(ms)
 
     @property
@@ -190,13 +192,19 @@ class Guide:
         return ""
 
     def prompt(self, repeat=False):
-        """Speak changes in the task, leaving routine movements quiet."""
+        """Combine a milestone and the next direction in one interruptible prompt."""
         if self.paused or self.result:
             return ""
+        direction = self.direction(repeat)
+        if self.cue and not repeat:
+            return (self.cue + " " + direction).strip()
+        return direction
+
+    def direction(self, repeat):
         screen = self.target[0]
         last = self.samples[-1] if self.samples else None
         if self.step.pose == 1:
-            return "Keep looking at the light. " + self.instruction + "."
+            return "Keep looking at the center of the light. " + self.instruction + "."
         if self.step.pose:
             return self.instruction + "."
         if not last:
@@ -214,16 +222,32 @@ class Guide:
                 direction = "above" if y < v else "below"
             return f"Follow the light on the screen {direction}."
         if self.steps[len(self.samples) - 1].pose:
-            return "Face forward and follow the light."
+            return self.instruction + "."
         if self.step.pair and (repeat or not any(p.pair for p in self.samples)):
             return "Keep your head still. Follow the filled dot with your eyes."
         return "Follow the light and hold until the tap." if repeat else ""
+
+    def encouragement(self):
+        """Count completed holds across displays, accounting for skipped poses."""
+        if self.previous:
+            return ""
+        # Wait for a natural break. Never interrupt a movement or split a
+        # pair, and don't congratulate someone twice when they use Back.
+        for fraction, line in ((0.2, "Great!"), (0.5, "Halfway there.")):
+            if (
+                line not in self.milestones
+                and len(self.samples) >= len(self.steps) * fraction
+            ):
+                self.milestones.add(line)
+                return line
+        return ""
 
     def report(self):
         return self.result.targets
 
     def start(self, ms):
         self.frames.clear()
+        self.cue = ""
         self.flight = None
         self.pursuit.clear()
         self.progress = 0.0
@@ -250,6 +274,7 @@ class Guide:
         swap = self.step.pair and self.step.pair == last.pair
         if self.paused or last.screen != s or self.step.pose or swap or not self.pairs:
             return
+        self.cue = self.encouragement()
         distance = np.hypot(u - last.u, v - last.v)
         duration = round(245 + 1100 * distance)
         returning = self.steps[len(self.samples) - 1].pose is not None
@@ -480,7 +505,7 @@ class Tracker:
         self.dwell_ms = dwell_ms
         self.smoothing_ms = smoothing_ms
         self.history = deque(maxlen=128)
-        self.recent = deque(maxlen=3)
+        self.recent = deque(maxlen=9)
         self.clear()
 
     def clear(self, reason="Waiting for your gaze"):
@@ -620,35 +645,67 @@ class Tracker:
         return None
 
     def smooth(self, ms, raw, radius):
-        self.recent.append(raw)
-        if self.point and self.smoothing_ms:
-            # Reject isolated spikes before the time-based low-pass filter.
-            # Follow deliberate movement faster than small fixation tremors.
-            center = np.median(self.recent, axis=0)
-            delta = center - self.xy
-            distance = np.linalg.norm(delta)
-            if distance > radius:
-                # The median corroborates the move. The old fixation cannot
-                # contribute dwell time at the new location.
-                self.history.clear()
-            # Slow down inside the fixation's noise envelope. A small,
-            # consistent displacement should still converge quickly, even
-            # on a camera whose calibration measured substantial jitter.
-            movement = np.clip((distance / radius - 0.35) / 0.65, 0, 1)
-            consistent = len(self.recent) == self.recent.maxlen and all(
-                np.linalg.norm(v - center) < distance * 0.45 for v in self.recent
-            )
-            speed = 0.42 + 3.6 * movement**2
-            if consistent:
-                speed = max(speed, 2.1)
-            elif distance <= radius:
-                # Don't turn a pair of scattered samples into a large hop
-                # while the whole cluster is inside the fixation radius.
-                speed = 0.28 + 0.48 * movement**3
-            alpha = 1 - np.exp(-speed * (ms - self.point.ms) / self.smoothing_ms)
-            self.xy += alpha * delta
-        else:
+        self.recent.append((ms, raw))
+        if not self.point or not self.smoothing_ms:
             self.xy = raw.copy()
+            return
+
+        data = np.asarray([p for _, p in self.recent])
+        center = np.median(data[-3:], axis=0)
+        distance = hypot(*(center - self.xy))
+        if distance > radius:
+            # A corroborated move starts a new hold. Don't pull the point
+            # back toward the old fixation on the next frame.
+            self.history.clear()
+            while len(self.recent) > 2:
+                self.recent.popleft()
+            speed = 4.0
+        else:
+            center, speed = self.fixation(ms, data, center, distance)
+        alpha = 1 - exp(-speed * (ms - self.point.ms) / self.smoothing_ms)
+        self.xy += alpha * (center - self.xy)
+
+    def fixation(self, ms, data, center, distance):
+        """Estimate a small correction relative to the current camera noise."""
+        speed = 0.24
+        if len(data) < 3:
+            return center, speed
+
+        steps = np.diff(data, axis=0)
+        if len(data) >= 5:
+            # Four consistent steps indicate a slow sweep. Compare with a
+            # constant velocity at the actual capture times, then follow the
+            # observed median more closely without extrapolating the target.
+            dt = np.diff([t for t, _ in self.recent])[-4:]
+            expected = dt[:, None] * (data[-1] - data[-5]) / dt.sum()
+            if ((steps[-4:] - expected) ** 2).sum() < 0.09 * (expected**2).sum():
+                return center, 3.6
+
+        # Typical frame-to-frame travel is robust to one bad pupil reading.
+        # Use time windows with minimum sample counts so a faster camera
+        # doesn't promote a short burst of noise to a deliberate correction.
+        noise = np.median(np.linalg.norm(steps, axis=1))
+        group_size = max(3, sum(ms - t <= 110 for t, _ in self.recent))
+        group = data[-group_size:]
+        width = np.linalg.norm(group - center, axis=1).max()
+        # A very tight new group can supersede an earlier noisy hold.
+        width = max(width, min(0.30 * noise, 2 * width))
+        if width < 0.45 * distance:
+            gain = min(1, (0.45 - width / distance) / 0.30)
+            return group.mean(axis=0), speed + 2 * gain
+        if len(data) == 3:
+            return center, speed
+
+        # Trim both extremes on each axis before averaging a noisy hold.
+        # A sustained displacement above the observed spread speeds up the
+        # filter. A positive base gain keeps slow, small movements possible.
+        count = max(5, sum(ms - t <= 210 for t, _ in self.recent))
+        window = data[-count:]
+        center = np.sort(window, axis=0)[1:-1].mean(axis=0)
+        spread = sqrt(((window - center) ** 2).sum() / len(window))
+        signal = hypot(*(center - self.xy)) / max(0.01, spread, noise)
+        gain = min(1, max(0, signal - 0.65))
+        return center, speed + 1.5 * gain**2
 
     def radius(self, screen):
         noise = self.model.checks[screen.name].noise

@@ -321,56 +321,6 @@ def test_custom_hand_record_hold_release_and_cancel(workspace, monkeypatch):
     assert "Three" not in d.session.bindings
 
 
-def test_tour_is_replayable_and_keeps_inputs_closed(workspace):
-    d = workspace
-    click_control(d, "navSettings")
-    click_control(d, "tabAppearance")
-    click_control(d, "restartTour")
-    item(d.window, "tour-tabDevices")
-    for page, key, tab, highlight in (
-        ("Workspace", "", 0, ""),
-        ("Calibration", "calibrationIndex", 0, "calibrateGaze"),
-        ("Calibration", "calibrationIndex", 5, "calibrateActions"),
-        ("Commands", "commandIndex", 1, "tabVoice"),
-        ("Settings", "settingsIndex", 2, "tabSafety"),
-    ):
-        click_control(d, "nextTour")
-        assert d.window.property("page") == page
-        if key:
-            assert d.window.property(key) == tab
-            item(d.window, "tour-" + highlight)
-        assert not d.devices.active and not d.session.enabled
-    click_control(d, "nextTour")
-    assert d.window.property("page") == "Settings"
-    assert (bridge.data_path() / "tour-complete").is_file()
-    assert d.window.property("settingsIndex") == 0
-    click_control(d, "tabAppearance")
-    click_control(d, "restartTour")
-    click_control(d, "skipTour")
-    assert not d.window.property("touring")
-    assert not d.devices.active and not d.prefs.path.exists()
-
-
-@pytest.mark.parametrize("workspace", ["first-visit"], indirect=True)
-def test_first_launch_tour_back_resume_escape_in_a_small_panel(workspace):
-    d = workspace
-    d.window.resize(683, 384)
-    QTest.qWait(40)
-    assert d.window.property("page") == "Settings" and d.window.property("touring")
-    click_control(d, "nextTour")
-    click_control(d, "nextTour")
-    click_control(d, "backTour")
-    assert d.window.property("page") == "Workspace"
-    click_control(d, "navSettings")
-    assert item(d.window, "nextTour").property("text") == "Resume"
-    click_control(d, "nextTour")
-    assert d.window.property("page") == "Workspace"
-    QTest.keyClick(d.window, Qt.Key_Escape)
-    assert not d.window.property("touring")
-    assert (bridge.data_path() / "tour-complete").is_file()
-    assert not d.devices.active and not d.prefs.path.exists()
-
-
 def test_dock_free_position_persists_and_expansion_fits(workspace):
     d = workspace
     d.action("hide")

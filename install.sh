@@ -4,23 +4,25 @@ set -euo pipefail
 
 ambient_usage() {
     cat <<'EOF'
-Usage: ./install.sh [--no-models] [--no-launcher] [--clear-config] [--clear-cache]
+Usage: ./install.sh [--gaze-model | --no-models] [--no-launcher] [--clear-config] [--clear-cache]
 
 Install Ambient with uv and Python 3.12 for this account.
-  --no-models     Skip the 3.8 MB gaze model. Get it later in the app.
+  --gaze-model    Also download the 3.8 MB gaze model.
+  --no-models     Choose models in the setup wizard (default).
   --no-launcher   Leave the application menu unchanged.
-  --clear-config  Delete the active configuration file and reset the welcome tour.
+  --clear-config  Delete the active configuration file and reset first-run setup.
   --clear-cache   Delete Ambient's XDG cache, including its default model store.
   -h, --help      Show this help.
 EOF
 }
 
-models=true
+models=false
 launcher=true
 clear_config=false
 clear_cache=false
 for arg in "$@"; do
     case "$arg" in
+        --gaze-model) models=true ;;
         --no-models) models=false ;;
         --no-launcher) launcher=false ;;
         --clear-config) clear_config=true ;;
@@ -45,7 +47,8 @@ if "$clear_config"; then
         exit 1
     fi
     printf 'Removing configuration at %q\n' "$config_path"
-    rm -f -- "$config_path" "${XDG_DATA_HOME:-$HOME/.local/share}/ambient/tour-complete"
+    data_path="${XDG_DATA_HOME:-$HOME/.local/share}/ambient"
+    rm -f -- "$config_path" "$data_path/setup-complete" "$data_path/tour-complete"
 fi
 if "$clear_cache"; then
     cache_path="${XDG_CACHE_HOME:-$HOME/.cache}/ambient"
@@ -53,6 +56,7 @@ if "$clear_cache"; then
     rm -rf -- "$cache_path"
 fi
 printf '\nRun %q to open Ambient.\n' "$app"
+echo 'Choose local models in setup or Settings → Devices.'
 
 # A blocked download should still leave a usable app and a clear retry command.
 status=0

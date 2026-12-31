@@ -146,7 +146,7 @@ def remember_map(prefs, screens, path):
 
 
 def preview_map(prefs, screens, cameras):
-    """Read the last matching calibration without opening a camera."""
+    """Return the saved file and its scores without opening a camera."""
     hint = preview_path(prefs, screens)
     options = prefs.router.settings.desktop
     candidates = []
@@ -167,7 +167,7 @@ def preview_map(prefs, screens, cameras):
     for path in candidates:
         try:
             if model := load_map(path, screens):
-                return model
+                return path, model
         except (OSError, ValueError):
             continue
     return None

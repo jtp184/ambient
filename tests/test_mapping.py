@@ -1,3 +1,5 @@
+import pytest
+
 from ambient.desktop.mapping import Fixation, GazeMap, Screen
 from ambient.desktop.tracking import CHECKS, NINE
 
@@ -120,3 +122,54 @@ def test_raw_uncertainty_at_a_stacked_seam_invalidates_smoothed_fixation():
     for t in range(850, 1200, 50):
         point = tracker.push(t, (300, 120))
     assert point.screen == bottom and point.ready
+
+
+def test_small_scale_fixation_noise_and_neighboring_targets_across_frame_rates():
+    import numpy as np
+
+    screen = Screen("wide", 0, 0, 3440, 1440)
+    for fps, max_step in ((10, 2.5), (20, 1.4), (30, 0.9)):
+        tracker = synthetic_tracker(screen)
+        raw = np.random.default_rng(43).normal(1000, 12, (500, 2))
+        points = [tracker.push(round(i * 1000 / fps), p) for i, p in enumerate(raw)]
+        held = np.array([(p.x, p.y) for p in points[fps:]])
+        steps = np.linalg.norm(np.diff(held, axis=0), axis=1)
+        assert np.percentile(steps, 95) < max_step
+        assert np.std(held, axis=0).max() < 3.5
+        assert np.mean([p.ready for p in points[fps:]]) > 0.96
+
+        # No dead zone, even immediately after a long, noisy hold.
+        for x in (1015, 1007, 1008):
+            for _ in range(round(0.5 * fps)):
+                p = tracker.push(tracker.point.ms + round(1000 / fps), (x, 1000))
+            assert p.ready and np.hypot(p.x - x, p.y - 1000) < 1
+
+
+def test_one_bad_iris_sample_does_not_shift_the_fixation_or_survive_loss():
+    t = synthetic_tracker(Screen("desk", 0, 0, 1920, 1080))
+    for ms in range(0, 750, 50):
+        xy = (446, 304) if ms == 500 else (400, 300)
+        p = t.push(ms, xy)
+        assert (p.x, p.y) == (400, 300)
+        if ms == 500:
+            assert not p.ready
+    t.push(750, None, "Blink")
+    after = t.push(800, (407, 303))
+    assert (after.x, after.y) == (407, 303) and not after.ready
+
+
+@pytest.mark.parametrize("fps", [10, 20, 30])
+def test_slow_gaze_sweep_tracks_irregular_samples_without_predicting_ahead(fps):
+    tracker = synthetic_tracker(Screen("desk", 0, 0, 1920, 1080))
+    stamp = 0
+    for i in range(fps):
+        stamp += round(1000 / fps)
+        tracker.push(stamp, (600, 480))
+    start = stamp
+    for i in range(fps):
+        stamp += round(1000 / fps) + (3 if i % 2 == 0 else -3)
+        x = 600 + 0.1 * (stamp - start)
+        point = tracker.push(stamp, (x, 480))
+        assert point.x <= x and point.y == 480
+        if i >= 5:
+            assert x - point.x < 5 + 80 / fps

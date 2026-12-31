@@ -116,7 +116,6 @@ def test_unreadable_model_does_not_block_unrelated_groups(isolated, monkeypatch)
         "gaze": "missing",
         "hands": "missing",
         "speech": "missing",
-        "depth": "missing",
     }
     assert problems["voice"]["vad.onnx"] == "unreadable"
 
@@ -186,15 +185,20 @@ if [ "$*" = "config path" ]; then echo "$AMBIENT_CONFIG"; fi
     assert run("--no-models", "--no-launcher").returncode == 0
     assert log.read_text().splitlines() == ["installed", "doctor"]
     log.unlink()
+    assert run().returncode == 0
+    assert log.read_text().splitlines() == ["installed", "launcher install", "doctor"]
+    log.unlink()
     config = isolated / "custom settings.toml"
     monkeypatch.setenv("AMBIENT_CONFIG", str(config))
     config.touch()
     data = isolated / "DATA" / "ambient"
-    marker = data / "tour-complete"
+    marker = data / "setup-complete"
+    legacy = data / "tour-complete"
     saved = data / "calibration" / "map.json"
     saved.parent.mkdir(parents=True)
     saved.touch()
     marker.touch()
+    legacy.touch()
     cache = isolated / "CACHE" / "ambient"
     cache.mkdir(parents=True)
     flags = ("--no-models", "--no-launcher")
@@ -202,14 +206,14 @@ if [ "$*" = "config path" ]; then echo "$AMBIENT_CONFIG"; fi
     assert not cache.exists() and marker.exists() and config.exists()
     cache.mkdir()
     assert run(*flags, "--clear-config").returncode == 0
-    assert not config.exists() and not marker.exists()
+    assert not config.exists() and not marker.exists() and not legacy.exists()
     assert saved.exists() and cache.exists()
-    # Skipping the tour alone does not create a preferences file.
+    # Skipping setup alone does not create a preferences file.
     marker.touch()
     assert run(*flags, "--clear-config").returncode == 0
     assert not marker.exists() and saved.exists()
     log.unlink()
-    result = run()
+    result = run("--gaze-model")
     assert result.returncode == 1 and "models get gaze" in result.stderr
     assert log.read_text().splitlines() == [
         "installed",

@@ -74,7 +74,8 @@ def test_idle_hover_shows_measured_checks_without_opening_camera(workspace):
     assert len(item(d.window, name).property("targets")) == 5
     assert "5/5" in item(d.window, "mapSummary").property("text")
     assert not d.can_request and not d.devices.active
-    saved = preview_map(d.prefs, d.screens, [])
+    path, saved = preview_map(d.prefs, d.screens, [])
+    assert path == d.map_path
     assert saved.targets == d.model.targets
     d.model = None
     d.load_preview()
@@ -195,3 +196,91 @@ def test_ring_moves_between_camera_frames_without_feeding_back_into_targets(
     d.refresh_live()
     assert d.live["marker"]["x"] == 360
     assert not d.live["ready"]
+
+
+def test_offline_scores_and_removal_use_the_saved_stream_without_enabling_actions(
+    workspace,
+):
+    from ambient.desktop.preferences import calibration_path, preview_path
+
+    d = workspace
+    mock_calibration(d)
+    d.timer.stop()
+    saved = d.map_path
+    alternate = calibration_path(d.prefs.path, d.screens, ("other", 1280, 720, "wide"))
+    store_map(alternate, d.model)
+    d.stop()
+    # Simulate a fresh launch with the last camera unplugged. Its delivered
+    # resolution differed from the requested resolution.
+    d.map_path = d.model = None
+    d.load_preview()
+    d.stateChanged.emit()
+    QTest.qWait(40)
+    assert d.idle_path == saved and not d.can_request and not d.tracker
+    assert d.state["accuracy"] == d.state["idleAccuracy"]
+    assert d.state["accuracy"][0]["hits"] == 5
+    assert item(d.window, "savedGazeTitle").property("text") == "Saved gaze accuracy"
+    for name in (
+        "gazeIntro",
+        "beginCalibration",
+        "newCalibration",
+        "checkMap",
+        "recenter",
+    ):
+        with pytest.raises(AssertionError):
+            item(d.window, name)
+    item(d.window, "gazeScores")
+    item(d.window, "desktop.smoothing_ms")
+    remove = item(d.window, "removeMap")
+    peers = {b.objectName(): b for b in remove.parentItem().childItems()}
+    assert peers.keys() >= {"checkMap", "recenter", "removeMap"}
+    assert all(
+        peers[key].isVisible() and not peers[key].isEnabled()
+        for key in ("checkMap", "recenter")
+    )
+    click_control(d, "removeMap")
+    click_control(d, "keepMap")
+    assert saved.is_file()
+    click_control(d, "removeMap")
+    # A newly discovered device can change the displayed map. Never apply
+    # a pending delete to another camera even when its scores are identical.
+    preview_path(d.prefs, d.screens).write_text(alternate.stem)
+    d.load_preview()
+    d.stateChanged.emit()
+    assert d.idle_path == alternate
+    with pytest.raises(AssertionError):
+        item(d.window, "deleteMap")
+    preview_path(d.prefs, d.screens).write_text(saved.stem)
+    d.load_preview()
+    d.stateChanged.emit()
+    click_control(d, "removeMap")
+    click_control(d, "deleteMap")
+    assert not saved.exists() and alternate.is_file()
+    assert not preview_path(d.prefs, d.screens).exists() and not d.state["accuracy"]
+    assert not d.devices.active and not d.can_request
+    assert item(d.window, "gazeIntro").property("heading") == "Calibrate Gaze"
+    for name in (
+        "savedGazeTitle",
+        "desktop.smoothing_ms",
+        "newCalibration",
+        "removeMap",
+    ):
+        with pytest.raises(AssertionError):
+            item(d.window, name)
+
+
+def test_new_calibration_preserves_the_previous_map_through_cancel(workspace):
+    d = workspace
+    mock_calibration(d)
+    d.timer.stop()
+    before = d.map_path.read_bytes()
+    original = d.model
+    assert item(d.window, "newCalibration").property("text") == "New Calibration"
+    click_control(d, "newCalibration")
+    assert d.guide and not d.guide.previous and not d.tracker
+    d.action("cancel")
+    QTest.qWait(40)
+    assert d.model is original and d.tracker.model is original
+    assert d.map_path.read_bytes() == before
+    for name in ("newCalibration", "checkMap", "recenter", "removeMap", "markerMode"):
+        item(d.window, name)

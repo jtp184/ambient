@@ -13,7 +13,9 @@ class Reticle:
 
     def clear(self):
         self.last = self.raw = self.step = self.pursuit = None
+        self.step_ms = 0
         self.opacity = 1.0
+        self.pixel = None
         self.xy = self.goal = self.velocity = self.tick = None
 
     def position(self, tracker, now):
@@ -29,6 +31,7 @@ class Reticle:
             or not 0 <= now - self.tick <= gap
         ):
             self.opacity = 1.0
+            self.pixel = None
             self.xy = self.goal = measured
             self.velocity = np.zeros(2)
             self.raw = raw
@@ -39,6 +42,7 @@ class Reticle:
             # A confirmed display switch is still a move through desktop
             # coordinates. Only the prediction is specific to one display.
             self.raw, self.last = raw, point
+            self.pixel = None
             self.step = self.pursuit = None
             self.goal = measured
             self.velocity = np.zeros(2)
@@ -82,7 +86,18 @@ class Reticle:
             self.opacity = min(opacity, 1 - (1 - self.opacity) * exp(-dt / 45))
             if self.opacity > 0.99:
                 self.opacity = 1.0
-        return tuple(round(float(v)) for v in self.xy)
+        # Hysteresis on the displayed pixel only. Tiny variations around
+        # a rounding boundary shouldn't flip a settled ring back and forth.
+        if self.pixel and point.ready:
+            self.pixel = tuple(
+                last
+                if max(abs(v - last), abs(target - last)) < 0.85
+                else round(float(v))
+                for v, target, last in zip(self.xy, measured, self.pixel)
+            )
+        else:
+            self.pixel = tuple(round(float(v)) for v in self.xy)
+        return self.pixel
 
     def glide(self, goal, dt, smoothing_ms):
         delta = goal - self.xy
@@ -116,6 +131,7 @@ class Reticle:
     def sample(self, measured, raw, point, radius):
         dt = point.ms - self.last.ms
         previous = self.step
+        previous_ms, self.step_ms = self.step_ms, dt
         self.step = None if raw is None or self.raw is None else (raw - self.raw) / dt
         self.raw = raw
         if point.ready or self.step is None:
@@ -125,7 +141,8 @@ class Reticle:
             self.pursuit = None
             return
         if self.pursuit is None:
-            if point.trusted or hypot(*(raw - measured)) < 2 * radius:
+            departure = hypot(*(raw - measured))
+            if point.trusted or departure < 2 * radius:
                 self.goal = measured
             if previous is None:
                 return
@@ -135,6 +152,14 @@ class Reticle:
             if (
                 min(a, b) < max(0.10, radius / 300, 0.38 * max(a, b))
                 or previous @ self.step < 0.75 * a * b
+            ):
+                return
+            # One rejected reading after a full hold can line up with the
+            # preceding noise. Only start predicting if both steps agree
+            # and most of their travel is away from the held position.
+            if point.progress >= 1 and (
+                hypot(*(self.step - previous)) > 0.5 * max(a, b)
+                or departure < 0.85 * (a * previous_ms + b * dt)
             ):
                 return
             self.goal = raw

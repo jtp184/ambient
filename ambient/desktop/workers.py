@@ -203,7 +203,7 @@ def mirror_frame(rgb, features):
 
 
 def hand_frame(rgb):
-    """Bound a clean mirrored frame for hands or a requested depth estimate."""
+    """Bound a clean, full-frame mirror without changing its aspect ratio."""
     import cv2
 
     scale = 768 / max(rgb.shape[:2])
@@ -213,33 +213,16 @@ def hand_frame(rgb):
     return width, height, cv2.flip(rgb, 1).tobytes()
 
 
-def hand_marks(hands, aspect):
-    """Convert a mirror rig from units of image height to normalized pixels."""
-    marks = {}
-    for index, hand in enumerate(hands, 1):
-        if len(hand.wire) == 21:
-            label = hand.side.capitalize() + " palm" if hand.side else f"Hand {index}"
-            marks[label] = [(x / aspect, y) for x, y in hand.wire]
-    return marks
-
-
-def scene_sample(full, view, features, hands):
-    """One clean full-frame exposure and all of its mirrored landmarks.
-
-    Gaze detection can use a smaller centered crop. Undo that crop *before*
-    mirroring. Hands already use the entire sensor and are mirrored once.
-    """
+def workspace_eyes(full, view, features):
+    """Undo the detector crop before mirroring the two eye markers."""
+    if not features:
+        return []
     h, w = full.shape[:2]
-    marks = {}
-    if features:
-        ch, cw = view.shape[:2]
-        left, top = (w - cw) // 2, (h - ch) // 2
-        marks["Eyes"] = [
-            (1 - (left + x) / w, (top + y) / h)
-            for x, y in eye_centers(features, cw, ch)
-        ]
-    marks.update(hand_marks(hands, w / h))
-    return hand_frame(full), marks
+    ch, cw = view.shape[:2]
+    left, top = (w - cw) // 2, (h - ch) // 2
+    return [
+        [(w - left - x) / w, (top + y) / h] for x, y in eye_centers(features, cw, ch)
+    ]
 
 
 def stream_camera(
@@ -258,7 +241,7 @@ def stream_camera(
 
     preview = False
     hand_preview = 0
-    scene = None
+    workspace = 0
     next_frame = next_image = 0
     shape = None
     announce = True
@@ -270,19 +253,16 @@ def stream_camera(
             if isinstance(cmd, tuple) and cmd[0] == "framing":
                 framing = cmd[1]
                 announce = True
-                scene = None
             elif isinstance(cmd, tuple) and cmd[0] == "hands" and configure_hands:
                 recognizer = configure_hands(*cmd[1:])
             elif isinstance(cmd, tuple) and cmd[0] == "hand-preview":
                 hand_preview = cmd[1]
                 preview = False
-                scene = None
-            elif isinstance(cmd, tuple) and cmd[0] == "scene":
-                scene = cmd[1] if len(cmd) > 1 else None
+            elif isinstance(cmd, tuple) and cmd[0] == "workspace":
+                workspace = cmd[1]
             else:
                 preview = cmd if cmd in ("preview", "hand-camera") else False
                 hand_preview = 0
-                scene = None
         if not cap.grab():
             raise ValueError(
                 "Camera stopped sending frames. Reconnect it and start again."
@@ -322,7 +302,10 @@ def stream_camera(
                 else:
                     picture = mirror_frame(rgb, features)
             pipe.send(("frame", ms, features, reason, picture))
-        if full is None and (scene or recognizer):
+        preview_due = (
+            workspace and not hand_preview and not preview and ms >= next_image
+        )
+        if full is None and (preview_due or recognizer):
             full = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         if recognizer:
             import mediapipe as mp
@@ -335,9 +318,14 @@ def stream_camera(
                 pipe.send(("hand", ms, hands, hand_frame(full), hand_preview))
             else:
                 pipe.send(("hand", ms, hands))
-        if scene and not hand_preview:
-            pipe.send(("scene", scene, ms, scene_sample(full, view, features, hands)))
-        scene = None
+        if preview_due:
+            # Gaze and hand commands still get every sample. Only the visible
+            # mirror receives pixels, at most ten times a second, with marks
+            # from this exposure even if gaze uses a smaller crop.
+            next_image = ms + 100
+            eyes = workspace_eyes(full, view, features)
+            wires = [(hand.side, hand.wire) for hand in hands if hand.wire]
+            pipe.send(("workspace", workspace, ms, hand_frame(full), eyes, wires))
 
 
 def palm_depth(wire, world=None):
@@ -506,7 +494,8 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
         frames = AudioFrames(rate)
         with source as stream:
             pipe.send(("microphone", name))
-            last_meter = 0
+            last_meter = last_spectrum = 0
+            spectrum = None
             previous = None
             suspended = False
             while True:
@@ -517,6 +506,13 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                     cmd = pipe.recv()
                     if cmd == "stop":
                         return
+                    if isinstance(cmd, tuple) and cmd[0] == "spectrum":
+                        # A display change must not reset the recognizers,
+                        # consume a command or discard microphone samples.
+                        from .spectrum import Spectrum
+
+                        spectrum = Spectrum(rate, block, cmd[1]) if cmd[1] else None
+                        continue
                     if deadline:
                         # Practice is a separate input path. Never arm here.
                         continue
@@ -566,6 +562,10 @@ def stream_microphone(pipe, chosen, audio, deadline=0):
                     rms = float(np.sqrt(np.mean(data**2)))
                     pipe.send(("level", min(1.0, rms * 12)))
                     last_meter = stamp
+                if spectrum and stamp - last_spectrum >= 60:
+                    bands, peak = spectrum.measure(data)
+                    pipe.send(("spectrum", spectrum.serial, stamp, bands, peak))
+                    last_spectrum = stamp
                 if audio.serial is None and not audio.whistles:
                     continue
                 for ms, frame in frames.timed(data, stamp, queued):

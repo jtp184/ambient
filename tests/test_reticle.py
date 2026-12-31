@@ -15,7 +15,7 @@ def test_quieter_hold_does_not_modify_the_action_point_or_dwell():
     control = synthetic_tracker(DISPLAY)
     ring = Reticle()
     rng = np.random.default_rng(452)
-    targets, positions = [], []
+    targets, positions, pixels = [], [], []
     for i in range(150):
         ms = i * 50
         raw = rng.normal((500, 580), 12)
@@ -26,14 +26,52 @@ def test_quieter_hold_does_not_modify_the_action_point_or_dwell():
             assert tracker.point == expected
             if point.ready:
                 assert np.linalg.norm(np.subtract(xy, [point.x, point.y])) < 4
-            targets.append((round(point.x), round(point.y)))
-            positions.append(xy)
+            targets.append((point.x, point.y))
+            positions.append(ring.xy.copy())
+            pixels.append(xy)
 
     def steps(path):
         return np.linalg.norm(np.diff(path[30:], axis=0), axis=1)
 
+    # Compare motion before rounding. At this noise level both paths now
+    # have a 95th percentile of one pixel after quantization.
     assert steps(positions).std() < steps(targets).std() * 0.75
     assert np.percentile(steps(positions), 95) < np.percentile(steps(targets), 95)
+    assert steps(pixels).std() < 0.4
+    assert np.percentile(steps(pixels), 95) <= 1
+    assert steps(pixels).mean() < steps(np.rint(targets)).mean()
+
+
+def test_settled_marker_ignores_subpixel_rounding_chatter_then_moves_one_pixel():
+    tracker = synthetic_tracker(DISPLAY)
+    ring = Reticle()
+    drawn = []
+    for i in range(60):
+        x = 500.45 if i < 10 or 20 <= i < 30 else 500.55 if i < 40 else 501
+        tracker.push(i * 50, (x, 580))
+        for tick in (0, 16, 33):
+            drawn.append(ring.position(tracker, i * 50 + tick)[0])
+    assert set(drawn[:120]) == {500}
+    assert drawn[-1] == 501
+    assert np.all(np.diff(drawn) >= 0)
+
+
+def test_rejected_sample_after_a_hold_needs_evidence_of_moving_away():
+    def departure(xs):
+        tracker = synthetic_tracker(DISPLAY)
+        ring = Reticle()
+        for i, x in enumerate([500] * 10 + xs):
+            point = tracker.push(i * 50, (x, 400))
+            for tick in (0, 16, 33):
+                drawn = ring.position(tracker, i * 50 + tick)
+        assert point.progress == 1 and not point.trusted
+        return drawn[0]
+
+    # Two rightward steps, but the first crosses the held position. A lone
+    # rejected reading must not pull the ring away from a stationary target.
+    assert departure([483, 510, 542]) == 500
+    # A coherent sweep from that same hold should already be visible.
+    assert 530 < departure([500, 524, 548]) <= 548 + 16
 
 
 def test_rejected_spike_stays_put_and_confirmed_jump_glides_without_overshoot():

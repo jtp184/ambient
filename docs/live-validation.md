@@ -1,17 +1,17 @@
 # Getting accurate gaze
 
-Allow about 45 seconds for one display with spoken guidance, or 35 seconds muted. Add roughly 30 seconds for each extra display and allow time for blinks, pauses and adjustments. Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
+Work from your normal seat. If you wear glasses, check for bright reflections over the pupils. Keep the camera fixed, ideally near eye level with even light from the front.
 
 ## Align once
 
 1. Choose **Start camera** at the top of the panel and open **Calibration → Gaze**. In the mirror, look for two green eye markers and **Both eyes in view**. Turn toward the furthest corners of your workspace. Check that your eyes remain in view.
 2. Use **Center** for a typical widescreen webcam. Choose **Close** if the face is distant or **Wide** for more room to turn. These change the crop before detection. They cannot restore detail that the camera missed. If your eyes look blurred, improve the light or try a higher capture size in Settings.
-3. Choose **Begin calibration** and [follow the light](screenshots/follow-light.png). When it stops, keep watching until the mint ring closes. A tap marks each capture, including the last one. Arrows and spoken directions guide you between displays. The **Mute** button or **M** silences both taps and speech. Unmute to hear the current instruction again. [Set up local audio](configuration.md#spoken-replies) if needed.
-4. Keep looking at the center during the four [small movements](screenshots/head-turn.png) on the largest display. Turn left and right, then raise and lower your chin. If the brackets stay amber when you’re in position, press **Enter** or click **Use this pose**. Hold still while Ambient measures your gaze. **Space** skips the remaining head movements.
+3. In **Calibrate Gaze**, choose **Begin calibration** and [follow the light](screenshots/follow-light.png). When it stops, keep watching until the mint ring closes. A tap marks each capture, including the last one. Arrows and spoken directions guide you between displays. Listen for “Great!” and “Halfway there.” The **Mute** button or **M** silences both taps and speech. Unmute to hear the current instruction again. [Set up local audio](configuration.md#spoken-replies) if needed.
+4. Keep looking at the center during the four [small movements](screenshots/head-turn.png) on the largest display. Turn left and right, then raise and lower your chin. The guide reads a correction if you need to change the angle or direction. If the brackets stay amber when you’re in position, press **Enter** or click **Use this pose**. Hold still while Ambient measures your gaze. **Space** skips the remaining head movements.
 5. When [two dots appear](screenshots/close-pair.png), watch the filled one. Move just your eyes when it changes sides. The pair repeats if your head turns between holds. A red cross means the signal was lost. Blink as needed. **P** pauses or resumes, **Backspace** repeats the previous target and **Esc** leaves your saved calibration intact.
 6. Inspect the [plot](screenshots/calibration.png) after the last hold. Longer lines indicate larger errors. **Save calibration** applies the results to all displays. **Keep previous** leaves your stored map alone.
 
-With the camera off, hover over the simulated displays in Workspace to [see the saved calibration](screenshots/saved-map.png). An older map may show only hit counts. Use **Check again** and **Save checks** for individual points.
+With the camera off, open **Calibration → Gaze** to [read your scores](screenshots/saved-gaze.png) or hover over a display in Workspace to [see the saved calibration](screenshots/saved-map.png). **New Calibration** starts a fresh run after you turn on the camera. An older map may show only hit counts. Use **Check again** and **Save checks** for individual points.
 
 The reticle reports whether Ambient can measure your pose and a steady gaze. The independent checks tell you how closely the finished map predicts the targets. Adjust everyday dwell time separately under **Settings → Tracking → Hold time**.
 
@@ -37,7 +37,7 @@ The [replay](../bench/README.md#gaze-calibration-paths) compares 64 simulated ru
 
 At 310 ms response delay, the fixed correction gave 94.7 px median error for the spiral, compared with 25.2 px for the moving light. Estimating the delay from the correlation between the displayed path and the head and iris measurements brought the spiral back to 27.3 px. The figure eight looks promising when the eyes follow it closely. In a separate trial at 180 ms, the simulated eyes lingered at one spot for 1.2 seconds while the target continued. Median error rose to 36.5 px for the figure eight and 31.3 px for the spiral. The guide uses short stops so the viewer can catch up.
 
-A full simulated single-display run took about 34 seconds without speech and 45 seconds with eSpeak NG and a timed local audio sink. A simulated three-display run in X11 and i3 finished in 106 seconds with all 58 taps and one review. These trials measure the timing tradeoff in a model. Actual accuracy, fatigue and responsiveness still need checking with a person and a webcam.
+Actual accuracy, fatigue and responsiveness still need checking with a person and a webcam.
 
 ## Interpret your result
 
@@ -62,15 +62,25 @@ For a repeatable edge check, hold your gaze at the center, then near each outer 
 
 ### Repeatable filter checks
 
-The [reticle tests](../tests/test_reticle.py) replay independent camera and display clocks. A synthetic 20 Hz camera supplies coordinates with 12 px of noise per axis. The display runs at 60 Hz. The two columns below use the same observations and the same command tracker. The first repeats the latest tracker coordinates until the next camera frame arrives. The second samples the animated ring. Run `python -m pytest -q tests/test_reticle.py` to check the motion limits.
+A single bad eye reading can make a steady gaze look like a small move. The live filter estimates typical frame-to-frame movement, trims the extremes of recent observations and responds faster to a tight group at a new location. Raw scatter, tracking gaps, display boundaries and dwell still determine whether the target is usable. The visual ring also resists flicker across a pixel boundary. Its short prediction never contributes to a command or dwell timer.
 
-| Synthetic check in 0.4.0a3 | Tracker coordinates | Visible ring |
+Run `python -m bench.fixation` for the [replay](../bench/fixation.py). The test feeds 1,500 samples per rate with 12 px of noise per axis, a larger disturbance every 37th sample and an optional correlation of 0.45 between successive errors. It excludes the first second. Both versions use 140 ms smoothing. Smaller step sizes mean less jitter.
+
+| Input | 95th percentile movement per frame in 0.4.0a3 | 0.4.0a4 |
 | --- | ---: | ---: |
-| Stationary hold, 95th percentile of movement per display tick | 1.41 px | 1.00 px |
-| Circular sweep, largest movement per display tick | 151.34 px | 28.79 px |
-| Circular sweep, 95th percentile distance from the moving test point | 124.22 px | 45.64 px |
+| Independent noise, 10 Hz | 3.85 px | 2.11 px |
+| Independent noise, 20 Hz | 1.94 px | 1.15 px |
+| Independent noise, 30 Hz | 1.32 px | 0.66 px |
+| Correlated noise, 10 Hz | 4.69 px | 3.79 px |
+| Correlated noise, 20 Hz | 2.83 px | 2.77 px |
+| Correlated noise, 30 Hz | 2.08 px | 1.46 px |
+| Public portrait with simulated noise around the eyes, 20 Hz | 6.17 px | 3.35 px |
 
-The ring dims on fast motion and brightens when it slows. The hold uses seed 452. The sweep uses seed 1 on a circle of radius 430 px, one turn in three seconds. Both omit the initial half-second. These checks describe visual motion with synthetic inputs. They cannot establish real webcam accuracy. The ring’s short prediction never contributes to a command or dwell timer. Try **Settings → Tracking → Smoothing** at 0 ms and 140 ms to compare the response on your camera.
+The optional [portrait trial](../bench/README.md#small-gaze-movements) runs the face detector on a fixed image and uses a simulated head and iris mapping. Root mean square error around the center fell from 16.51 to 14.80 px. Ready samples went from 93.9% to 93.6%. In a separate replay alternating 15 and 24 px changes, mean landing error after 250 ms went from 7.12 to 7.20 px and after 500 ms from 4.49 to 4.41 px.
+
+The replay also draws the ring at 60 Hz. In the portrait trial its 95th percentile movement per display tick fell from 12.05 to 2.00 px. Total ring travel over the stationary target fell from 135.84 to 39.71 px per second. With independent noise at 20 Hz, the 95th percentile stayed at 1 px while travel fell from 17.27 to 11.31 px per second. These are stability and response tests. Real pointing accuracy depends on your camera and calibration.
+
+Run `python -m pytest -q tests/test_mapping.py tests/test_reticle.py` to check small corrections, large jumps, movement between screens and the independent display clock. Compare **Calibration → Gaze → Smoothing** at 0 ms and 140 ms with your own camera.
 
 #### Earlier tracker comparison
 

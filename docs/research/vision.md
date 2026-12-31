@@ -38,7 +38,7 @@ The approaches below build on each other:
 
 ## 3D environment reconstruction
 
-The [0.4 camera scene](scene-depth.md) estimates relative depth from a full mirrored frame using Depth Anything V2 Small. One reconstruction supplies the projected eye centers and hand joints in Workspace, Gaze and Hands. Future object detections could use the same frame coordinates, surface depth and visibility checks. The display map remains separate. There is no scene file or change to gaze calibration.
+Ambient retains camera-relative face and palm distance comparisons for foreground selection. The [camera reconstruction experiment](scene-depth.md) used a separate depth model in 0.4.0a2 and 0.4.0a3. The current [Workspace mirror](../configuration.md#workspace-views) projects detected landmarks directly onto each camera frame.
 
 ## Code scanning (QR / barcodes / part codes)
 

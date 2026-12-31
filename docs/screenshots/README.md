@@ -2,15 +2,13 @@
 
 These are captures of the desktop app running on a private virtual X11 display or the Qt offscreen platform. The setup, sensor activity, gaze points and calibration errors are examples. See [measured results](../research/benchmarks.md) for the experiments.
 
+## First-run setup
+
+Confirm the camera, microphone and displays, then [choose local models](models.png). Ambient leaves both devices off. [Give a workspace a spoken nickname](setup-nicknames.png) and [listen to a voice sample](setup-voice.png). [Choose an input](setup-start.png) and select **Open calibration** to start in Preview. **Skip setup** opens Workspace. To revisit the wizard, stop both inputs and open **Settings → Devices → Setup wizard**.
+
+![The wizard showing camera, microphone and display choices](setup.png)
+
 ## Workspace
-
-The [welcome tour](welcome.png) visits Devices, Workspace, gaze calibration, practice, optional commands and safety settings. Replay it from **Setup tour** in idle Workspace or **Settings → Appearance**. Explore another tab at any time, then choose **Resume**.
-
-![The first of six stops in Settings → Devices](welcome.png)
-
-Choose **Try demo**, then **Point**. With the ring closed, press **Enter** to choose the target. Press **Enter** again to move the example pointer, or **Esc** to cancel. **Set up gaze** takes you to the camera instructions.
-
-![Simulated gaze settled on a target in the camera-free demo](tour-demo.png)
 
 [Workspace](workspace.png) starts with both inputs off. Use **Start camera** beside **Hide panel** in any pane. Hover over a monitor while the camera is off to see the [saved checks](saved-map.png). The outlines are targets and the filled points are estimates.
 
@@ -24,21 +22,19 @@ Choose **Try demo**, then **Point**. With the ring closed, press **Enter** to ch
 
 [Settings → Devices](devices.png) shows camera readiness, input choices and local models.
 
-## Scene previews
+## Camera and sound
 
-In Preview with the mic off, press **3D scene** in Workspace. Press the same button again to return to the display map. The example shows the [full camera reconstruction](../configuration.md#3d-scene-and-camera-depth) on a [public test photo](https://storage.googleapis.com/mediapipe-assets/cats_and_dogs.jpg). Each Gaussian splat carries color from the mirrored image. Subtle shading and soft background fill help show the depth change around the animals. Drag to orbit or choose **Front** to look straight ahead.
+Switch from **Monitors** to **Camera** in Workspace. The eye brackets and hand joints follow the mirrored image. The small inset shows where your gaze falls on the current display. With the microphone on, the bars run from low to high frequencies. A steady whistle shows a frequency in hertz. The bars turn amber while a voice command is armed or in progress.
 
-![Live camera scene with four animals in front of a pink backdrop](scene.png)
+These captures use the MediaPipe [portrait](https://storage.googleapis.com/mediapipe-assets/portrait.jpg) and [hand](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) test images with simulated gaze and generated microphone input.
 
-**3D scene** in the Gaze and Hands mirrors opens the same viewer. Here MediaPipe and the depth model processed a [hand fixture](https://storage.googleapis.com/mediapipe-assets/thumb_up.jpg) in a private virtual X11 session. The fingertip colors match the hand mirror. **Right palm** freezes the exposure and selects its depth. **All depths** clears focus.
-
-| Tracked hand in 3D | Depth with the palm selected |
+| Eye markers and gaze position | Hand joints and a 1,250 Hz tone |
 | --- | --- |
-| [![A hand and projected joints in Splats](hand-depth.png)](hand-depth.png) | [![The same hand in Depth with the background dimmed](hand-depth-map.png)](hand-depth-map.png) |
+| [![Eye brackets and a settled gaze point on the center display](workspace-camera.png)](workspace-camera.png) | [![Tracked hand and live spectrum in Whistles only](workspace-hand.png)](workspace-hand.png) |
 
 ## Calibration and control
 
-[Gaze calibration](../live-validation.md) uses [color and shape](reticles.png) to tell you when to adjust, hold still or bring your eyes back into view. [Follow the light](follow-light.png) around each screen. Keep looking at the center as you [turn your head](head-turn.png). If the brackets stay amber when you’re in position, press **Enter** to accept the angle and hold still as the ring closes. For [nearby dots](close-pair.png), move just your eyes and follow the filled one. **Mute** or **M** toggles spoken guidance and taps.
+The first time you open **Calibration → Gaze**, check the [alignment mirror](align.png) under **Calibrate Gaze** and choose **Begin calibration**. [Gaze calibration](../live-validation.md) uses [color and shape](reticles.png) to tell you when to adjust, hold still or bring your eyes back into view. [Follow the light](follow-light.png) around each screen. Keep looking at the center as you [turn your head](head-turn.png). If the brackets stay amber when you’re in position, press **Enter** to accept the angle and hold still as the ring closes. For [nearby dots](close-pair.png), move just your eyes and follow the filled one. **Mute** or **M** toggles spoken guidance and taps.
 
 | Follow the light | Keep watching the center | Follow the filled dot |
 | --- | --- | --- |
@@ -48,7 +44,9 @@ In Preview with the mic off, press **3D scene** in Workspace. Press the same but
 
 ![Calibration check plot and results by display](calibration.png)
 
-[Check again](recheck.png) puts fresh scores above saved ones and flags a drop in grade.
+After saving, [Saved gaze accuracy](saved-gaze.png) appears above the response settings, even with the camera off. Start the camera for **New Calibration**, [Check again](recheck.png) or **Recenter**. A recheck puts fresh scores above saved ones and flags a drop in grade. **Remove map** asks you to confirm before deleting the current map.
+
+![Saved accuracy for three displays with the camera off](saved-gaze.png)
 
 [Practice pointing](practice.png) compares direct pointing with the lens on 24 and 44 px targets. In this example one direct point hit a neighboring square.
 

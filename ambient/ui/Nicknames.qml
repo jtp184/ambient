@@ -5,6 +5,13 @@ import "Style.js" as S
 ColumnLayout {
     id: root
     required property var prefs
+    property bool setup: false
+    function savePending() {
+        if (!nickname.text.trim()) return true
+        if (!add.enabled || !desk.alias(group, nickname.text, destinations[target.currentIndex].id)) return false
+        nickname.clear()
+        return true
+    }
     readonly property string group: kind.currentIndex === 0 ? "outputs" : "workspaces"
     readonly property var aliases: prefs.vocabulary[group] || {}
     Layout.fillWidth: true
@@ -41,6 +48,7 @@ ColumnLayout {
                 id: kind; objectName: "aliasKind"
                 Accessible.name: "Nickname for"
                 implicitWidth: 132; model: ["Display", "Workspace"]
+                currentIndex: root.setup ? 1 : 0
                 onActivated: target.currentIndex = 0
             }
             Field {
@@ -61,7 +69,7 @@ ColumnLayout {
                 id: add; objectName: "addAlias"
                 small: true; text: "Add"
                 enabled: !!nickname.text.trim() && !!target.currentText
-                onClicked: if (desk.alias(root.group, nickname.text, root.destinations[target.currentIndex].id)) nickname.clear()
+                onClicked: root.savePending()
             }
         }
         Copy {

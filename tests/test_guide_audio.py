@@ -90,9 +90,9 @@ def test_audio_during_a_full_run_has_one_success_per_capture(guided):
 
 
 def test_mute_before_and_during_capture_persists_and_repeats_current_prompt(guided):
-    d, screen, messages, clock, capture = guided
+    d, screen, messages, _, capture = guided
     item(d.window, "guideAudio").click()
-    item(d.window, "beginCalibration").click()
+    item(d.window, "newCalibration").click()
     QTest.qWait(40)
     assert not messages and not d.playback.busy
     capture()
@@ -120,7 +120,7 @@ def test_mute_before_and_during_capture_persists_and_repeats_current_prompt(guid
 
 
 def test_wait_for_sustained_loss_before_speaking_help(guided):
-    d, _, messages, clock, capture = guided
+    d, _, messages, clock, _ = guided
     d.action("calibrate")
     d.playback.stop()
     clock[0] = d.guide.ready
@@ -171,3 +171,74 @@ def test_spoken_directions_match_screen_coordinates(x, y, first, next_screen):
     while g.target[0] == SCREEN:
         hold(g)
     assert next_screen in g.prompt()
+
+
+def test_only_current_sustained_head_correction_is_read(guided):
+    from tests.test_calibration import observation
+
+    d, screen, messages, clock, capture = guided
+    d.action("calibrate")
+    capture()
+    g = d.guide
+    assert g.step.pose == 1 and "center" in messages[-1][1]
+    messages.clear()
+    clock[0] = g.ready
+
+    def feed(yaw, pitch=0, roll=0, frames=4):
+        for _ in range(frames):
+            f = observation(*screen.point(0.5, 0.5), (yaw, pitch, roll))
+            d.frame(clock[0], f, "", None)
+            d.pump()
+            clock[0] += 100
+        return d.guideState["hint"]
+
+    # While the introduction is speaking, the user corrects the turn
+    # but tilts their head too much. Do not queue the first correction.
+    assert feed(-7) == "Try the other direction"
+    assert not messages
+    assert feed(5, roll=12, frames=2) == "Straighten your tilt"
+    d.playback.stop()
+    feed(5, roll=12, frames=1)
+    assert not messages
+    line = feed(5, roll=12, frames=1)
+    assert messages == [("guide", line + ".")]
+    d.playback.stop()
+    feed(5, roll=12)
+    assert len(messages) == 1
+    for move in [(1,), (18,), (-7,), (5, 12)]:
+        assert feed(*move) + "." == messages[-1][1]
+        d.playback.stop()
+    assert len(messages) == 5
+    d.action("confirm-pose")
+    assert messages[-1] == ("guide", "Look at the dot and hold still.")
+    assert g.manual
+    d.action("cancel")
+    assert not d.playback.busy
+
+
+def test_progress_cues_skip_turns_and_pairs_and_never_repeat_after_back(guided):
+    d, _, messages, _, capture = guided
+    d.action("calibrate")
+    while not d.guide.cue:
+        capture()
+    assert d.guideState["cue"] == "Great!"
+    assert "Return to your usual position" in messages[-1][1]
+    d.action("back")
+    capture()
+    assert not d.guideState["cue"]
+    while d.guide:
+        if d.guide.cue:
+            assert d.guide.cue == "Halfway there."
+            assert len(d.guide.samples) >= len(d.guide.steps) / 2
+            assert not d.guide.step.pair or d.guide.step.check
+        capture()
+    lines = " ".join(text for kind, text in messages if kind == "guide")
+    for cue in ("Great!", "Halfway there."):
+        assert lines.count(cue) == 1
+    d.action("discard")
+    d.action("check")
+    messages.clear()
+    while d.guide:
+        assert not d.guide.cue
+        capture()
+    assert all("Halfway" not in text for kind, text in messages if kind == "guide")

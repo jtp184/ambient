@@ -24,7 +24,7 @@ PageScroll {
                 root.running ? "Leaving this tab ends practice." :
                 "Practice in Preview to check your aim and timing."
             ActionButton {
-                objectName: "rehearse"; guided: root.shell.tourTarget === objectName
+                objectName: "rehearse"
                 text: root.running ? "End practice" : root.prefs.canRequest ? "Start practice" :
                       root.shell.cameraStep.action === "profiles" ? "Profiles" : "Gaze calibration"
                 glyph: root.running ? "close" : root.prefs.canRequest ? "target" : "Calibration"
@@ -52,13 +52,12 @@ PageScroll {
 
     Section {
         gap: 11
-        visible: root.prefs.canRequest || root.shell.guided
+        visible: root.prefs.canRequest
         OptionRow {
             glyph: "target"
             title: "Aim"
             detail: root.canPoint ? "Choose Point, look at a target and press Enter when your gaze settles." :
                 root.prefs.disabled.includes("point") ? "Choose Focus, look inside a window and press Enter when your gaze settles." :
-                !root.prefs.canRequest ? "After calibration, choose Point or Lens. Look at a target and press Enter when the ring closes." :
                 "Choose Lens, look at a target and press Enter. Look at the enlarged target and press G."
         }
         OptionRow {

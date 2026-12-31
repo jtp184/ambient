@@ -39,7 +39,7 @@ ColumnLayout {
         }
         ActionButton {
             text: "Record pose"; glyph: "plus"; small: true; primary: true
-            objectName: "addPose"; guided: root.shell.tourTarget === objectName
+            objectName: "addPose"
             onClicked: root.shell.calibrate(3)
         }
     }

@@ -9,13 +9,11 @@ Flickable {
     readonly property var prefs: shell.prefs
     readonly property var step: shell.cameraStep
     readonly property bool ready: prefs.canRequest
-    readonly property bool sceneOpen: desk.scene.state.source === "camera"
-    onSceneOpenChanged: contentY = 0
-    interactive: !sceneOpen
-    readonly property bool demoPlaying: demo.visible && demo.playing
-    readonly property string demoPhase: demo.phase
-    function demoEnter() { demo.advance() }
-    function demoCancel() { demo.reset(true) }
+    property bool cameraView: false
+    readonly property bool showingCamera: visible && cameraView && shell.visible &&
+        shell.visibility !== Window.Minimized && !shell.calibrating
+    onShowingCameraChanged: desk.workspace.show(showingCamera)
+    onCameraViewChanged: contentY = 0
     onVisibleChanged: contentY = 0
     contentWidth: width
     contentHeight: Math.max(height, column.implicitHeight)
@@ -29,44 +27,44 @@ Flickable {
         height: root.contentHeight
         spacing: root.height < 480 ? 12 : 20
 
-        TourDemo {
-            id: demo
-            visible: root.shell.showDemo
-            Layout.fillWidth: true; Layout.fillHeight: true
-        }
         Item {
-            visible: !demo.visible
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.minimumHeight: root.sceneOpen ? 200 : root.height < 480 ? 131 : 165
-
+            Layout.minimumHeight: root.cameraView ? 238 : root.height < 480 ? 131 : 165
             DisplayMap {
                 anchors.fill: parent
-                visible: !root.sceneOpen
+                visible: !root.cameraView
                 shell: root.shell
-                leading: toggle.visible ? toggle.width + 12 : 0
+                leading: toggle.width + 12
             }
             Loader {
                 anchors.fill: parent
-                active: root.sceneOpen
-                sourceComponent: SceneView { shell: root.shell; leading: toggle.width }
+                active: root.showingCamera
+                sourceComponent: WorkspaceCamera { shell: root.shell; leading: toggle.width + 12 }
             }
-            // One persistent control, including during setup and inference.
-            ActionButton {
+            Row {
                 id: toggle
-                objectName: "workspaceScene"
                 anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 12
-                visible: root.shell.canInspect || root.sceneOpen
-                text: "3D scene"; glyph: "scene"; small: true
-                checkable: true; checked: root.sceneOpen; selected: checked
-                help: checked ? "Hide the camera scene   ·   Esc" :
-                    "Show the full camera view in 3D, including outside the gaze crop"
-                onClicked: if (root.sceneOpen) desk.scene.close(); else desk.scene.open("camera")
+                spacing: 2
+                ActionButton {
+                    objectName: "workspaceMonitors"
+                    text: "Monitors"; glyph: "display"; small: true; quiet: true
+                    selected: !root.cameraView
+                    tint: selected ? S.accent : S.sub
+                    onClicked: root.cameraView = false
+                }
+                ActionButton {
+                    objectName: "workspaceCamera"
+                    text: "Camera"; glyph: "camera"; small: true; quiet: true
+                    selected: root.cameraView
+                    tint: selected ? S.accent : S.sub
+                    help: "See tracked eyes, hands and microphone activity"
+                    onClicked: root.cameraView = true
+                }
             }
         }
 
         RowLayout {
-            visible: !root.sceneOpen && !demo.visible && !root.shell.requesting && !root.prefs.control &&
-                (!root.shell.guided || !root.ready || !!root.shell.msg.text) &&
+            visible: !root.shell.requesting && !root.prefs.control &&
                 (root.step.action !== "camera" || !!root.shell.msg.text)
             Layout.fillWidth: true
             spacing: 20
@@ -89,7 +87,7 @@ Flickable {
                 }
             }
             ActionButton {
-                objectName: "next"; guided: root.shell.tourTarget === objectName
+                objectName: "next"
                 visible: root.step.action !== "camera"
                 text: root.step.button; glyph: root.step.glyph
                 small: root.height < 480

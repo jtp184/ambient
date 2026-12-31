@@ -18,10 +18,18 @@ from ..gestures import (
 )
 from ..melody import COMMANDS
 from .session import Result
-from .workers import hand_marks
 
 CAPTURE_MS = 600
 MIN_SAMPLES = 7
+
+
+def hand_panels(wires, label=""):
+    """Place ambiguous detections for display only, never for commands."""
+    panels = {}
+    for side, wire in sorted(wires, key=lambda h: (not h[0], h[1][:1])):
+        panel = side or ("right" if "left" in panels else "left")
+        panels[panel] = {"wire": wire, "side": side, "label": label}
+    return panels
 
 
 class HandControls(QObject):
@@ -93,16 +101,10 @@ class HandControls(QObject):
         camera = self.desk.devices.camera
         side, _, shape = observation(self.hands)
         matched = self.label in self.desk.session.bindings
-        panels = {}
-        for hand in sorted(self.hands, key=lambda h: (not h.side, h.wire[:1])):
-            # Place ambiguous detections for display only. Never infer an action
-            # from a hand's position in the camera image.
-            panel = hand.side or ("right" if "left" in panels else "left")
-            panels[panel] = {
-                "wire": hand.wire,
-                "side": hand.side,
-                "label": POSES.get(self.label, self.label) if matched else "",
-            }
+        panels = hand_panels(
+            [(h.side, h.wire) for h in self.hands],
+            POSES.get(self.label, self.label) if matched else "",
+        )
         return {
             "frame": images.hand_version if images.hands else 0,
             "aspect": camera[1] / camera[2] if camera else 1.0,
@@ -153,27 +155,11 @@ class HandControls(QObject):
             "camera", ("hand-preview", self.preview_serial if self.testing else 0)
         )
 
-    def scene_sample(self):
-        """Inspect the currently displayed pair, including a frozen pose."""
-        import numpy as np
-
-        image = self.desk.images.hands
-        if not self.testing or not image:
-            return None
-        w, h = image.width(), image.height()
-        # QImage rows may have padding after the last RGB triplet.
-        rows = np.frombuffer(image.constBits(), np.uint8).reshape(
-            h, image.bytesPerLine()
-        )
-        aspect = self.desk.devices.camera[1] / self.desk.devices.camera[2]
-        return (w, h, rows[:, : w * 3].tobytes()), hand_marks(self.hands, aspect)
-
     @Slot(bool)
     def practice(self, active):
         d = self.desk
         if self.testing == active or d.settings_error:
             return
-        d.scene.close()
         if active:
             if d.guide or d.proposal or d.practice or d.devices.testing or d.compact:
                 d.show(Result("Finish your other calibration first.", "error"))
@@ -367,14 +353,7 @@ class HandControls(QObject):
             self.changed.emit()
             return
 
-        if (
-            d.scene.source
-            or d.guide
-            or d.practice
-            or d.capturing
-            or d.proposal
-            or not d.devices.camera
-        ):
+        if d.guide or d.practice or d.capturing or d.proposal or not d.devices.camera:
             return
         command = session.hand_command(
             now, stamp, "Unknown" if switched else matched, side

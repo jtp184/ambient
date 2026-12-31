@@ -26,13 +26,14 @@ with tarfile.open(next(directory.glob("*.tar.gz"))) as src, zipfile.ZipFile(next
     shipped = set(wheel.namelist())
     assert {"ambient/assets.json", "ambient/diagnostics.py", "ambient/ui/Main.qml",
             "ambient/ui/ambient.svg", "ambient/ui/Style.js", "ambient/ui/Setup.js",
-            "ambient/ui/TourDemo.qml", "ambient/ui/Welcome.qml", "ambient/ui/Phrases.qml",
+            "ambient/ui/SetupWizard.qml", "ambient/ui/DeviceInputs.qml", "ambient/ui/Phrases.qml",
+            "ambient/ui/ModelChoices.qml", "ambient/ui/DisplaySettings.qml", "ambient/ui/GazeResponse.qml",
             "ambient/ui/CommandLibrary.qml", "ambient/ui/PhraseEditor.qml",
             "ambient/effects.py", "ambient/desktop/destinations.py",
             "ambient/feedback.py", "ambient/desktop/playback.py", "ambient/ui/SoundSettings.qml",
             "ambient/ui/CalibrationPlot.qml", "ambient/ui/GazeRing.qml", "ambient/ui/DisplayMap.qml",
-            "ambient/ui/SceneView.qml", "ambient/ui/SceneLandmarks.qml", "ambient/desktop/scene_controls.py",
-            "ambient/desktop/splats.py", "ambient/desktop/reticle.py", "ambient/desktop/depth.py",
+            "ambient/ui/WorkspaceCamera.qml", "ambient/ui/InputSpectrum.qml",
+            "ambient/desktop/workspace.py", "ambient/desktop/reticle.py", "ambient/desktop/spectrum.py",
             "ambient/ui/Whistles.qml", "ambient/ui/MelodyEditor.qml",
             "ambient/ui/WhistleMatch.qml", "ambient/ui/WhistlePlot.qml",
             "ambient/ui/CalibrationReticle.qml", "ambient/ui/ReticleKey.qml",
@@ -47,7 +48,10 @@ with tarfile.open(next(directory.glob("*.tar.gz"))) as src, zipfile.ZipFile(next
             "ambient/ui/GazeCalibration.qml", "ambient/ui/Nicknames.qml", "ambient/ui/PhraseScope.qml"} <= shipped
     assert not shipped.intersection({"ambient/ui/Setup.qml", "ambient/ui/Notes.qml", "ambient/desktop/notes.py",
                                      "ambient/desktop/dictation.py", "ambient/desktop/desk_scene.py",
-                                     "ambient/ui/SceneDisplays.qml"})
+                                     "ambient/ui/SceneDisplays.qml", "ambient/ui/SceneView.qml",
+                                     "ambient/ui/SceneLandmarks.qml", "ambient/desktop/scene_controls.py",
+                                     "ambient/desktop/splats.py", "ambient/desktop/depth.py",
+                                     "ambient/ui/Welcome.qml", "ambient/ui/TourDemo.qml"})
     assert not any(name.startswith(("bench/", "tests/")) for name in shipped)
     for name in [*src.getnames(),*wheel.namelist()]:
         if '.lab' in Path(name).parts or name.endswith(('.onnx','.task','.tflite','.gguf')):
@@ -73,7 +77,7 @@ data = json.loads(Path("checks.json").read_text())
 assert data["version"] == version("ambient-local")
 assert data["session"] == "headless" and data["settings"] == "defaults"
 assert set(data["models"].values()) == {"missing"}
-assert data["models"]["depth"] == "missing"
+assert set(data["models"]) == {"gaze", "voice", "hands", "speech"}
 assert not Path(data["config"]).exists() and not Path("models").exists()
 PY
 ambient config init
@@ -101,6 +105,21 @@ PY
 uv pip install pytest pyzmq
 tar -xzf dist/*.tar.gz
 cd ambient_local-*/
+# An upgrade can leave old Python and QML files in the checkout's build
+# directory. A direct wheel build must match the clean release in that case.
+mkdir -p build/lib/ambient/{desktop,ui}
+touch build/lib/ambient/desktop/splats.py build/lib/ambient/ui/SceneView.qml
+uv build --wheel --out-dir "$work/upgrade"
+python - "$work" <<'PY'
+from pathlib import Path
+import sys, zipfile
+
+def files(folder):
+    with zipfile.ZipFile(next((Path(sys.argv[1]) / folder).glob("*.whl"))) as wheel:
+        return {p: wheel.read(p) for p in wheel.namelist() if p.startswith("ambient/")}
+
+assert files("upgrade") == files("dist"), "Stale build files changed the installed app"
+PY
 # Ensure the wheel supplies ambient, while the source supplies the tests and fixtures.
 mv ambient source_copy
 python -m pytest -q

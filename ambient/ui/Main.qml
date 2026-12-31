@@ -38,17 +38,10 @@ ApplicationWindow {
     readonly property real panelScale: Math.min(width / 700, height / 500,
         Math.max(1, Math.min(width / 1360, height / 900, 1.5)))
     property string page: "Workspace"
-    readonly property bool touring: welcome.active
-    readonly property bool guided: welcome.visible && welcome.here && !prefs.control
-    readonly property bool showDemo: guided && welcome.step === 1 && !activeCapture
-    readonly property string demoPhase: workspace.demoPhase
-    readonly property bool demoPending: showDemo && demoPhase !== "done"
-    readonly property string tourTarget: guided ? welcome.guide.target || "" : ""
-    function startTour() { welcome.visit(0) }
-    Component.onCompleted: if (prefs.welcome) startTour()
     readonly property var pages: ["Workspace", "Calibration", "Commands", "Settings"]
     readonly property bool narrow: width < 960
     readonly property var prefs: desk.state
+    readonly property bool settingUp: prefs.setupPending
     readonly property var live: desk.live
     readonly property var audio: desk.playback.state
     readonly property string aimLabel: live.aim === "lens" ? "Open the lens" :
@@ -58,14 +51,6 @@ ApplicationWindow {
     readonly property string feedback: (msg.kind === "preview" ? "Preview  ·  " :
                                         msg.kind === "done" ? "Sent  ·  " : "") + msg.text
     readonly property bool camera: prefs.camera === "on"
-    readonly property bool viewingScene: !!desk.scene.state.source
-    readonly property bool canInspect: !prefs.control && !prefs.review && !prefs.rehearsing &&
-        !requesting && !busy && !live.lens && !live.capturing && prefs.mic === "off"
-    function inspectDepth(source) {
-        if (prefs.models.depth === "ready") desk.scene.open(source)
-        else if (prefs.download === "depth") desk.action("cancel-download")
-        else getModel("depth")
-    }
     readonly property bool quietBackground: prefs.appearance.quiet_background && (prefs.compact || !active)
     readonly property bool micOn: prefs.mic === "on"
     readonly property bool handTesting: prefs.hand.testing
@@ -133,13 +118,10 @@ ApplicationWindow {
         if (handTesting && !camera) cameraAction()
     }
     function calibrate(index) {
-        if (viewingScene) desk.scene.close()
-        if (index === 0) welcome.follow("Calibration")
         if (index !== 0 && index !== calibrationIndex && prefs.mirror) desk.action("mirror")
         calibrationIndex = index
         go("Calibration")
     }
-    function showGazeStep() { calibration.showGazeStep() }
     function commandsPage(index) {
         commandIndex = index
         go("Commands")
@@ -160,7 +142,6 @@ ApplicationWindow {
     font.pixelSize: 14
 
     function go(section) {
-        if (viewingScene) desk.scene.close()
         if (section === "Calibration" && page !== section && prefs.review) calibrationIndex = 0
         if (page === "Calibration" && section !== page && prefs.mirror) desk.action("mirror")
         page = section
@@ -182,8 +163,10 @@ ApplicationWindow {
     }
     function followCameraStep() {
         if (cameraStep.action === "profiles") settings(3)
-        else if (camera) calibrate(0)
-        else cameraAction(true)
+        else if (camera) {
+            calibrate(0)
+            if (!prefs.calibrated && !prefs.review && !prefs.mirror) desk.action("mirror")
+        } else cameraAction(true)
     }
     function cameraAction(explicitDownload = false) {
         const action = cameraStep.action
@@ -196,12 +179,11 @@ ApplicationWindow {
     Connections {
         target: desk
         function onNavigate(section) {
-            welcome.follow(section)
             if (section === "Calibration" && !root.handTesting) root.calibrationIndex = 0
             root.go(section)
         }
     }
-    readonly property bool canHide: !handTesting && !testing && !calibrating && !prefs.settingsError
+    readonly property bool canHide: !settingUp && !handTesting && !testing && !calibrating && !prefs.settingsError
         && !consent.visible && !download.visible && !settingsPage.choosingSound
     onClosing: event => {
         if (prefs.appearance.close_to_dock && activeCapture && canHide && !prefs.compact) {
@@ -226,34 +208,25 @@ ApplicationWindow {
     }
     onActiveChanged: if (!active) {
         dropAim()
-        if (viewingScene) desk.scene.pause()
         if (testing) desk.action("cancel")
     }
     onPageChanged: {
-        if (viewingScene) desk.scene.close()
         dropAim()
     }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: (root.localEnter && (!!root.live.aim || root.live.confirm)) ||
-                 (root.active && workspace.demoPlaying && !consent.visible && !download.visible)
+        enabled: root.localEnter && (!!root.live.aim || root.live.confirm)
         autoRepeat: false
-        onActivated: {
-            if (workspace.demoPlaying) workspace.demoEnter()
-            else desk.action(root.live.confirm ? "confirm" : "take-aim")
-        }
+        onActivated: desk.action(root.live.confirm ? "confirm" : "take-aim")
     }
     Shortcut {
         sequence: "Escape"
         enabled: !consent.visible && !download.visible && !recovery.visible && !micModes.visible
                  && !settingsPage.choosingSound
         onActivated: {
-            if (root.viewingScene) desk.scene.close()
-            else if (root.handTesting || root.testing || root.calibrating || root.requesting || live.lens) desk.action("cancel")
-            else if (workspace.demoPlaying) workspace.demoCancel()
+            if (root.handTesting || root.testing || root.calibrating || root.requesting || live.lens) desk.action("cancel")
             else if (root.audio.busy) desk.playback.stop()
             else if (root.practicingActions) desk.action("preview")
-            else if (root.touring) welcome.finish(false)
             else desk.action("dismiss")
         }
     }
@@ -294,8 +267,15 @@ ApplicationWindow {
         width: Math.min(root.width / scale, 1720)
         height: root.height / scale
         color: S.base
+        Loader {
+            anchors.fill: parent
+            active: root.settingUp
+            focus: active
+            sourceComponent: SetupWizard { shell: root }
+        }
         Rectangle {
             id: rail
+            visible: !root.settingUp
             width: root.narrow ? 74 : 202
             anchors.top: parent.top; anchors.bottom: parent.bottom
             color: S.rail
@@ -371,6 +351,7 @@ ApplicationWindow {
         }
 
         ColumnLayout {
+            visible: !root.settingUp
             anchors.left: rail.right
             anchors.right: parent.right
             anchors.top: parent.top
@@ -399,8 +380,7 @@ ApplicationWindow {
                     small: true
                     glyph: root.busy ? "close" : "camera"
                     text: root.camera ? "Stop camera" : root.busy ? "Cancel" : "Start camera"
-                    primary: !root.camera && !root.busy && !root.testing && (!root.guided || guided)
-                    guided: root.tourTarget === objectName
+                    primary: !root.camera && !root.busy && !root.testing
                     enabled: !root.testing && root.canTakeStep && root.prefs.download !== "gaze"
                     help: root.camera || root.busy ? "Stop camera and microphone" :
                         root.cameraStep.action === "camera" ? "" : root.cameraStep.detail
@@ -417,7 +397,7 @@ ApplicationWindow {
                 Rectangle {
                     implicitWidth: modes.implicitWidth + 8
                     implicitHeight: 42; color: S.rail; radius: 12
-                    border.color: root.guided && root.page === "Workspace" ? S.accent : S.divider
+                    border.color: S.divider
                     RowLayout {
                         id: modes
                         anchors.centerIn: parent
@@ -430,7 +410,6 @@ ApplicationWindow {
                         }
                         ActionButton {
                             objectName: "control"
-                            enabled: !root.viewingScene
                             small: true; quiet: true; selected: root.prefs.control
                             glyph: root.prefs.canEnable ? "point" : "lock"; text: "Control"
                             help: root.prefs.canEnable ? "Use calibrated targets for desktop actions" : "Requires a checked calibration on X11"
@@ -449,7 +428,6 @@ ApplicationWindow {
                     onClicked: root.close()
                 }
             }
-            Welcome { id: welcome; shell: root }
             StackLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumHeight: 0
@@ -463,6 +441,7 @@ ApplicationWindow {
 
         Rectangle {
             id: footer
+            visible: !root.settingUp
             color: S.rail
             height: root.height < 550 ? 54 : 66
             anchors.bottom: parent.bottom; anchors.left: rail.right; anchors.right: parent.right
@@ -491,7 +470,7 @@ ApplicationWindow {
                     onChooseChanged: if (!choose) micModes.close()
                     ActionButton {
                         objectName: "micDock"
-                        enabled: !root.viewingScene && (root.prefs.mic !== "off" || (!root.requesting && !root.audio.blocked))
+                        enabled: root.prefs.mic !== "off" || (!root.requesting && !root.audio.blocked)
                         glyph: root.live.listening ? "voice" : "mic"; small: true; quiet: true
                         tint: root.micOn ? S.accent : S.sub
                         text: root.micLabel
@@ -588,7 +567,7 @@ ApplicationWindow {
         Rectangle {
             id: toast
             z: 3
-            visible: root.page !== "Workspace" && !root.practicingActions &&
+            visible: !root.settingUp && root.page !== "Workspace" && !root.practicingActions &&
                      (root.live.confirm || root.msg.text.length > 0) && !root.calibrating
             anchors.horizontalCenter: footer.horizontalCenter
             anchors.bottom: footer.top
@@ -658,16 +637,14 @@ ApplicationWindow {
         property string group: ""
         readonly property bool voice: group === "voice"
         readonly property bool hands: group === "hands"
-        readonly property bool depth: group === "depth"
         function ask(name) {
             group = name
             open()
         }
-        heading: depth ? "Set up scene depth" : hands ? "Set up hand gestures" : voice ? "Set up voice control" : "Set up gaze tracking"
+        heading: hands ? "Set up hand gestures" : voice ? "Set up voice control" : "Set up gaze tracking"
         Copy {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: S.sub
-            text: download.depth ? "Depth Anything V2 Small estimates what’s near and far in a camera frame. It runs locally when you ask. Images stay in memory. Downloading leaves the camera as it is." :
-                download.hands ? "Download the hand model once to preview poses and record your own gestures. You can start the camera separately." :
+            text: download.hands ? "Download the hand model once to preview poses and record your own gestures. You can start the camera separately." :
                 download.voice ? "Download the English speech models once. Voice commands run on your computer. Turn on the mic separately when you’re ready."
                 : "Download the face model once. Eye tracking runs on your computer. Start the camera separately when you’re ready."
         }
@@ -682,7 +659,7 @@ ApplicationWindow {
             ActionButton { text: "Later"; quiet: true; onClicked: download.close() }
             ActionButton {
                 objectName: "allowDownload"
-                text: download.depth ? "Get 27.3 MB" : download.hands ? "Get 8.4 MB" : download.voice ? "Get 289 MB" : "Get 3.8 MB"
+                text: download.hands ? "Get 8.4 MB" : download.voice ? "Get 289 MB" : "Get 3.8 MB"
                 glyph: "download"; primary: true
                 enabled: !root.prefs.download
                 onClicked: { download.close(); desk.action("get-" + download.group) }

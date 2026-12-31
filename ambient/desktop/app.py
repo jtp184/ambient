@@ -59,7 +59,7 @@ def launch(path, profile, *, compact=False):
     images = Images()
     engine.addImageProvider("session", images)
     bridge = Bridge(path, profile, images)
-    bridge.compact = compact and not bridge.settings_error
+    bridge.compact = compact and not (bridge.settings_error or bridge.setup_pending)
     try:
         controls = ControlSocket(bridge.control, compact=compact)
     except FileExistsError:

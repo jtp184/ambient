@@ -9,16 +9,7 @@ PageScroll {
     readonly property var options: shell.prefs.appearance
     readonly property var displays: ["auto"].concat(shell.prefs.screens.map(s => s.name))
     readonly property var positions: ["top-left", "top", "top-right", "bottom-left", "bottom", "bottom-right"]
-    RowLayout {
-        Layout.fillWidth: true
-        Copy { Layout.fillWidth: true; color: S.dim; size: 13; text: "Ambient " + root.shell.prefs.version }
-        ActionButton {
-            visible: !root.shell.touring
-            objectName: "restartTour"
-            text: "Replay tour"; glyph: "refresh"; small: true
-            onClicked: root.shell.startTour()
-        }
-    }
+    Copy { Layout.fillWidth: true; color: S.dim; size: 13; text: "Ambient " + root.shell.prefs.version }
     Section {
         heading: "Work in the background"
         description: "Hide the panel with Ctrl+H. Drag the dotted handle anywhere on a display, or choose a preset below. Click the Ambient symbol to return."

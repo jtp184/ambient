@@ -9,7 +9,6 @@ Button {
     property bool primary: false
     property bool quiet: false
     property bool danger: false
-    property bool guided: false
     property bool small: false
     property bool selected: false
     property string help: ""
@@ -20,13 +19,6 @@ Button {
     opacity: enabled ? 1 : 0.45
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
-    Rectangle {
-        objectName: "cue-" + root.objectName
-        visible: root.guided && root.enabled
-        anchors.fill: parent; anchors.margins: -4
-        color: "transparent"; radius: root.small ? 11 : 13
-        border.width: 2; border.color: S.accent
-    }
     Accessible.name: text || help
     ToolTip.visible: hovered && help.length > 0
     ToolTip.text: help

@@ -382,7 +382,7 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
     monkeypatch.setattr(actuation, "execute", lambda *_: pytest.fail("acted"))
     desk.session.enabled = True
     desk.devices.mic = "example mic"
-    item(desk.window, "beginCalibration").click()
+    item(desk.window, "newCalibration").click()
     QTest.qWait(40)
     assert (
         len(desk.guide.targets) == 22
@@ -472,7 +472,7 @@ def test_guided_overlay_review_and_save(workspace, monkeypatch):
     assert load_map(desk.map_path, [s]).checks[s.name].landed == 4
     desk.navigate.emit("Calibration")
     QTest.qWait(30)
-    item(desk.window, "beginCalibration").click()
+    item(desk.window, "newCalibration").click()
     QTest.qWait(40)
     assert len(desk.guide.targets) == 22
     board = overlay("guide-" + s.name)

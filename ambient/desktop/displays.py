@@ -69,12 +69,18 @@ def panel_geometry(displays, use_i3):
 class Images(QQuickImageProvider):
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
-        self.preview = self.hands = self.lens = self.original = self.scene = None
-        self.version = self.hand_version = self.lens_version = self.scene_version = 0
+        self.preview = self.hands = self.lens = self.original = None
+        self.version = self.hand_version = self.lens_version = 0
+        self.workspace = None
+        self.workspace_version = 0
 
     def requestImage(self, ident, size, requested_size):
-        if ident.startswith("scene/"):
-            image = self.scene if ident == f"scene/{self.scene_version}" else None
+        if ident.startswith("workspace/"):
+            image = (
+                self.workspace
+                if ident == f"workspace/{self.workspace_version}"
+                else None
+            )
         elif ident.startswith("hands/"):
             image = self.hands
         else:
@@ -85,22 +91,19 @@ class Images(QQuickImageProvider):
         size.setHeight(image.height())
         return image
 
-    def mirror(self, width, height, pixels, *, hands=False):
+    def mirror(self, width, height, pixels, *, hands=False, workspace=False):
         image = QImage(
             pixels, width, height, width * 3, QImage.Format.Format_RGB888
         ).copy()
-        if hands:
+        if workspace:
+            self.workspace = image
+            self.workspace_version += 1
+        elif hands:
             self.hands = image
             self.hand_version += 1
         else:
             self.preview = image
             self.version += 1
-
-    def render_scene(self, width, height, pixels):
-        self.scene = QImage(
-            pixels, width, height, width * 4, QImage.Format.Format_RGBA8888
-        ).copy()
-        self.scene_version += 1
 
     def capture(self, lens):
         display = QGuiApplication.screenAt(QPoint(lens.left, lens.top))

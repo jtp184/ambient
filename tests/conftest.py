@@ -52,7 +52,7 @@ def workspace(desktop, tmp_path, monkeypatch, request):
     bridge.playback.player = None
     # Most journeys start after onboarding. Exercise first launch separately.
     if getattr(request, "param", None) != "first-visit":
-        bridge.welcome = False
+        bridge.setup_pending = False
     bridge.timer.stop()
     engine.rootContext().setContextProperty("desk", bridge)
     engine.load(QUrl.fromLocalFile(str(UI / "Main.qml")))

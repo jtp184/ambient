@@ -19,7 +19,7 @@ python -m pytest -q
 
 Replay and scoring need no hardware or downloaded models. The Linux example proposes moving a window from center to left using the gaze at speech onset, even though gaze changes mid-command. Try `--platform mac` for the empty platform plan, `--format hud` for a text view or `--format i3bar` for a finite status stream. The HUD and bar omit payloads. Default JSON can contain transcripts and other private data.
 
-`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.4.0a3`. It receives the wheel, source archive and `SHA256SUMS` after verification.
+`bench/check-package.sh` builds both archives, checks the wheel for lab files and models, installs it in isolation and exercises the app and source tests. It also rebuilds with stale Python and QML files left in the build directory and compares the application files with the clean wheel. To keep the tested files, pass a new output directory such as `bash bench/check-package.sh dist/0.4.0a4`. It receives the wheel, source archive and `SHA256SUMS` after verification.
 
 ## Gaze calibration paths
 
@@ -83,14 +83,15 @@ python -m bench.calibration
 
 See [offline coverage](coverage.md), [optional recordings](recordings.md) and [measurement notes](../docs/research/benchmarks.md) for endpoint comparisons, sustained load, alternate gaze methods and the original feasibility work.
 
-### Scene depth
+### Small gaze movements
 
 ```bash
-python -m bench.assets depth --directory .lab/scene --fetch
-python -m bench.depth .lab/scene --runs 30
+python -m bench.fixation
+python -m bench.assets vision --directory .lab --fetch
+python -m bench.fixation --portrait .lab
 ```
 
-The first command explicitly fetches the pinned Small ONNX graph and three public MediaPipe images. Omit `--fetch` to verify existing files offline. The second command checks the files again, runs the desktop estimator, checks patch ordering and reports load time, peak RSS and median/p95 times for depth, reconstruction and 960 × 540 orbit renders. Each orbit view reuses the measured camera scene. No camera, microphone, Qt window or desktop capture is needed. See the [results and limitations](../docs/research/scene-depth.md).
+The first command is device-free. It measures noise during a hold, readiness and error after switching to a neighboring target. **Gaze p95** measures movement per camera frame. **Ring p95** measures movement per 60 Hz display tick, including the ticks between camera frames. **Ring px/s** gives the total distance traveled per second over a stationary target. The optional portrait trial runs the face detector on a public image with added noise around the eyes. Only the asset command with `--fetch` downloads files. All desktop coordinates are synthetic. See the [comparison with the previous alpha](../docs/live-validation.md#repeatable-filter-checks).
 
 ### Hand tracking
 

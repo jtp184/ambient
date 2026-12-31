@@ -2,15 +2,21 @@
 
 The working path is camera alignment → personal calibration → checked gaze → Preview → explicit Control. See [the design](design.md) for implementation boundaries and [measurement notes](research/benchmarks.md) for prior model comparisons.
 
+## Alpha 0.4.0a4 · 2026-12-30
+
+[First-run setup](configuration.md#first-run-setup) connects device selection, optional downloads, workspace nicknames and speech settings to the calibration tabs. The [Workspace camera view](configuration.md#workspace-views) replaces the 3D previews. It draws eye and hand landmarks on the mirror and shows microphone frequencies. The separate scene model and renderer have been retired. Face and palm selection still compare distances.
+
+Gaze shows saved scores before camera startup. New calibration reads sustained corrections and marks progress. The [small-movement replay](live-validation.md#repeatable-filter-checks) compares jitter and response time. Use the [alpha test guide](alpha-testing.md) to check nearby targets, monitor edges and posture changes on a real desk.
+
 ## Alpha 0.4.0a3 · 2026-12-30
 
-The [alpha test guide](alpha-testing.md) covers orbit stability, depth relief, note releases, reticle motion and nearer face and palm selection. The Hands page has an alignment mirror and shows which gestures can be captured. Sound settings add three timbres and three more built-in cues.
+This release improved orbit stability, depth relief, note releases, reticle motion and nearer face and palm selection. The Hands page has an alignment mirror and shows which gestures can be captured. Sound settings add three timbres and three more built-in cues.
 
-[Gaze setup](live-validation.md#choosing-the-path) follows one animated light across the desktop with local spoken instructions and a tap for each hold. The fit and its independent checks share one trip around each display. Check setup time, missed prompts and pointing accuracy on real desks, especially after a change of posture. Try muting with M and compare saved scores before replacing a map.
+[Gaze setup](live-validation.md#choosing-the-path) follows one animated light across the desktop with local spoken instructions and a tap for each hold. The fit and its independent checks share one trip around each display. Check missed prompts and pointing accuracy on real desks, especially after a change of posture. Try muting with M and compare saved scores before replacing a map.
 
 ## Alpha 0.4.0a2 · 2026-12-29
 
-[Workspace, Gaze and Hands](configuration.md#3d-scene-and-camera-depth) share a live camera reconstruction. The Workspace toggle returns to the display map. Check joint alignment through rotation, edge quality on moving subjects and tracking rate on slower CPUs. The [research notes](research/scene-depth.md) describe the projection that future object detections could use. Recognition and object-based actions remain future work.
+Workspace, Gaze and Hands shared a live camera reconstruction. The [research notes](research/scene-depth.md) preserve the measurements from that experiment.
 
 [Reticle motion](live-validation.md#repeatable-filter-checks) now runs between camera frames. Compare short sweeps and sudden stops across different frame rates. Check that the visual prediction always yields to a fresh, settled target.
 

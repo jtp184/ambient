@@ -2,40 +2,38 @@
 
 Open **Settings** in the desktop app. Changes save to the profile selected in the sidebar. On narrow windows, use **Settings → Profiles**. A fresh installation can start without a configuration file. The first saved edit creates it. Calibration has its own storage.
 
+## First-run setup
+
+On the first launch, the [setup wizard](screenshots/setup.png) opens before Workspace, even with `--compact`. A previous installation that completed the welcome tour goes straight to Workspace. To repeat setup, stop both inputs and choose **Settings → Devices → Setup wizard**.
+
+1. Check the camera, capture size and display layout. Refresh microphones to pick a named device or keep the system default. Neither input starts.
+2. On **Models**, choose **Get** for the local models you want. Gaze is required for the camera. Hands adds gesture detection, English voice commands adds speech recognition, and neural speech adds selectable voices. A download can continue while you finish setup. Whistle calibration, keyboard tests and system speech need no model download.
+3. Choose a workspace, enter a short name and select **Add**. For example, “research” lets you say “Workspace research.” Switch to **Display** to name a monitor.
+4. Pick **System** or **Neural**, adjust speed and volume and choose **Listen**. The speaking voice also reads calibration instructions. **Spoken replies** is a separate choice.
+5. Pick an input and choose **Open calibration**. Ambient stays in Preview. You can switch to the other tabs at any time.
+
+**Skip setup** keeps saved choices and opens Workspace. Closing the app before finishing the first setup leaves it available at the next launch. Changing nothing creates no preferences file.
+
 ## Devices and tracking
 
-- **Devices** selects the camera, capture size, rate and microphone. Automatic looks for the first camera that returns a color frame. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
+- **Devices** selects the camera, capture size, rate and microphone. Automatic selects the first listed camera. Selecting a particular camera keeps that choice even when it is unplugged. Refresh the microphone list to select a named input. Device changes can stop capture.
 - **Calibration** controls framing. Wide uses the whole image. Center takes the largest centered square. Close uses 70% of that square’s side. Use the eye markers and try looking toward the outside displays before starting.
-- **Tracking** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The ring glides between frames, steadies on small corrections and becomes translucent during fast sweeps. It briefly predicts consistent movement. Set smoothing to **0 ms** to disable both effects. Prediction never advances a hold or changes a command target. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
+- After saving a map, **Calibration → Gaze → Gaze response** adjusts the marker, hold time and smoothing. Choose **While tracking**, **During commands** or **Off** for the marker. The lens always shows a ring. Longer holds reduce accidental target changes. More smoothing reduces jitter and adds lag. The ring glides between frames, steadies on small corrections and becomes translucent during fast sweeps. It briefly predicts consistent movement. Set smoothing to **0 ms** to disable both effects. Prediction never advances a hold or changes a command target. The defaults are a 180 ms hold and 140 ms smoothing. Explicit settings from older profiles carry over. Amber brackets mean aim, a filling mint ring means hold, and a complete ring means ready. A red cross briefly marks tracking loss.
 - **Watching** (level 2) supports gaze and armed speech. **Attentive** (3) adds hand recognition with the optional model. **Off** (0) prevents starting the camera. Older levels 1 and 4 act like Off and Attentive on the desktop. Command speech always needs arming. Changing attention level or hand tracking returns to Preview. Switching between Watching and Attentive reuses the camera and keeps a continuous mic session. The Workspace indicator shows the active level, so a missing or unavailable hand model leaves it at Watching. Off stops both inputs.
 - **Safety** controls confirmation and permissions. **Calibration → Voice → Timing** adjusts time to start speaking, pause after speaking and time to confirm. The last setting applies to every input.
 - **Sound** has separate controls for [spoken replies](#spoken-replies) and [sound cues](#sound-cues).
 
 See [Getting accurate gaze](live-validation.md) for calibration and recovery. The camera requests 1920 × 1080 and 20 tracking frames per second by default. The device can return a different size or rate. Check the actual values in Devices while tracking.
 
-## 3D scene and camera depth
+## Workspace views
 
-Choose **Preview**, turn the microphone off and finish any practice or pending action. In Workspace, press **3D scene** to show the camera scene. Press it again in the same spot to return to the display map. You don’t need to save a gaze map first.
+Choose **Monitors** or **Camera** in Workspace. Changing views leaves active inputs, permissions and pending commands alone. Use the camera and microphone controls to start or stop those devices.
 
-If the camera is off, choose **Start camera** when you’re ready. Ambient needs the gaze model to start the camera. **Get depth model** asks before downloading the optional 27.3 MB model. You can also run `ambient models get depth` and verify it with `ambient models check depth`. The scene starts once the camera is running and the model is ready.
+**Monitors** shows your display layout and the live gaze ring. With the camera off, hover or use keyboard focus to see a saved display’s calibration checks. In **Calibration → Gaze**, the [saved results](screenshots/saved-gaze.png) stay visible before the camera starts. **Check again** measures the existing fit and **Recenter** corrects a small offset. **New Calibration** starts a fresh fit. All three need the camera and preserve your previous map until you save. **Remove map** asks for confirmation and also works offline.
 
-### Inspect a camera frame
+**Camera** shows the full [mirror](screenshots/workspace-camera.png). The brackets follow the eyes even when gaze uses a Center or Close crop. Once calibrated, the status names the display and the inset shows where the gaze ring is landing. Enable hand tracking to see joints and colored fingertips. Use **Set up hands** to reach the separate Hands calibration page. Ambient still uses estimated distance to favor a nearer face or hand.
 
-| Open | Image and markers |
-| --- | --- |
-| **Workspace → 3D scene** | The full mirrored view. Detected eyes and any enabled hand tracking share the same frame. |
-| **Calibration → Gaze → Show mirror → 3D scene** | The full camera image, including areas outside a Center or Close crop. Ambient maps the eye markers back into this image. The alignment mirror keeps the framing you chose. |
-| **Calibration → Hands → Preview hands → 3D scene** | The displayed hand mirror and its matching joints. Finish recording first. A captured pose stays frozen when you inspect it and when you return. |
-
-Try holding one hand in front of the background. In **Splats**, drag or use the arrow keys to orbit. Scroll or press **+** or **−** to zoom. **Front** or **Home** faces the camera at 100% zoom. Toggle **Markers** to see the underlying image. **Depth** colors nearby areas amber and distant areas purple. **Color** shows the mirrored camera frame.
-
-- **Pause** freezes the image you see, even if a new frame is being processed. Click a surface or choose **Eyes** or a palm to pause and highlight that depth. Other layers dim and **Color** blurs them. **All depths** clears the highlight.
-- **Live** updates at about three new exposures per second or fewer, depending on the CPU. You can orbit between exposures. While dragging, the viewer uses a smaller image and restores full detail on release. With the image focused, **Space** toggles playback. Switching to another window pauses updates.
-- **New frame** takes a fresh sample while paused and clears focus. A captured pose has no live or refresh controls.
-
-[Depth](research/scene-depth.md) is relative to the current image. Reflections and thin edges can confuse the model. Subtle shading follows surface contours. Soft background color fills some newly exposed areas. These areas cannot be picked, and larger turns can still show gaps. The scene cannot measure physical distances, identify objects or supply action targets.
-
-**Esc** closes the scene and returns to the display map or mirror. Closing the scene leaves the camera running if it was on. **Stop camera** or **Stop all** releases it. Ambient keeps the images in memory. The preview is visible to anyone viewing your shared screen.
+The microphone bars run from low to high frequencies, with taller bars for louder sound. A distinct tone shows its dominant frequency in Hz. The status line follows an active whistle pattern or a voice request. Bars turn amber when speech is armed or in progress. Seeing audio activity alone does not arm speech or issue a command. Playback pauses the meter. Switching away or hiding the panel clears the preview and its spectrum.
 
 ## Combining inputs
 
@@ -63,7 +61,7 @@ allow_gesture_confirmation = false
 
 Drag the dotted grip on the dock to place it anywhere, including on another monitor. Ambient saves the display name and position in the current profile when you release the grip. Use **Settings → Appearance** to return to a preset position. The dock stays on the largest display by default and falls back to it if your chosen display is disconnected. Its arrow opens controls for starting a ready camera in Preview, speaking once, starting or stopping a continuous mic, cancelling, returning to Preview and quitting. A camera without a matching map brings up Calibration. You must use the full panel to grant Control. Stopping leaves the idle dock available. The global shortcut to show the panel only works with the camera on. The Ambient symbol, a normal second launch and `ambient control show` also work with the camera off. A repeat `ambient desktop --compact` leaves the existing window alone.
 
-**Quiet background** hides the idle ring and routine notices when another app is active. Input state remains visible in a small stationary indicator or the dock. Requests, Preview results, cancellations and errors still appear. Audio feedback has separate settings. **Settings → Tracking → Gaze marker → During commands** also hides it between requests in Workspace. **Icons only** shortens the dock. Amber on the camera indicates startup or Control.
+**Quiet background** hides the idle ring and routine notices when another app is active. Input state remains visible in a small stationary indicator or the dock. Requests, Preview results, cancellations and errors still appear. Audio feedback has separate settings. **Calibration → Gaze → Gaze marker → During commands** also hides it between requests in Workspace. **Icons only** shortens the dock. Amber on the camera indicates startup or Control.
 
 On i3 the panel requests a floating window on the focused display. The initial width and height are half the display’s. Switching between the dock and the panel clears the old gaze target and cancels the current request. Camera, continuous mic and permission stay as they were. A one-command mic session ends. The alignment mirror closes when you hide the panel. Finish practice or calibration first.
 
@@ -82,7 +80,7 @@ marker_on_demand = false     # limit the tracking ring to active requests
 
 ## Try inputs before using them
 
-With inputs off, choose **Setup tour** in Workspace or **Settings → Appearance → Replay tour**. **Try demo** lets you aim, confirm and cancel with a simulated pointer. Follow the mint outline to try each step, or keep moving through the tour with devices off. If you leave a step to explore, choose **Resume** to return. Use the tabs under **Calibration** to isolate the step that needs work.
+Use the tabs under **Calibration** to isolate the input you want to check. The [setup wizard](#first-run-setup) can open one of these tabs directly.
 
 | Tab | Try | Look for |
 | --- | --- | --- |
@@ -129,7 +127,7 @@ The capture editor writes `[hands.poses]` and `[hands.bindings]`. For a left-onl
 
 ## Spoken replies
 
-**Calibration → Gaze** has a separate **Mute** button. By default, setup speaks local instructions and plays a tap at each successful hold, even with spoken replies and command cues off. **M** toggles both during the guide. Speech uses the selected voice and volume. Taps follow the built-in cue style at 70% of the cue volume. Install `espeak-ng` for speech and either `paplay` or `aplay` for playback. If only the player is available, taps still work. The visual instructions always remain available.
+**Calibration → Gaze** has a separate **Mute** button. By default, the guide speaks directions, sustained head-position corrections and progress cues. It plays a tap at each successful hold, even with spoken replies and command cues off. **M** toggles both during the guide. Speech uses the selected voice and volume. Taps follow the built-in cue style at 70% of the cue volume. Install `espeak-ng` for speech and either `paplay` or `aplay` for playback. If only the player is available, taps still work. The visual instructions always remain available.
 
 **Settings → Sound → Speech** works with the camera and microphone off. Install `espeak-ng` and either `paplay` or `aplay`. Use **Listen** to audition the system voice. For more voices choose **Neural** and **Get model** or run `ambient models get speech`. Try one of the five presets or enter any speaker ID from 0 to 903. Both engines use English pronunciation.
 
@@ -348,7 +346,7 @@ bindsym $mod+p exec --no-startup-id ambient control stop
 | What | Usual location |
 | --- | --- |
 | Preferences, app classes, phrases, code, replies, sound paths and pose measurements | `~/.config/ambient/config.toml` |
-| First-use tour completion | `~/.local/share/ambient/tour-complete` |
+| Setup completed or skipped | `~/.local/share/ambient/setup-complete` |
 | Fitted gaze maps, numeric checks and the last map used for each camera setup | `~/.local/share/ambient/calibration/` |
 | Downloaded models | `~/.cache/ambient/models/` |
 | Application menu entry | `~/.local/share/applications/ambient.desktop` |

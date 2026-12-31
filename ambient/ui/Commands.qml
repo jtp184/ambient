@@ -10,7 +10,6 @@ ColumnLayout {
     function loadTune(tune) { whistlePage.loadTune(tune) }
     spacing: 16
     Tabs {
-        guided: root.shell.guided
         names: ["Keyboard", "Voice", "Whistles", "Hands"]
         index: root.tab
         onChoose: i => root.shell.commandIndex = i

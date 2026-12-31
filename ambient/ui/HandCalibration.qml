@@ -53,14 +53,6 @@ PageScroll {
                 text: root.shell.live.fps + " fps"
             }
             ActionButton {
-                objectName: "handDepth"
-                visible: root.tracking && root.sample.frame > 0 && !root.sample.recording
-                small: true; glyph: "scene"
-                text: root.prefs.download === "depth" ? "Cancel" : "3D scene"
-                help: "Explore this hand pose and its joints in the camera scene"
-                onClicked: root.shell.inspectDepth("hands")
-            }
-            ActionButton {
                 objectName: "handCameraToggle"
                 visible: !root.running && root.shell.camera
                 enabled: !root.prefs.review && !root.shell.busy
@@ -70,7 +62,6 @@ PageScroll {
             }
             ActionButton {
                 objectName: "previewHands"
-                guided: root.shell.tourTarget === objectName
                 text: root.running ? "End preview" : !root.ready ? "Get hand model" :
                     root.needsCamera ? root.shell.cameraStep.button : "Preview hands"
                 enabled: !root.prefs.review
